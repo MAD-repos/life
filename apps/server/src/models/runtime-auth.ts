@@ -1,11 +1,7 @@
-// What the agent service's runtimes need of the providers (who Claude Code is signed in as, Codex's home and switches, the pi
-// route and its routing): the one door to `models/providers/` and `providers/api-routes.ts` from outside `models/`.
+// What callers outside `models/` need of the providers (who Claude Code is signed in as, Codex's home and switches, the
+// OpenRouter route the replay's outside agents run on): the one door to `models/providers/` and `providers/api-routes.ts` from outside `models/`.
 // biome-ignore lint/performance/noBarrelFile: the one door to the providers from outside models/ (scripts/gates/imports.test.ts).
-export {
-  piRouteOf,
-  type RouteSpeed,
-  readPiRoute,
-} from "./providers/api-engines";
+export { piRouteOf } from "./providers/api-engines";
 export {
   MAX_TOKENS,
   type RouterSpent,
@@ -33,4 +29,3 @@ export {
   openRouterSettingOverlay,
   readOpenRouterCatalog,
 } from "./providers/openrouter-catalog";
-export { LIFE_WORK_MODELS } from "./providers/t3-models";

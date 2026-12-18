@@ -15,7 +15,7 @@ export interface ActiveTurn {
   steeredFacts?: Set<string>;
   /** The model step its run is on (`Run.step`): none on a runtime that names none. */
   step?: () => string | undefined;
-  /** Its run's last refusal for his steered words: when, and on which step (`applyRefusal`). Each run's own: pi counts its steps from one. */
+  /** Its run's last refusal for his steered words: when, and on which step (`applyRefusal`). Each run's own: a runtime may count its steps from one. */
   stepRefusal?: { at: number; step?: string };
 }
 

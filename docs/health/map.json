@@ -483,7 +483,6 @@
         "apps/server/src/todo-list/**",
         "apps/server/src/payments/**",
         "apps/server/src/apify/**",
-        "apps/server/src/web-search/**",
         "apps/server/src/sources/formats/**",
         "apps/server/src/records/source.ts",
         "docs/sources.md",

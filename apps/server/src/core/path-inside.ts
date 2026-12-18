@@ -1,4 +1,4 @@
-// Paths-free (pi's extension loads it, and jiti cannot load `core/paths.ts`).
+// Paths-free, so the send guard's hook bundle loads it without `core/paths.ts`.
 import { isAbsolute, relative, sep } from "node:path";
 
 /**

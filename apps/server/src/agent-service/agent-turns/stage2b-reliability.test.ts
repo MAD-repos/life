@@ -42,8 +42,6 @@ import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
-import type { Connection } from "../runtimes/session-runtime";
-import { sessionRuntime } from "../runtimes/session-runtime";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   advance,
@@ -501,83 +499,6 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   expect(await spendingStopInTurn(agentService, agent, 2)).toContain(
     "past its spending stop of 4.50"
   );
-});
-
-test("wedged begun-turn recovery: reconciles watched begun turn whose transport died while leaving healthy quiet background turn running", async () => {
-  const { agentService } = setup();
-  const exitedA = Promise.withResolvers<void>();
-  const endedA = Promise.withResolvers<{ ok: boolean }>();
-  const exitedB = Promise.withResolvers<void>();
-  const endedB = Promise.withResolvers<{ ok: boolean }>();
-  let openCount = 0;
-
-  const rt = sessionRuntime(
-    {
-      block: () => Promise.resolve(undefined),
-      link: (ref) => `test://${ref}`,
-      readExchanges: () => Promise.resolve([]),
-      readSessionState: () => Promise.resolve("idle"),
-    },
-    () => {
-      openCount += 1;
-      const isA = openCount === 1;
-      const ref = isA ? "sess_wedged" : "sess_healthy";
-      const exited = isA ? exitedA.promise : exitedB.promise;
-      const ended = isA ? endedA.promise : endedB.promise;
-      const conn: Connection = {
-        close: () => Promise.resolve(),
-        exited,
-        prompt: () => ({
-          begun: Promise.resolve(),
-          ended,
-        }),
-        ref,
-        steer: () => Promise.resolve(false),
-        stop: () => Promise.resolve(),
-      };
-      return Promise.resolve(conn);
-    }
-  );
-  agentService.runtimes = { fake: rt };
-
-  const agentWedged = register(agentService, {
-    brief: "Wedged background agent",
-    runtime: "fake",
-  });
-  const agentHealthy = register(agentService, {
-    brief: "Healthy quiet background agent",
-    runtime: "fake",
-  });
-
-  await wakeDue(agentService);
-  await flush();
-
-  const turnWedged = openTurn(agentService.db, agentWedged);
-  const turnHealthy = openTurn(agentService.db, agentHealthy);
-  expect(turnWedged?.begun_at).not.toBeNull();
-  expect(turnHealthy?.begun_at).not.toBeNull();
-
-  // While both transports are alive, endLostTurns leaves BOTH running.
-  await endLostTurns(agentService);
-  expect(openTurn(agentService.db, agentWedged)?.id).toBe(turnWedged?.id);
-  expect(openTurn(agentService.db, agentHealthy)?.id).toBe(turnHealthy?.id);
-
-  // Agent A loses its transport (process exits) while its `ended` promise remains unresolved.
-  exitedA.resolve();
-  await flush();
-  expect(await rt.state("sess_wedged")).toBe("idle");
-  expect(await rt.state("sess_healthy")).toBe("running");
-
-  await endLostTurns(agentService);
-  // Wedged turn is reconciled and its assignment freed; healthy quiet turn stays running!
-  expect(openTurn(agentService.db, agentWedged)).toBeNull();
-  expect(turnOf(agentService.db, turnWedged?.id ?? 0)?.outcome).toBe("failed");
-  expect(openTurn(agentService.db, agentHealthy)?.id).toBe(turnHealthy?.id);
-
-  // Clean up healthy run.
-  endedB.resolve({ ok: true });
-  exitedB.resolve();
-  await flush();
 });
 
 test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior Undo", async () => {

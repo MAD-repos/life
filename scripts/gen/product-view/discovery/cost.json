@@ -63,15 +63,11 @@
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:195",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
-        "apps/server/src/agent-service/runtimes/spending-in-turn.ts:40",
-        "apps/server/src/agent-service/runtimes/plan-spending.ts:48",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.ts:409",
         "apps/server/src/agent-service-reads/agent-service-turn-reads.ts:107"
       ],
       "tests": [
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:1",
-        "apps/server/src/agent-service/owner-requests/spending-gate.test.ts:1",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.test.ts:1"
+        "apps/server/src/agent-service/owner-requests/spending-gate.test.ts:1"
       ],
       "proof": "Inspected tests check spending-stop request creation, gate blocking, and tool denial after threshold overrun in synthetic stores. Live owner Keep going continuation across Claude and Codex runtimes is not covered by runtime tests.",
       "behaviors": ["budget", "assign", "agents"],
@@ -89,15 +85,12 @@
         "apps/server/src/memory/runs/spends.ts:26",
         "apps/server/src/memory/runs/spends.ts:206",
         "apps/server/src/memory/runs/spends.ts:291",
-        "apps/server/src/agent-service/runtimes/pi/pi-connection.ts:153",
         "apps/server/src/models/providers/claude.ts:128",
         "apps/server/src/models/providers/codex.ts:114"
       ],
       "tests": [
         "apps/server/src/memory/runs/spends.test.ts:1",
-        "apps/server/src/agent-service/runtimes/claude/spend-per-runtime-claude.test.ts:1",
-        "apps/server/src/agent-service/runtimes/codex/spend-per-runtime-codex.test.ts:1",
-        "apps/server/src/agent-service/runtimes/pi/spend-per-runtime-pi.test.ts:1"
+        "apps/server/src/agent-service/runtimes/codex/spend-per-runtime-codex.test.ts:1"
       ],
       "proof": "Inspected tests verify token extraction and list-price vs metered spend mapping for each runtime using fixture transcripts. Actual billing parity against provider invoices and long-context pricing tiers is untested.",
       "behaviors": ["budget", "paid"],
@@ -136,7 +129,6 @@
         "apps/server/src/agent-service/runtimes/provider-pause.ts:42",
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:109",
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:148",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts:251",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:513",
         "apps/server/src/core/runtimes.ts:1"
       ],
@@ -161,13 +153,10 @@
         "apps/server/src/agent-service/runtimes/contract.ts:31",
         "apps/server/src/agent-service/runtimes/tool-results.ts:24",
         "apps/server/src/agent-service/runtimes/tool-results.ts:35",
-        "apps/server/src/agent-service/runtimes/tool-results.ts:120",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.ts:190",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.ts:232"
+        "apps/server/src/agent-service/runtimes/tool-results.ts:120"
       ],
       "tests": [
-        "apps/server/src/agent-service/assignments/agent-packet.test.ts:1",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.test.ts:1"
+        "apps/server/src/agent-service/assignments/agent-packet.test.ts:1"
       ],
       "proof": "Inspected tests check packet truncation limits and pi extension pruning of old answers and images over synthetic conversation arrays. Token-savings benchmarks and non-pi context bloat behavior remain unmeasured.",
       "behaviors": ["agents", "ask", "steer"],
@@ -181,9 +170,6 @@
       "limits": "Codex's 272k context limit for gpt-6.1-sol is explicitly marked a guess in code.",
       "sources": [
         "apps/server/src/agent-service/runtimes/contract.ts:24",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:278",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.ts:308",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:216",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:197",
         "apps/server/src/agent-service/agent-turns/run-agent-turn.ts:421",
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:23",
@@ -192,7 +178,6 @@
         "apps/server/src/models/providers/codex.ts:582"
       ],
       "tests": [
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-compaction.test.ts:1",
         "apps/server/src/agent-service/runtimes/codex/codex-app-auth.test.ts:1",
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:1"
       ],
@@ -207,17 +192,10 @@
       "outcome": "Rolls nested subagent tokens and costs into the parent pi turn, filters Claude top-level messages (parent_tool_use_id === null) alongside per-result usage totals, and attaches Codex SpawnedHelpers usage streams during the active turn.",
       "limits": "In pi, if any nested call lacks provider cost data, addSpent clears billedUsd to null for the entire turn, erasing known costs from sibling calls. Child pi sessions lack an internal stopAtSpendingStop hook, checking caps only when returning to the parent. Late Codex helper tokens after turn completion are omitted from that ended turn.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/pi/pi-subagent.ts:28",
-        "apps/server/src/agent-service/runtimes/pi/pi-connection.ts:132",
-        "apps/server/src/agent-service/runtimes/pi/pi-connection.ts:153",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts:114",
-        "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts:301",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:246",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:586"
       ],
       "tests": [
-        "apps/server/src/agent-service/runtimes/pi/pi-spend.test.ts:1",
-        "apps/server/src/agent-service/runtimes/claude/spend-per-runtime-claude.test.ts:1",
         "apps/server/src/agent-service/runtimes/codex/spend-per-runtime-codex.test.ts:1"
       ],
       "proof": "Inspected tests verify parent-child token rollup, Claude result usage aggregation, and Codex late-helper omission on synthetic event streams. Unbounded pi child spend before parent return is verified by code inspection only.",
@@ -238,7 +216,6 @@
         "apps/server/src/agent-service/main-session/main-session.ts:184",
         "apps/server/src/agent-service/assignments/session-agent.ts:67",
         "apps/server/src/agent-service/runtimes/contract.ts:18",
-        "apps/server/src/agent-service/runtimes/session-runtime.ts:22",
         "apps/server/src/agent-service/runtimes/codex/codex-turn-watch.ts:18",
         "apps/server/src/agent-service/wakes/wake-rule.ts:193"
       ],
@@ -257,9 +234,6 @@
       "outcome": "Repairs dangling pi tool calls into interrupted markers, settles lost turns with recovered session usage deltas (readPiSpentSince, readClaudeSpentSince, readCodexSpentSince), tracks remote Mac session spend, and retries failed wakes on a 5, 10, 20 minute schedule up to 4 times.",
       "limits": "Crash recovery depends on provider session logs still existing on disk with parsable usage counters; turns cut before any token usage flushes settle as unknown or unbegun without recovering pre-crash spend.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/pi/pi-session-repair.ts:68",
-        "apps/server/src/agent-service/runtimes/pi/pi-connection.ts:195",
-        "apps/server/src/agent-service/runtimes/claude/claude-sessions.ts:200",
         "apps/server/src/agent-service/runtimes/codex/codex-sessions.ts:250",
         "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts:51",
         "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts:278",
@@ -268,9 +242,7 @@
         "apps/server/src/agent-service/wakes/wake-rule.ts:67"
       ],
       "tests": [
-        "apps/server/src/agent-service/runtimes/claude/spend-per-runtime-claude.test.ts:1",
-        "apps/server/src/agent-service/runtimes/codex/spend-per-runtime-codex.test.ts:1",
-        "apps/server/src/agent-service/runtimes/pi/spend-per-runtime-pi.test.ts:1"
+        "apps/server/src/agent-service/runtimes/codex/spend-per-runtime-codex.test.ts:1"
       ],
       "proof": "Inspected runtime spend tests verify readSpentSince session delta extraction across Claude, Codex, and pi JSONL fixtures. Full end-to-end daemon crash recovery and retry scheduling under live kills remain unverified.",
       "behaviors": ["mac", "wait", "agents"],
@@ -308,16 +280,11 @@
         "apps/server/src/apify/backend.ts:150",
         "apps/server/src/host/owner-requests/owner-request-apify-run.ts:9",
         "apps/server/src/host/outputs/spending.ts:124",
-        "apps/server/src/web-search/backend.ts:26",
-        "apps/server/src/web-search/backend.ts:50",
-        "apps/server/src/core/prices.ts:145",
-        "apps/server/src/agent-service/runtimes/pi/web-tools.ts:50",
-        "apps/server/src/agent-service/runtimes/pi/pi-connection.ts:251"
+        "apps/server/src/core/prices.ts:145"
       ],
       "tests": [
         "apps/server/src/memory/runs/spends.test.ts:1",
-        "apps/server/src/host/outputs/spending.test.ts:1",
-        "apps/server/src/agent-service/runtimes/pi/pi-spend.test.ts:1"
+        "apps/server/src/host/outputs/spending.test.ts:1"
       ],
       "proof": "Inspected ledger tests verify Apify spend normalization and searchUsd accumulation on mock runs. Live Apify webhook latency past 120s and SerpAPI/Tavily fallback pricing accuracy remain unverified.",
       "behaviors": ["budget", "paid", "agents"],
@@ -399,15 +366,12 @@
     "spendGuard passes an empty turn list, excluding live open-day pi agent turns, web searches, Voice charges, and Apify spend from pre-run monthly budget checks (apps/server/src/host/outputs/spending.ts:313).",
     "monthBudgetOf sums closed day files only, leaving today's metered spend invisible to worker wake throttling until midnight settlement (apps/server/src/host/outputs/spending.ts:279, apps/server/src/agent-service/wakes/wake-due.ts:341).",
     "budget.monthlyUsd never hard-stops agent work or nightly jobs: wakeDue only delays non-answer workers by 1 hour and runNightly never calls spendGuard (apps/server/src/agent-service/wakes/wake-due.ts:349, apps/server/src/host/night/nightly.ts:355).",
-    "pi addSpent and searchUsd null out billedUsd or searchUsd for the entire turn if any single call or search lacks an explicit price, erasing known dollars from other calls in that turn (apps/server/src/agent-service/runtimes/pi/pi-connection.ts:153, apps/server/src/agent-service/runtimes/pi/pi-connection.ts:251).",
-    "pi child subagents run createAgentSession without an internal stopAtSpendingStop hook, so runaway child tool loops are checked only after returning to the parent turn (apps/server/src/agent-service/runtimes/pi/pi-subagent.ts:28, apps/server/src/agent-service/runtimes/pi/pi-extension.ts:409).",
     "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/outputs/spending.ts:347).",
     "askOnce retries once on timed_out even if the upstream router host already billed tokens, and creditsNow can return zero when balance metadata is empty or unreadable (apps/server/src/models/llm.ts:276, apps/server/src/models/providers/api-engines.ts:121, docs/plans/2026-12-06-pilot-go-live-checklist.md:47).",
     "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; REQUEST_PRICES counts free-tier Serper/Tavily credits as paid USD; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/core/prices.ts:145, apps/server/src/models/providers/codex.ts:582, apps/server/src/host/outputs/spending.ts:220).",
     "spareQuota bypasses the 75 percent quota reserve whenever workload differs from readEngine, and llm comments still claim quota checks are Codex-only while Claude implements readClaudeQuota (apps/server/src/memory/runs/schedule.ts:106, apps/server/src/models/llm.ts:195, apps/server/src/models/providers/claude.ts:235).",
     "backfillEstimateOf counts input tokens only at an unmeasured 2M tokens/hour rate and omits output tokens, cache hits, photo describer calls, and Voice transcription (apps/server/src/host/night/backfill.ts:50, apps/server/src/host/night/backfill.ts:75).",
-    "withAgentSpending and readMatterSpending silently skip turn spending when agent-service.sqlite fails to open, while direct day reads throw rather than show zero (apps/server/src/host/outputs/spending-read.ts:248, apps/server/src/host/outputs/spending-read.ts:276).",
-    "Runtime parity gaps: Claude and Codex lack pi's historical tool-answer/image pruning, Codex refuses external output truncation below ~10k, and late Codex helper tokens arriving after turn/completed drop out of that turn's total (apps/server/src/agent-service/runtimes/tool-results.ts:24, apps/server/src/agent-service/runtimes/pi/pi-extension.ts:190, apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:586)."
+    "withAgentSpending and readMatterSpending silently skip turn spending when agent-service.sqlite fails to open, while direct day reads throw rather than show zero (apps/server/src/host/outputs/spending-read.ts:248, apps/server/src/host/outputs/spending-read.ts:276)."
   ],
   "outside": [
     "Live production spending ledgers, real OpenRouter invoices, and real provider cache-hit ratios on the owner's Mac mini (unrehearsed clean-install cost checks remain open in docs/plans/2026-12-06-pilot-go-live-checklist.md:98).",

@@ -49,7 +49,7 @@ import type { ObserverReaders } from "./matter-observer-readers";
 import { relevantMattersOf } from "./matter-subject";
 import { appendMatterEvents } from "./matter-writer";
 
-// Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `agent-service/replay-agent-service.ts`:
+// Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.
 

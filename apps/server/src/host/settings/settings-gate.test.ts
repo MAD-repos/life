@@ -219,7 +219,7 @@ test("settings-union-value-takes-each-shape: a setting whose value is one of sev
   expect(from?.control.kind).toBe("date");
 });
 
-test("settings-reset-widening-needs-yes: a reset that widens what leaves needs his yes (the engine back to Claude, the search chain back to all of it), one that turns off needs none; an email list is drawn as a list", async (): Promise<void> => {
+test("settings-reset-widening-needs-yes: a reset that widens what leaves needs his yes (the engine back to Claude), one that turns off needs none; an email list is drawn as a list", async (): Promise<void> => {
   const typed = (key: string, value: unknown) =>
     changeSetting([{ key, value }], "t", "typed");
   await set("engine", "openrouter");
@@ -228,11 +228,6 @@ test("settings-reset-widening-needs-yes: a reset that widens what leaves needs h
   expect(readSettings().engine).toBeUndefined();
   // Already its default: nothing widens.
   await typed("engine", null);
-  await set("agentService", true);
-  await set("agentService.webSearch", ["brave"]);
-  await expect(typed("agentService.webSearch", null)).rejects.toThrow(
-    '"Are you sure?"'
-  );
   await set("pastCalendar", { account: "ada@example.com", calendar: "Life" });
   await typed("pastCalendar", null);
   expect(readSettings().pastCalendar).toBeUndefined();
@@ -668,7 +663,6 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
       defaultRuntime: "codex",
       roleRuntimes: { main: "codex" },
       runtimes: { codex: { effort: "low", model: "sample" } },
-      webSearch: ["brave"],
     },
   });
   setSettings({

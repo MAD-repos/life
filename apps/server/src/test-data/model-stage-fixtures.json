@@ -772,7 +772,7 @@
     ]
   },
   "main-session": {
-    "suite": "scripts/evals/question-cases.ts",
+    "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
     "frozen": {
       "main-session.v2.md": "eedde19733cc509ba2c50f209b510658b1750a8781f01e5eb048cc1ef2dac188"

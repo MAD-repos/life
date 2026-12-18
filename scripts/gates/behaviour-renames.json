@@ -46,7 +46,6 @@
   "tool:write_notes": "tool:replace_matter_work_notes",
   "copy:UICopy.deleteForBoth": "copy:UICopy.unsendForEveryone",
   "prompt:prompts/spending-stop-waiting.v1.md": "prompt:prompts/spending-stop-waiting.v2.md",
-  "const:DOOR_KEY_ENV": "const:AGENT_TOOL_KEY_ENV",
   "const:DOOR_TOOL": "const:AGENT_TOOL_PREFIX",
   "const:LIFE_DECISIONS": "const:LIFE_OWNER_REQUESTS",
   "refusal:Not done: the desk keeps 50 agents active at most.": "refusal:Not done: the agent service keeps 50 agents active at most.",

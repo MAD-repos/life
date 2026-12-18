@@ -1,16 +1,11 @@
-import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
+import { describe, expect, it, setSystemTime } from "bun:test";
 import { HOUR } from "../../core/clock";
 import { OPENROUTER_MODEL_PATTERN } from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with {
   type: "json",
 };
 import { llmFor, llmSpec, providerOf } from "../llm";
-import {
-  OPENROUTER_MODELS,
-  openRouterRouteFor,
-  piRouteOf,
-  readPiRoute,
-} from "./api-engines";
+import { OPENROUTER_MODELS, openRouterRouteFor } from "./api-engines";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -28,8 +23,6 @@ interface MockResponse {
 
 const COLD_STEP_HOURS = 2;
 const COLD_BASE_MS = Date.parse("2027-06-01T00:00:00Z");
-const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
 
 let coldStep = 0;
 
@@ -81,25 +74,6 @@ const mockFetcher = (url: string): Promise<MockResponse> => {
   return Promise.resolve({
     json: (): Promise<unknown> => Promise.resolve({}),
     ok: false,
-  });
-};
-
-const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
-  if (typeof input === "string") {
-    return input;
-  }
-  if (input instanceof URL) {
-    return input.href;
-  }
-  return input.url;
-};
-
-const fetchResponseOf = async (
-  input: Parameters<typeof fetch>[0]
-): Promise<Response> => {
-  const mock = await mockFetcher(requestUrlOf(input));
-  return Response.json(await mock.json(), {
-    status: mock.ok ? HTTP_OK : HTTP_NOT_FOUND,
   });
 };
 
@@ -294,34 +268,6 @@ describe("openrouter route resolution", (): void => {
       expect(providerOf("openrouter").pricedAs).toBe(
         "openrouter:deepseek/deepseek-v4.1-flash-1214"
       );
-    });
-  });
-
-  it("resolves pro hosts dynamically via readPiRoute and caches them for piRouteOf", async (): Promise<void> => {
-    await withColdClock(async (): Promise<void> => {
-      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-        Object.assign(
-          (input: Parameters<typeof fetch>[0]): Promise<Response> =>
-            fetchResponseOf(input),
-          { preconnect: globalThis.fetch.preconnect }
-        )
-      );
-      try {
-        const piPro = await readPiRoute("cheap", {
-          model: "deepseek/deepseek-v4-pro-0813",
-          speed: "balanced",
-        });
-        expect(piPro.model).toBe("deepseek/deepseek-v4-pro-0813");
-        expect(piPro.hosts).toStrictEqual(["relace/pro"]);
-
-        const piProSync = piRouteOf("cheap", {
-          model: "deepseek/deepseek-v4-pro-0813",
-          speed: "balanced",
-        });
-        expect(piProSync.hosts).toStrictEqual(["relace/pro"]);
-      } finally {
-        fetchSpy.mockRestore();
-      }
     });
   });
 });

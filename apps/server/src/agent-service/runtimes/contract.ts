@@ -1,33 +1,17 @@
-// The runtime contract: what the agent service needs from the program a registered agent's sessions run in (`claude` via
-// `claude-sdk-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
-// `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the agent service's
-// turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
+// The runtime contract: what the agent service needs from the program a registered agent's sessions run in. No runtime
+// implements it until agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`): `RUNTIMES` is empty and every
+// lookup answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
+// service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
+// session's runs (`talk`) share one session kept open across them.
 
 import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
-/** The variable pi's process gets its agent tool server's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
-export const AGENT_TOOL_KEY_ENV = "LIFE_AGENT_SERVICE_KEY";
-
-/**
- * A model silent this long on a request (no header) fails it, which the runtime's own retry asks again (the v4 plan,
- * bundle C): pi's `httpIdleTimeoutMs`, Claude's `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` (its stream-idle watchdog is on
- * by default, 5 min at least).
- */
-export const SILENT_MODEL_MS = 30_000;
-
 /**
  * The context a worker's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
- * not 200k); the main session compacts as its runtime does by itself (his word of 17 Dec 2026). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
+ * not 200k); the main session compacts as its runtime does by itself (his word of 17 Dec 2026). What derives from an agent's window (its runtime's compaction, a tool result kept out, a move's delta) reads it.
  */
 export const AGENT_CONTEXT_TOKENS = 300_000;
-
-/** An agent's window on a model of `modelWindow` tokens: `AGENT_CONTEXT_TOKENS`, or the model's own when smaller. */
-export const agentWindowOf = (modelWindow: number) =>
-  Math.min(modelWindow, AGENT_CONTEXT_TOKENS);
-
-/** Every this many tool calls of a turn's own thread, `Agent.inForce` is said again (Claude, Codex), so a long turn keeps his context fresh. */
-export const IN_FORCE_EVERY = 20;
 
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the agent tool server's in his own sessions. */
 export const READS_SERVER = "life_connector";
@@ -52,29 +36,19 @@ export interface Run {
   begun: Promise<void>;
   ended: Promise<RunEnd>;
   /**
-   * The model step under way (one model call: its parallel tool calls share it), as the runtime names it: Claude its
-   * message id, pi a count of its messages. None before the first, or on a runtime that names none (Codex).
+   * The model step under way (one model call: its parallel tool calls share it), as the runtime names it (a message id,
+   * a count). None before the first, or on a runtime that names none.
    */
   step?: () => string | undefined;
 }
 
-/** One model call's usage, as pi's assistant messages carry it. */
-export interface CallUsage {
-  cacheRead: number;
-  cacheWrite: number;
-  cost?: { total: number; totalFromProvider?: boolean };
-  input: number;
-  output: number;
-  totalTokens: number;
-}
-
 /** The turn's tokens, and the whole context of its first and last call (null when the runtime reported none), kept as a record: no decision reads it. */
 export interface Usage {
-  /** Dollars the provider billed for the run (pi on OpenRouter): none on a plan's runtime; null when a call came without its cost. */
+  /** Dollars the provider billed for the run (a metered provider): none on a plan's runtime; null when a call came without its cost. */
   billedUsd?: number | null;
   contextFirst: number | null;
   contextLast: number | null;
-  /** Dollars its web searches cost (`web_search`, pi only): none on a runtime without it; null when a search came without its price. */
+  /** Dollars its paid web searches cost: none on a runtime without them; null when a search came without its price. */
   searchUsd?: number | null;
   tokensCached: number;
   tokensIn: number;
@@ -83,7 +57,7 @@ export interface Usage {
 
 /** What a run's model says and does as it goes (`Runtime.talk`): a chunk of its words, that it thinks, a tool call and its state. */
 export type Update =
-  | { heading?: string; kind: "thinking" }
+  | { kind: "thinking" }
   | { kind: "words"; text: string }
   | {
       /** The tool's arguments, as the model gave them (on its start). */
@@ -101,15 +75,6 @@ export type Update =
  */
 export type AgentPower = "full" | "reads";
 
-/**
- * Whether agent `a` runs as one of his own sessions in full (his tools, settings and environment, held back only by the
- * send guard): an agent of his own Life (`isOwn`) on a turn of full power. Any other gets its tool servers alone.
- */
-export const isFullSession = (
-  a: Pick<Agent, "power">,
-  isOwn: boolean
-): boolean => isOwn && a.power === "full";
-
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
   agentToolConnection: { key: string; traceId?: string; url: string };
@@ -121,25 +86,20 @@ export interface Agent {
   id: string;
   /**
    * What holds on every request (Life's voice, his standing instructions), added after compaction and never part of it:
-   * pi re-reads it on each request of the run, another runtime gets it ahead of each message. None: nothing added.
+   * a runtime re-reads it on each request of the run, or gets it ahead of each message. None: nothing added.
    */
   inForce?: string;
   /**
    * The main session's (role `main`): kept small and quick, for his phone. It reads Life through the connector's reads
-   * over stdio (not his connectors, a cloud round trip each), and on Claude and pi starts with none of his skills,
-   * global instruction files or connectors and only shell/read tools (`MAIN_SESSION_TOOLS` in `claude-query-options.ts`;
-   * `bash`/`read` + `LIFE_PI_MAIN` in `pi-runtime.ts` / `pi-extension.ts`).
+   * over stdio (not his connectors, a cloud round trip each), and starts with none of his skills, global instruction
+   * files or connectors and only shell, read and web tools.
    */
   isMainSession?: boolean;
   model: string | null;
   /** What this turn may do (`AgentPower`): `reads` runs with its tool servers alone, whatever the Life. */
   power: AgentPower;
-  /** OpenRouter/pi routing speed sticky to the session (`fast` for interactive & follow-throughs, `cheap` for background). */
-  routeSpeed?: "cheap" | "fast";
-  /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */
+  /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime as standing instructions. */
   rules?: string;
-  /** Durable subject key (e.g. a Matter id) when concurrent subjects share one runtime profile: isolates warm slots per subject. */
-  subjectKey?: string;
   title: string;
 }
 
@@ -151,11 +111,11 @@ export interface Runtime {
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
-  /** Warms the runtime without prompting. Codex warms only the process until the turn is claimed. */
+  /** Warms the runtime for session `ref` without prompting (his presence on Ask Life, `keepMainSession`). */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**
    * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
-   * `provider-pause.ts`); none when they may run. Read only by the agent service's wake of a due turn: his own asks, starts and
+   * `providerPause`, `provider-pause.ts`); none when they may run. Read only by the agent service's wake of a due turn: his own asks, starts and
    * moves never wait on it.
    */
   paused?: (model: string | null) => string | undefined;
@@ -200,6 +160,4 @@ export interface Runtime {
     signal?: AbortSignal,
     isNew?: boolean
   ) => Promise<Run & { link: string; ref: string }>;
-  /** Keep the selected main runtime ready even before the first ask. Never starts a turn. */
-  warmMain?: (ref?: string) => Promise<void>;
 }

@@ -64,12 +64,9 @@ const NOT_CALLED: Record<string, string> = {
   "api.porkbun.com":
     "the web relay's CAA records, written from its own machine on Fly (apps/web-relay/dns.ts), never from a Mac",
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
-  "brave.com": "a price's source, cited",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "developer.1password.com":
     "1Password CLI and service account docs linked from Settings → Vault; opened by his tap, Life sends nothing to it",
-  "docs.perplexity.ai": "a price's source, cited",
-  "docs.tavily.com": "a price's source, cited",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io": "the source for historical transcription rates",
@@ -92,7 +89,6 @@ const NOT_CALLED: Record<string, string> = {
     ".fallowrc.json's $schema, read by editors, never by Life",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/life-l.ts; never fetched",
-  "serper.dev": "a price's source, cited",
   "t.me": "a Telegram link, parsed or shown",
   "wa.me": "a WhatsApp link, parsed or shown",
   "www.apple.com": "a plist's DTD",

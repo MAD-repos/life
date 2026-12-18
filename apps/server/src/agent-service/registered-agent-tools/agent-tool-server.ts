@@ -25,6 +25,8 @@ import {
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
+import { mailedTo } from "../../host/outputs/report";
+import { ownMailAddressesNow } from "../../memory/units/sources";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import {
@@ -37,7 +39,6 @@ import {
 import { askSiriSession } from "../main-session/siri-session";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
-import { readSendFacts } from "../runtimes/host-sessions";
 import type { SendFacts } from "../runtimes/send-guard";
 import { sendRefusalOf } from "../runtimes/send-guard";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
@@ -64,6 +65,12 @@ const MCP_IDLE_S = 130;
 
 const FACTS_FOR_MS = 10 * MIN;
 let facts: { at: number; facts: SendFacts } | undefined;
+
+/** What the guard reads beside a call (`SendFacts`): his own addresses, as Mail and his Google accounts know them, and Life's mail to him. */
+const readSendFacts = (): SendFacts => {
+  const to = mailedTo();
+  return { ownAddresses: [...ownMailAddressesNow(), ...(to ? [to] : [])] };
+};
 /** The send guard's facts, read again every `FACTS_FOR_MS`: reading Mail on every guarded call would slow each one. */
 function guardFacts() {
   if (!facts || clock().getTime() - facts.at > FACTS_FOR_MS) {

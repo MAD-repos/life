@@ -2157,14 +2157,14 @@ Reply with one JSON object and nothing else, one entry per conversation:
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [eval-judge](#eval-judge) | v4 | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/evals/fact-eval.ts`, `scripts/evals/question-cases.ts`). |
+| [eval-judge](#eval-judge) | v4 | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/evals/fact-eval.ts`). |
 
 #### eval-judge
 
 | | |
 |---|---|
 | File | [prompts/eval-judge.v4.md](../prompts/eval-judge.v4.md), v4 |
-| Used when | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/evals/fact-eval.ts`, `scripts/evals/question-cases.ts`). |
+| Used when | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/evals/fact-eval.ts`). |
 | Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/runs/tally.ts](../apps/server/src/memory/runs/tally.ts) |
 | Frame | [A model call](#ask-frame) |

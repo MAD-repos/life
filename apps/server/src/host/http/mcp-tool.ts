@@ -344,8 +344,8 @@ export const argNamesOf = (args: unknown) =>
   args && typeof args === "object" ? Object.keys(args) : [];
 
 /**
- * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
- * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/evals/question-cases.ts), never his Life's.
+ * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (`isMeasuredCopy`),
+ * never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(
@@ -498,7 +498,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
 
 /**
  * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
- * alone, for his own Life's main session and agents on pi and a frozen copy's (`buildServer("reads")`,
+ * alone, for his own Life's main session and read-only turns, and a frozen copy's agents (`buildServer("reads")`,
  * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `registered-agent-tools`, a
  * registered agent's (`agent-service/registered-agent-tools/agent-tool-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.

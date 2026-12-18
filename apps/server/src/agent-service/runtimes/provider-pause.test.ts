@@ -2,8 +2,6 @@ import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeTurnOutcomeOf } from "./claude/claude-sdk-runtime";
-import { isPiProviderError } from "./pi/pi-connection";
 import { isProviderFailure, providerPause } from "./provider-pause";
 
 afterAll(() => setSystemTime());
@@ -45,9 +43,6 @@ test("only the provider's failures count: by status first (a 429 is a rate limit
   expect(isProviderFailure(413)).toBe(false);
   expect(isProviderFailure(undefined, "fetch failed")).toBe(true);
   expect(isProviderFailure(undefined, "prompt is too long")).toBe(false);
-  expect(isPiProviderError("429 Too Many Requests")).toBe(true);
-  expect(isPiProviderError("400 status code (no body)")).toBe(false);
-  expect(isPiProviderError("Request failed with status code 502")).toBe(true);
 });
 
 test("a frozen copy's pause still clears after its real duration: it runs on the Mac's time, never the frozen clock", () => {
@@ -69,28 +64,4 @@ test("a frozen copy's pause still clears after its real duration: it runs on the
     true,
     null,
   ]);
-});
-
-test("Claude: an overload or an API end is its provider's, a max-turns end is not; an error it recovered from is forgotten (R2)", () => {
-  const failed = (terminal_reason?: string) =>
-    ({
-      errors: ["x"],
-      subtype: "error_during_execution",
-      terminal_reason,
-    }) as never;
-  const heard = { first: null, last: null };
-  expect(
-    claudeTurnOutcomeOf(failed(), { ...heard, apiError: "overloaded" })
-      .isProviderError
-  ).toBe(true);
-  expect(claudeTurnOutcomeOf(failed("api_error"), heard).isProviderError).toBe(
-    true
-  );
-  expect(claudeTurnOutcomeOf(failed("max_turns"), heard).isProviderError).toBe(
-    false
-  );
-  expect(
-    claudeTurnOutcomeOf(failed(), { ...heard, apiError: "invalid_request" })
-      .isProviderError
-  ).toBe(false);
 });

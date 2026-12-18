@@ -125,15 +125,13 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- pi starts no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`).
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own.
 - The night, the watcher, the connector and recorded content never start an agent.
-- Life gives an agent a brief, the agent tool server and the send guard, nothing else (on pi also the connector's reads through the agent tool server,
-  `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
-- An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). An inferred reply matter passes only when everyone who wrote in it is known (`MatterNow.writers`, folded from each cited ref's `by`, never a model's; its steps and people never count), and the messages waking its turn count before the observer reads them; a full-power turn is never steered with what would run at `reads` (`leaveOutStrangers`), except his own words and answers on its own assignment (`isHisOwn`); what is held back keeps the assignment open, with no wait set, for its own `reads` turn (`isHoldingNews`). A `reads` turn gets its two tool servers alone on every runtime (Claude `tools: []` + strict MCP + allowlist hook; pi `--tools` of `mcp__` entries), the agent tool server's `reader` role, and always a fresh session; a full turn, or a restarted reminder, never resumes in full a session a `reads` turn started, whatever its work's power is now (`isReadsSession`: `session.why_ended` `'reads'` from its start). Branch tool shape on `isFullSession(a, isOwn)`, which Life on `isOwn`.
-- A full-power agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude), held back only
-  by the send guard (`agent-service/runtimes/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `pi-extension.ts`): no send outside a card's draft,
+- Life gives an agent a brief, the agent tool server and the send guard, nothing else. The rest is its runtime's permissions and his rules.
+- An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). An inferred reply matter passes only when everyone who wrote in it is known (`MatterNow.writers`, folded from each cited ref's `by`, never a model's; its steps and people never count), and the messages waking its turn count before the observer reads them; a full-power turn is never steered with what would run at `reads` (`leaveOutStrangers`), except his own words and answers on its own assignment (`isHisOwn`); what is held back keeps the assignment open, with no wait set, for its own `reads` turn (`isHoldingNews`). A `reads` turn gets its two tool servers alone on every runtime, the agent tool server's `reader` role, and always a fresh session; a full turn, or a restarted reminder, never resumes in full a session a `reads` turn started, whatever its work's power is now (`isReadsSession`: `session.why_ended` `'reads'` from its start).
+- A full-power agent of his own Life is one of his sessions in full, held back only
+  by the send guard (`agent-service/runtimes/send-guard.ts`, its `PreToolUse` command hook `send-guard-hook.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No full-power agent starts without it; a `reads` turn has its tool servers' allowlist in its place.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
@@ -141,8 +139,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
-- `agent-service/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the agent tool server's keys,
-  the runtime fallback), with one folder per runtime below it: `claude/`, `pi/` (Codex agents return on the embedded T3, `plan/2026-12-18-t3-cutover.md`). `agent-service/moves/` is where an
+- `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
+  the runtime fallback). It holds no runtime: Life's Claude, pi and Codex drivers are deleted and `RUNTIMES` is empty, so
+  `runtimeFor` answers that no runtime runs an agent; agents return on the embedded T3 (the owner's ruling of 18 Dec 2026,
+  "still in building phase -> no legacy", `plan/2026-12-18-t3-cutover.md`). `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
@@ -150,9 +150,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `owner-requests/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
-- A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment
-  (`claude-query-options.ts`, `pi-runtime.ts`), never in his Claude app.
-  A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
+- A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment,
+  never in his Claude app.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
@@ -167,8 +166,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
-  session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` (a resumed Codex thread keeps its old brief) or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"): on Claude and pi,
-  never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026).
+  session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"):
+  never give it his connectors, global instruction files, skills, or his own settings, plugins and hooks back (only shell, read and web tools; the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
   always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per
@@ -179,7 +178,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
   worker (`steerRunningTurns`): its own assignment's waking events, his words included, handed to the turn (his words
   then refuse the `finish_assignment` and card calls of its next step, applied by that refusal through the agent tool server, `applyRefusal`: the
-  same step by its runtime's `Run.step` (Claude's message id, pi's count), `ONE_STEP_MS` where none is named;
+  same step by its runtime's `Run.step`, `ONE_STEP_MS` where none is named;
   never consumed unread at its end, nor when applied in the step it ended on); what is due on its other assignments (`assignmentWakeOf`,
   the clock's one wake rule) as facts, never handed, its agent tool server acts staying on this assignment. Only a runtime that
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
@@ -215,8 +214,6 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 
 ## Sessions on his Mac
 
-- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `claude-sessions.ts`). One
-  session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
 - Taking over an agent's session on his Mac (Continue on your Mac, the Claude app's sidebar listing, the plugin's
   manual-session hooks) is retired (his ruling of 18 Dec 2026); it returns through T3 (#3502).
 

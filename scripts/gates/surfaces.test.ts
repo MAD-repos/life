@@ -78,7 +78,7 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
         !PUBLIC_SOURCE.test(target)
     );
 }
-const RUNTIME = /\bpi-terminal\b|^(?:claude|codex|openrouter)$/;
+const RUNTIME = /^(?:claude|codex|openrouter)$/;
 const runtimeNamesOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const value =
@@ -135,9 +135,6 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
       "// import Capture\nimport LifeUI\nlet store: LifeStore\n/* SyncStore */"
     )
   ).toEqual(["LifeStore"]);
-  expect(runtimeNamesOf(nodesOf("const launcher = /pi-terminal/;"))).toEqual([
-    "pi-terminal",
-  ]);
   expect(
     directRuntimeLookupsOf(
       nodesOf("const r = agentService.runtimes[a.runtime];")
@@ -260,7 +257,6 @@ test("a core helper with importers in only one production layer has a recorded r
 const CAPTURE_ENV_DIRS = [
   `${ROOT}sources/`,
   `${ROOT}apify/`,
-  `${ROOT}web-search/`,
   `${ROOT}todo-list/`,
   `${ROOT}payments/`,
 ];

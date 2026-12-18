@@ -48,18 +48,6 @@
     },
     "sha256": "b1c6a98070afcf4e7b1cfdf1690ba27e09cd612dde5281cb250f7331bc52caf4"
   },
-  "apps/server/src/agent-service/runtimes/pi/claude-hooks.ts": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "0dfdd7403578b94059b084619d0baf69a8260c097232413bb10abb3492f59580"
-  },
-  "apps/server/src/agent-service/runtimes/read-only-turns.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "7496276caad60da88d99c9df8ee3b7fda941026d84efd7e0566d0c61c9b2a9e9"
-  },
   "apps/server/src/agent-service/runtimes/send-guard.test.ts": {
     "contracts": {
       "desk-family": "refusal-or-source-comparison"
@@ -357,12 +345,6 @@
       "n4-cost-fields": "speech-billing-outcome"
     },
     "sha256": "692201273845e2ea7331b965f1e80de12479e2c03cc770f30ed1b5128dc36316"
-  },
-  "patches/@earendil-works%2Fpi-coding-agent@1.6.0.patch": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "03ee7a30e807ef68236169df544d0baae134213cf8f4e0be50339cee11d20c0d"
   },
   "prompts/memory-appointments.v2.md": {
     "contracts": {

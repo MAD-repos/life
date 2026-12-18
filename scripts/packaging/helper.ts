@@ -5,7 +5,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { REPORTING_FLAGS } from "./reporting-flags";
 
 // The app's helper: Life compiled to one binary (`bun build --compile`), and the files it reads at run time (prompts,
-// every page's assets, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
+// every page's assets, the send guard's hook) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
 // `bun scripts/packaging/helper.ts [out]` (default dist/helper). `scripts/packaging/windows.ts` builds the same tree for Windows' `life.exe`
 // (`buildResources`).
 
@@ -36,30 +36,22 @@ export const COMPILE_FLAGS = [
   "--no-compile-autoload-dotenv",
   "--no-compile-autoload-bunfig",
 ];
-const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
-/** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
-export const BUNDLES = [
-  "agent-service/runtimes/send-guard-hook",
-  "agent-service/runtimes/pi/pi-extension",
-  "agent-service/runtimes/pi/pi-terminal",
-];
+/** Life's own bundle the helper runs as a separate process: the send guard's hook. */
+export const BUNDLES = ["agent-service/runtimes/send-guard-hook"];
 
 /**
- * The files `LIFE_CODE_DIR` holds, into `resources`: the bundles above (each built for bun), pi and
- * the jiti it loads Life's extension with, prompts, assets and skills. Codex installs separately.
+ * The files `LIFE_CODE_DIR` holds, into `resources`: the bundle above (built for bun), prompts, assets and skills.
+ * Codex installs separately.
  */
 export async function buildResources(resources: string) {
   await mkdir(join(resources, "docs"), { recursive: true });
   await Promise.all([
-    // pi hands its extensions its own copy of its SDK (a subagent's), so the extension leaves it out.
     ...BUNDLES.map((at) =>
       execOk(
         [
           "bun",
           "build",
           "--target=bun",
-          "--external",
-          "@earendil-works/pi-coding-agent",
           join(ROOT, "apps", "server", "src", `${at}.ts`),
           "--outfile",
           join(resources, "apps", "server", "src", `${at}.js`),
@@ -67,13 +59,6 @@ export async function buildResources(resources: string) {
         { timeout: 300_000 }
       )
     ),
-    // pi ships bundled (its `dist/bundle`, which reads its `package.json`), run by the helper as bun; it loads Life's
-    // extension with jiti, which it imports by name. Checked by running the pi runtime's tests from this layout.
-    ...[
-      join(PI, "package.json"),
-      join(PI, "dist", "bundle"),
-      join("node_modules", "jiti"),
-    ].map((f) => cp(join(ROOT, f), join(resources, f), { recursive: true })),
     cp(join(ROOT, "prompts"), join(resources, "prompts"), { recursive: true }),
     cp(join(ROOT, "assets"), join(resources, "assets"), { recursive: true }),
   ]);

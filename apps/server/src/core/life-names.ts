@@ -7,9 +7,6 @@ export const AGENT_WORD = "agent";
 /** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the agent service, which keeps its own list. */
 export const AGENT_SERVICE_ID = "agent_service";
 
-/** The heading an ask's rules open with in its system prompt (the agent service's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/evals/model-replay.ts`). */
-export const RULES_HEADING = "# Life's rules";
-
 /**
  * Life's developer contact: where feedback and paused-import mail drafts go, sent only on his Send (his ruling of
  * 22 Nov 2026: "Bug reports should be an email to me"). Public on purpose: the scrub skips it.

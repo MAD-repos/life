@@ -738,14 +738,12 @@
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   },
   {
-    "after": [
-      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/pi/pi-extension\",\"agent-service/runtimes/pi/pi-terminal\"]"
-    ],
+    "after": ["[\"agent-service/runtimes/send-guard-hook\"]"],
     "before": [
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
   },
   {
     "after": [
@@ -1032,28 +1030,22 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["\"LIFE_AGENT_SERVICE_KEY\""],
-    "before": ["\"LIFE_DESK_KEY\""],
-    "key": "const:AGENT_TOOL_KEY_ENV",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
-  },
-  {
     "after": ["\"mcp__agent_service__\""],
     "before": ["\"mcp__desk__\""],
     "key": "const:AGENT_TOOL_PREFIX",
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["\"life-agent-service\""],
+    "after": null,
     "before": ["\"life-desk\""],
     "key": "const:PI_EXTENSION_COMMAND",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
   },
   {
-    "after": ["\"life-agent-service\""],
+    "after": null,
     "before": ["\"life-desk\""],
     "key": "const:RULES_SECTION",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
   },
   {
     "after": ["{\"agentService\":false,\"backup\":false,\"connector\":true}"],
@@ -2182,5 +2174,309 @@
     "before": ["1"],
     "key": "refusal:Not done: only his app opens an agent on his Mac.",
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"low\""],
+    "key": "const:ASK_EFFORT",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"/^\\\\w+$/\""],
+    "key": "const:BARE_TOOL",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"ANTHROPIC_API_KEY\",\"ANTHROPIC_AUTH_TOKEN\",\"ANTHROPIC_BASE_URL\"]"
+    ],
+    "key": "const:CLAUDE_ENGINE_KEYS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["[\"api_error\",\"blocking_limit\",\"rapid_refill_breaker\"]"],
+    "key": "const:CLAUDE_PROVIDER_ENDS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"account_on_hold\",\"authentication_failed\",\"billing_error\",\"cloud_credential_error\",\"oauth_org_not_allowed\",\"overloaded\",\"rate_limit\",\"server_error\"]"
+    ],
+    "key": "const:CLAUDE_PROVIDER_ERRORS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"LIFE_DESK_KEY\""],
+    "key": "const:DOOR_KEY_ENV",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["5000"],
+    "key": "const:EXIT_WITHIN_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["100000"],
+    "key": "const:FETCH_CHARS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["8"],
+    "key": "const:IMAGE_STEP",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["5"],
+    "key": "const:IMPORT_DEPTH",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"/^@(\\\\S+)$/\""],
+    "key": "const:IMPORT_LINE",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": ["130", "5"],
+    "before": [
+      "\"Interrupted: this call's outcome is unknown (it may or may not have run). Check before you repeat it.\""
+    ],
+    "key": "const:INTERRUPTED",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["20"],
+    "key": "const:IN_FORCE_EVERY",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"in-force\""],
+    "key": "const:IN_FORCE_TAG",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["4"],
+    "key": "const:KEPT_IMAGES",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": [
+      "\"/\\\\bsk-[A-Za-z0-9_-]{16,}/g\"",
+      "\"/^[0-9a-f]{64}$/\"",
+      "\"/^[A-Za-z_][A-Za-z0-9_]{0,40}$/\""
+    ],
+    "before": ["\"OPENROUTER_API_KEY\""],
+    "key": "const:KEY",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["30000"],
+    "key": "const:LAUNCH_WITHIN_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"LIFE_LOGIN_ENV_MARK\""],
+    "key": "const:LOGIN_MARK",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": [
+      "[\"0.0.0.0\",\"127.0.0.1\",\"::\",\"::1\",\"[::]\",\"[::1]\",\"localhost\"]"
+    ],
+    "before": ["[\"127.0.0.1\",\"localhost\",\"[::1]\"]"],
+    "key": "const:LOOPBACK_HOSTS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["[\"Bash\",\"Read\",\"WebSearch\",\"WebFetch\"]"],
+    "key": "const:MAIN_SESSION_TOOLS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["[2,1,261]"],
+    "key": "const:MIN_CLAUDE_VERSION",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"text\":\"(An older image, out of your context: take it again if you need it.)\",\"type\":\"text\"}"
+    ],
+    "key": "const:OLDER_IMAGE",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"Bash|WebFetch|WebSearch|Read|mcp__.*\""],
+    "key": "const:OUTSIDE_MATCHER",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\"parent_thread_id\\\":\\\"([\\\\w-]+)\\\"/\""],
+    "key": "const:PARENT",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["20000"],
+    "key": "const:PI_KEEP_RECENT_TOKENS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"flash\""],
+    "key": "const:PI_MODEL_WORD",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"life\""],
+    "key": "const:PI_PROVIDER",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["16384"],
+    "key": "const:PI_RESERVE_TOKENS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["10000"],
+    "key": "const:PROVIDER_WITHIN_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["500"],
+    "key": "const:READ_AFTER_EXIT_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["5"],
+    "key": "const:REFUSALS_AT_STOP",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["sha256:d21f868f1e7d5dfc"],
+    "key": "const:REQUEST_PRICES",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["10"],
+    "key": "const:RESULTS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"/(\\\\d+)\\\\.(\\\\d+)\\\\.(\\\\d+)/\""],
+    "key": "const:SEMVER",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["[\"bash\",\"powershell\"]"],
+    "key": "const:SHELLS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["30000"],
+    "key": "const:SILENT_MODEL_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["500"],
+    "key": "const:SNIPPET_CHARS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"LIFE_SPENDING_STOPS\""],
+    "key": "const:SPENDING_STOPS_ENV",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": [
+      "{\"identity_busy\":503,\"invalid_audio\":400,\"transcription_failed\":502}"
+    ],
+    "before": ["\"/^(\\\\d{3})\\\\b|status(?: code)?:? (\\\\d{3})\\\\b/i\""],
+    "key": "const:STATUS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["1000"],
+    "key": "const:STEER_RUNS_ON_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"subagent\""],
+    "key": "const:SUBAGENT",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"What the session did, summarized:\""],
+    "key": "const:TALK_LINE",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["2000"],
+    "key": "const:TICK_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"life-tool-schemas\""],
+    "key": "const:TOOL_SCHEMAS",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"/^[\\\\w-]+$/\""],
+    "key": "const:TURN_ID",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"web_search\""],
+    "key": "const:WEB_SEARCH",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["[\"tavily\",\"serper\",\"brave\",\"perplexity-search\"]"],
+    "key": "const:WEB_SEARCH_CHAIN",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the Claude and pi agent drivers, their process plumbing and the pi-only web search are deleted; agents return on the embedded T3. No other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"# Life's rules\""],
+    "key": "const:RULES_HEADING",
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): the question cases' replay proxy, its only reader, is deleted with the question-case runner. No other caller."
   }
 ]

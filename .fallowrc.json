@@ -14,10 +14,7 @@
     "apps/voice-server/fixtures/fake-restic.ts",
     "scripts/voice/*.ts",
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
-    "apps/server/src/agent-service/ask-in-copy.ts",
-    "apps/server/src/agent-service/replay-agent-service.ts",
-    "apps/server/src/host/search/search-worker.ts",
-    "apps/server/src/agent-service/runtimes/pi/pi-extension.ts"
+    "apps/server/src/host/search/search-worker.ts"
   ],
   "ignoreUnresolvedImports": ["./tokens.css", "./cloud.js", "./plotly.js"],
   "ignoreDependencies": [
@@ -111,10 +108,6 @@
       {
         "name": "payments",
         "patterns": ["apps/server/src/payments/**"]
-      },
-      {
-        "name": "web-search",
-        "patterns": ["apps/server/src/web-search/**"]
       },
       {
         "name": "apify",
@@ -553,10 +546,6 @@
       {
         "from": "payments",
         "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
-      },
-      {
-        "from": "web-search",
-        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "apify",
@@ -2944,7 +2933,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3106,7 +3094,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3175,7 +3162,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3244,7 +3230,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3314,7 +3299,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3385,7 +3369,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3457,7 +3440,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3530,7 +3512,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3604,7 +3585,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",
@@ -3680,7 +3660,6 @@
           "todo-list",
           "payments",
           "apify",
-          "web-search",
           "memory-store",
           "memory-corrections",
           "memory-time",

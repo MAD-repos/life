@@ -2,10 +2,9 @@ import { FILE_TOOLS } from "../../../../claude-plugin/agent-tool-wire";
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
-// call does for the action log. Claude runs it in the SDK's `hooks.PreToolUse` (`sendGuardHookOf`,
-// `claude/claude-query-options.ts`), Codex as a `PreToolUse` command hook (`send-guard-hook.ts`), pi in its extension
-// (`pi-extension.ts`), before every tool call whatever its name, so a tool that comes later is guarded as it comes;
-// nothing goes in his own config.
+// call does for the action log. Its command hook (`send-guard-hook.ts`) runs it before every tool call whatever its
+// name, so a tool that comes later is guarded as it comes; nothing goes in his own config. No runtime runs it until
+// agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`).
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
@@ -15,7 +14,7 @@ import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */
 export interface GuardedCall {
-  /** A helper's call (a subagent the agent started: Claude's `agent_id`, a Codex thread with a parent), never the agent's own. */
+  /** A helper's call (a subagent the agent started: the hook's `agent_id`), never the agent's own. */
   isHelper?: boolean;
   tool_input?: unknown;
   tool_name: string;
@@ -26,16 +25,12 @@ export interface SendFacts {
   ownAddresses: string[];
 }
 
-/** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook, pi's extension). */
+/** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-/** The environment variable that names the folder of Codex turns past their spending stop (`markTurnStopped`), for the hook. */
-export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
-
 /**
- * Codex's hook (Claude's SDK hook takes only its `matcher`): a shell
- * command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2). The script is checked
- * first: `bun` given no file prints its help and exits 0.
+ * The guard as a `PreToolUse` command hook: a shell command, the same text everywhere (a runtime may trust it by its
+ * hash), any failure a refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
  */
 export const SEND_GUARD_HOOK = {
   command:
@@ -160,7 +155,7 @@ const SEND_RULES: {
       const tool = parts.at(-1) ?? "";
       // pi cuts the whole `mcp__<server>__<tool>`: cut inside the server's id, nothing of the tool is left to read.
       const isCutInServer = parts.length < 3 && SHORTENED.test(tool);
-      // The agent tool server is `agent_service` (`claude-query-options.ts`), named whole: a server id that only starts with `agent_service__` is not it.
+      // The agent tool server is `agent_service`, named whole: a server id that only starts with `agent_service__` is not it.
       return c.tool_name.startsWith("mcp__") &&
         c.tool_name !== `mcp__agent_service__${tool}` &&
         (isCutInServer || isConnectorWrite(tool))

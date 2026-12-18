@@ -17,7 +17,6 @@ import {
 import {
   DEFAULT_OPENROUTER_MODEL,
   openRouterHostsOf,
-  readOpenRouterHosts,
 } from "./openrouter-catalog";
 
 /**
@@ -42,8 +41,6 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
 };
 /** OpenRouter zero-retention hosts, cheapest first: for background memory steps and background agent sessions. */
 export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
-/** OpenRouter zero-retention priority hosts, falling back to the cheap ones: for interactive agent sessions (Ask Life and user-initiated work). */
-export const OPENROUTER_FAST_HOSTS = `modal/fast,fireworks/ultrafast,${OPENROUTER_CHEAP_HOSTS}`;
 
 /**
  * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
@@ -150,9 +147,6 @@ export async function creditsNow() {
   }
 }
 
-/** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
-export type RouteSpeed = "cheap" | "fast";
-
 const CHAT_COMPLETIONS = /\/chat\/completions$/u;
 
 const TIER_EFFORTS: Record<Tier, { effort: string; fallback: string }> = {
@@ -208,53 +202,23 @@ const baseOpenRouterRoute = (): {
 };
 
 /**
- * What the agent service's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
- * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
- * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
+ * The memory's main-tier OpenRouter model and effort on its zero-retention hosts (the owner's decisions of 22 Nov 2026
+ * and #1931), as the replay's outside agents run on it (`scripts/evals/replay-outside.ts`): its cheap hosts.
  */
 export const piRouteOf = (
-  speed: RouteSpeed = "cheap",
   cfg: Settings["openrouter"] = settings().openrouter
 ): PiRoute => {
   const base = baseOpenRouterRoute();
   const model = cfg?.model ?? base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const isFastPreferred = speed === "fast";
-  const resolved = openRouterHostsOf(model, pref, isFastPreferred);
   const hosts =
-    resolved?.hosts ??
-    (isFastPreferred ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS).split(
-      ","
-    );
+    openRouterHostsOf(model, pref, false)?.hosts ??
+    OPENROUTER_CHEAP_HOSTS.split(",");
   return {
     baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
     contextTokens: openrouter.contextTokens,
     effort: base.effort,
     hosts,
-    model,
-  };
-};
-
-/** Async version of `piRouteOf` used at session spawn so live ZDR hosts and settings changes apply without restart. */
-export const readPiRoute = async (
-  speed: RouteSpeed = "cheap",
-  cfg: Settings["openrouter"] = settings().openrouter
-): Promise<PiRoute> => {
-  const base = baseOpenRouterRoute();
-  const model = cfg?.model ?? base.model;
-  const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const isFastPreferred = speed === "fast";
-  const resolved = await readOpenRouterHosts(model, pref, isFastPreferred);
-  if (!resolved) {
-    throw new Error(
-      `no zero-retention OpenRouter hosts available for ${model} (offline or uncached)`
-    );
-  }
-  return {
-    baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
-    contextTokens: openrouter.contextTokens,
-    effort: base.effort,
-    hosts: resolved.hosts,
     model,
   };
 };

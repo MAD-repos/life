@@ -74,7 +74,6 @@ const MUST_LEAVE = [
   "agentService.defaultRuntime",
   "agentService.roleRuntimes",
   "agentService.runtimes",
-  "agentService.webSearch",
   "engine",
   "githubRepos",
   "mail",

@@ -27,7 +27,6 @@ import {
   recordTold,
 } from "../main-session/thread-entries";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import { sessionRuntime } from "../runtimes/session-runtime";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   advance,
@@ -44,7 +43,7 @@ import {
 import { claimAgentTurn, rollbackUnstartedTurn } from "./run-agent-turn";
 
 // Ask Life turn lifecycle tests: atomic claim+link, SessionLive rollback, post-dispatch restart, keyed Stop (a keyless one refused),
-// sessionRuntime opening abort, and endUnbegunTurns ownership (Stage 2A, #1975). Made-up fixtures.
+// endUnbegunTurns ownership (Stage 2A, #1975). Made-up fixtures.
 
 afterEach(() => {
   setSystemTime();
@@ -232,61 +231,6 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     done: false,
     why: STOP_NEEDS_KEY,
   });
-});
-
-test("sessionRuntime.talk aborts during open when signal fires and never prompts", async () => {
-  const opened = Promise.withResolvers<void>();
-  let prompted = false;
-  let closed = false;
-  const rt = sessionRuntime(
-    {
-      block: async () => undefined,
-      link: (r) => `test://${r}`,
-      readExchanges: () => Promise.resolve([]),
-      readSessionState: async () => "idle",
-    },
-    async (_a, _resume, _opening) => {
-      await opened.promise;
-      return {
-        close: () => {
-          closed = true;
-          return Promise.resolve();
-        },
-        exited: new Promise(() => undefined),
-        prompt: () => {
-          prompted = true;
-          return {
-            begun: Promise.resolve(),
-            ended: Promise.resolve({ ok: true }),
-          };
-        },
-        ref: "ses_new",
-        steer: () => Promise.resolve(false),
-        stop: async () => undefined,
-      };
-    }
-  );
-  const ac = new AbortController();
-  const talking = rt.talk(
-    {
-      power: "full",
-      agentToolConnection: { key: "k", url: "http://127.0.0.1" },
-      effort: null,
-      folder: "/tmp",
-      id: "agt_1",
-      model: null,
-      title: "Agent: Ask Life",
-    },
-    null,
-    "Hello",
-    () => undefined,
-    ac.signal
-  );
-  ac.abort();
-  opened.resolve();
-  await expect(talking).rejects.toThrow("cancelled");
-  expect(prompted).toBe(false);
-  expect(closed).toBe(true);
 });
 
 test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit so thread_entry settles atomically", async () => {

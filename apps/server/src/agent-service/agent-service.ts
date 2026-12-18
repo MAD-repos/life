@@ -18,9 +18,7 @@ import { dayNow } from "../memory/time/zone-store";
 import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
-import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
 import type { Runtime } from "./runtimes/contract";
-import { piRuntime } from "./runtimes/pi/pi-runtime";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,
@@ -31,15 +29,12 @@ import { runStoreSteps } from "./store/store-step";
 // The agent service's helper, `life agent-service`: its own process (Life.app's supervisor keeps it while `agentService` is set), its own lock in
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
-/** The runtimes the agent service drives, by name. */
-const claude = claudeSdkRuntime();
-export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
-  claude,
-  pi: piRuntime(),
-};
+/**
+ * The runtimes the agent service drives, by name: none until agents run on the embedded T3 (the owner's ruling of
+ * 18 Dec 2026). Every lookup answers absence (`runtimeFor`, `blockOf`: "no runtime X the agent service drives").
+ */
+export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {};
 
-/** The runtime map for frozen question-case runs (`ask-in-copy.ts`): Claude alone, whose requests route through the replay proxy. */
-export const replayRuntimes = (): Record<string, Runtime> => ({ claude });
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 
@@ -55,8 +50,7 @@ const ReportLinePosted = z
 
 export async function runAgentService(): Promise<number> {
   // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
-  // agent service, only a question case's one ask (`ask-in-copy.ts`), whatever its switch says. A replayed copy's clock
-  // moves: its agent service runs when on.
+  // agent service, whatever its switch says. A replayed copy's clock moves: its agent service runs when on.
   if (isMeasuredCopy() && !isReplayedCopy()) {
     console.error("a frozen copy runs no agent service");
     return 1;
@@ -114,7 +108,7 @@ export const postAgentServiceReportLine = (json: string): 0 => {
  * The agent service opened as its helper opens it, under its lock: his instructions converted
  * (`convertInstructionsAtStart`), the store brought to its shape (`runStoreSteps`), what a
  * restart or a crash left reconciled once (`reconcileAgentService`), then its agent tool server. The
- * helper's loop and the replay's one event (`replay-agent-service.ts`) both start here.
+ * helper's loop starts here.
  */
 export async function openAgentService(): Promise<AgentService> {
   await hold("agent-service");

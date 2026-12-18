@@ -166,7 +166,7 @@ export function watchTurnRun(
   turn: number,
   run: Run
 ) {
-  // A new run starts with no refusal: its steps are its own (pi counts each run's from one).
+  // A new run starts with no refusal: its steps are its own (a runtime may count each run's from one).
   trackActiveTurn(agentService.db, turn, {
     isReminding: false,
     isWatched: true,

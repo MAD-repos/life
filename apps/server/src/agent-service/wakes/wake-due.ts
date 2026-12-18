@@ -333,7 +333,6 @@ async function dispatchWake(
     assignmentId: s.id,
     cause,
     session,
-    subjectKey: s.matter_id ?? undefined,
     turnId: turn,
   });
   if (isFresh) {

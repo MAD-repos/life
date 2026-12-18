@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { localKey } from "../connector/local-key";
@@ -23,12 +23,6 @@ const agentService = Bun.serve({
         ? [{ kind: "thinking" }]
         : [
             { kind: "thinking" },
-            {
-              kind: "step",
-              summary: true,
-              verb: "Checking trip dates",
-              what: "",
-            },
             { kind: "step", verb: "Opening", what: "the matter" },
             { kind: "words", text: "In the drawer." },
             {
@@ -119,34 +113,4 @@ test("no words is his presence; an agent service that is off, ends with no answe
     what: "Run agents is off (settings: agentService)",
   });
   setSettings({ agentService: { runtimes: {} } });
-});
-
-describe("public activity", () => {
-  test("only the owner's phone receives headings, including when rejoining by key", async () => {
-    const read = async (isPhone: boolean): Promise<MainSessionLine[]> => {
-      const reported: MainSessionLine[] = [];
-      await askLifeMainSession(
-        { key: "reattach", words: "Check my dates" },
-        (line) => {
-          reported.push(line);
-        },
-        url,
-        isPhone
-      );
-      return reported.filter((line) => line.kind === "step");
-    };
-    const tool: MainSessionLine = {
-      kind: "step",
-      verb: "Opening",
-      what: "the matter",
-    };
-    const heading: MainSessionLine = {
-      kind: "step",
-      verb: "Checking trip dates",
-      what: "",
-    };
-    expect(await read(true)).toStrictEqual([heading, tool]);
-    expect(await read(false)).toStrictEqual([tool]);
-    expect(await read(true)).toStrictEqual([heading, tool]);
-  });
 });

@@ -1,13 +1,6 @@
-import {
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { CHARS_PER_TOKEN } from "../../core/engine";
 import { pathInside } from "../../core/path-inside";
@@ -20,13 +13,9 @@ import { READS_SERVER } from "./contract";
 // whole in a file, the model given its start, its end and where the rest is; reading that file back is outside data too
 // (Nod wraps its `files` tool), and so is a file reader's read of his recorded data (`RecordedRoots`: his data repo
 // with its `imports/`, the archive, Life's state), never of code, a skill or the agent's own folders. The agent tool server's answers are Life's own words (its refusals are instructions), so they stay as
-// they are. pi (`pi-extension.ts`) and Claude (`claude-sdk-runtime.ts`) rewrite results through this file, each with its
-// running model's window. Codex's hooks can't rewrite a result: 0.173 refuses `updatedMCPToolOutput`, and a `PostToolUse`
-// `decision: "block"` whose reason says the call succeeded still reads as a failed call (live, 4 Dec 2026: the model ran
-// the command again, then said it could not verify its output). So Codex gets the notice alone (`OUTSIDE_NOTICE`) and
-// keeps its own truncation, already under its window's share (about 10k tokens). Only pi keeps the newest few images
-// (`recentImagesOf`): neither Claude Code nor Codex lets a host trim its history; Claude Code drops older media itself
-// once a request can't carry them.
+// they are. A runtime rewrites results through this file with its running model's window; one whose hooks can't rewrite
+// a result (Codex's: 0.173 refuses `updatedMCPToolOutput`) gets the notice alone (`OUTSIDE_NOTICE`, `send-guard-hook.ts`).
+// No runtime calls it until agents return on the embedded T3 (`plan/2026-12-18-t3-cutover.md`).
 
 /** The registered agent tools (`mcp__agent_service__…`). */
 export const AGENT_TOOL_PREFIX = "mcp__agent_service__";
@@ -88,7 +77,7 @@ export interface ToolCallResult {
 /**
  * His recorded data on disk (`recorded`: his data repo with its `imports/`, the archive, Life's state) and the agent's
  * own folders inside it (`own`: its notes, its work folders, its code worktrees), as its caller resolves them from
- * `core/paths.ts`, which pi's extension (it loads this file) cannot load.
+ * `core/paths.ts`.
  */
 export interface RecordedRoots {
   own: readonly string[];
@@ -147,20 +136,4 @@ function keptOutOf({ text, toolCallId }: ToolCallResult, dir: string) {
   writeFileSync(file, text, { mode: 0o600 });
   const half = PREVIEW_CHARS / 2;
   return `${sliceWellFormedOf(text, half)}\n…(${text.length} characters in all: the whole result is in ${file}, read it there.)…\n${text.slice(-half)}`;
-}
-
-/** Deletes kept results older than a day: a result is for its own turn (an earlier turn's answers leave the context). */
-export function pruneResults(dir: string, now: number) {
-  for (const f of (() => {
-    try {
-      return readdirSync(dir);
-    } catch {
-      return [];
-    }
-  })()) {
-    const path = join(dir, f);
-    if (now - statSync(path).mtimeMs > DAY) {
-      rmSync(path, { force: true });
-    }
-  }
 }

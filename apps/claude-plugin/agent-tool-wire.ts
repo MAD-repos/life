@@ -70,79 +70,8 @@ export const parseSpendingAnswer = (
   return typeof stop === "string" || stop === null ? { stop } : undefined;
 };
 
-/** A fetch as a caller of the agent tool server answers: the status and the body read as text. */
-export type Fetch = (
-  url: string,
-  init?: { body?: string; headers?: Record<string, string>; method?: string }
-) => Promise<{ status: number; text: string }>;
-
-const OK = 200;
-/** Where an agent's session reaches its agent tool server, and the bearer key it shows. */
-export interface AgentToolConnection {
-  key: string;
-  url: string;
-}
-
-/** An event's `data:` prefix, before its JSON. */
-const DATA = "data:";
-
-/** One JSON-RPC call to the agent tool server (stateless MCP over HTTP): its result. Throws on any failure. */
-export const rpc = async (
-  fetch: Fetch,
-  agentToolConnection: AgentToolConnection,
-  method: string,
-  params: object
-): Promise<unknown> => {
-  const r = await fetch(agentToolConnection.url, {
-    body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: `Bearer ${agentToolConnection.key}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
-  // The answer comes as one event (`data: {...}`) or as plain JSON.
-  const data = r.text.split("\n").find((l) => l.startsWith(DATA));
-  const body = fieldsOf(JSON.parse(data ? data.slice(DATA.length) : r.text));
-  const error = fieldsOf(body?.error);
-  if (r.status !== OK || error !== undefined) {
-    throw new Error(
-      typeof error?.message === "string"
-        ? error.message
-        : `the agent tool server answered ${r.status}`
-    );
-  }
-  return body?.result;
-};
-
-/** Calls registered agent tool `name`: its text, and whether the agent tool server refused it. */
-export const callRegisteredAgentTool = async (
-  fetch: Fetch,
-  agentToolConnection: AgentToolConnection,
-  name: string,
-  args: object
-): Promise<{ isError: boolean; text: string }> => {
-  const r = fieldsOf(
-    await rpc(fetch, agentToolConnection, "tools/call", {
-      arguments: args,
-      name,
-    })
-  );
-  const content = Array.isArray(r?.content) ? r.content : [];
-  return {
-    isError: r?.isError === true,
-    text: content
-      .map((c) => {
-        const t = fieldsOf(c)?.text;
-        return typeof t === "string" ? t : "";
-      })
-      .join("\n"),
-  };
-};
-
 /**
- * The tools that only read or write his files (Claude's, Codex's and pi's names): what they hold is never sent, so the
+ * The tools that only read or write his files (Claude's, Codex's and pi's names, as a runtime may name them): what they hold is never sent, so the
  * guard reads none of it (`send-guard.ts`). A script one writes is
  * guarded when a shell runs it.
  */

@@ -70,7 +70,7 @@ const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
 /**
  * The routing every OpenRouter request of Life's carries (the router's `provider` field): only `hosts`, in order, never
  * another, none that keeps data (the owner's decision of 8 Nov 2026). The memory's calls ask one host at a time; the
- * agent service's pi agents send the route's hosts (`piRouteOf`, `llm.ts`).
+ * matters replay's outside agents send the route's hosts (`piRouteOf`, `scripts/evals/replay-outside.ts`).
  */
 export const routingOf = (hosts: string[]) => ({
   allow_fallbacks: false,

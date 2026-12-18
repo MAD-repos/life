@@ -79,8 +79,7 @@
         "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts:77",
         "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts:40",
         "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts:29",
-        "apps/server/src/agent-service/main-session/main-session-handed-work.ts:157",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:47"
+        "apps/server/src/agent-service/main-session/main-session-handed-work.ts:157"
       ],
       "tests": [
         "apps/server/src/agent-service/main-session/main-session.test.ts:94",
@@ -99,18 +98,15 @@
       "limits": "The send guard covers a defined set of tool calls. It is not a general boundary on what an account or application can do. Review local access independently.",
       "sources": [
         "apps/server/src/agent-service/runtimes/send-guard.ts:141",
-        "apps/server/src/agent-service/runtimes/host-sessions.ts:65",
         "apps/server/src/core/write-allowlists.ts:8",
         "apps/server/src/host/cli.ts:243",
         "apps/server/src/host/commands/memory-command.ts:204",
-        "apps/server/src/agent-service/runtimes/claude/claude-query-options.ts:140",
         "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts:180"
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/send-guard.test.ts:38",
         "apps/server/src/host/cli-owner-writes.test.ts:39",
-        "apps/server/src/host/http/tools/connector-tools.test.ts:8",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-constraints.test.ts:15"
+        "apps/server/src/host/http/tools/connector-tools.test.ts:8"
       ],
       "proof": "Inspected unit tests verify table-driven send-guard refusals, shortened MCP tool name matching, CLI pre-parse rejections, and pi launch failure without the guard extension. Prompt-only bypass vectors remain untested against live models.",
       "behaviors": ["authority"],
@@ -125,8 +121,6 @@
       "sources": [
         "apps/server/src/agent-service/runtimes/send-guard.ts:148",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts:34",
-        "apps/server/src/agent-service/runtimes/pi/pi-subagent.ts:28",
-        "apps/server/src/agent-service/runtimes/pi/pi-extension.ts:436",
         "apps/claude-plugin/hooks/life.ts:74",
         "apps/claude-plugin/hooks/life.ts:181"
       ],
@@ -337,8 +331,7 @@
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
         "apps/server/src/host/owner-requests/owner-request-apify-run.ts:9",
-        "apps/server/src/apify/backend.ts:177",
-        "apps/server/src/agent-service/runtimes/host-sessions.ts:65"
+        "apps/server/src/apify/backend.ts:177"
       ],
       "tests": [
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",

@@ -137,19 +137,11 @@
       "outcome": "Pi runs locally and checks the permitted model route. Its model requests go to selected remote hosts. Search can send a query elsewhere and a coding handoff can start a separate session.",
       "limits": "Web searches and delegated work can contact additional services. The restrictions for a model endpoint do not automatically apply to those services or all local tools.",
       "sources": [
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:253",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:355",
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:540",
         "apps/server/src/agent-service/runtimes/send-guard.ts:141",
-        "apps/server/src/web-search/backend.ts:26",
-        "apps/server/src/agent-service/runtimes/pi/web-tools.ts:50",
         "apps/server/src/agent-service/t3/t3-thread.ts:109",
         "apps/server/src/apify/backend.ts:15"
       ],
-      "tests": [
-        "apps/server/src/agent-service/runtimes/pi/pi-runtime-spawn.test.ts:317",
-        "apps/server/src/agent-service/runtimes/send-guard.test.ts:38"
-      ],
+      "tests": ["apps/server/src/agent-service/runtimes/send-guard.test.ts:38"],
       "proof": "pi-runtime-spawn.test.ts confirms refusal on routes without ZDR or with data_collection allowed; send-guard.test.ts tests blocked connector, mail, browser, and calendar send calls.",
       "behaviors": ["wake", "authority", "ask"],
       "journeys": ["J002", "J030", "J044", "J048"],

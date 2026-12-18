@@ -1,17 +1,15 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
-import { markTurnStopped } from "./plan-spending";
 import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
   programsOf,
   SEND_GUARD_HOOK,
-  SPENDING_STOPS_ENV,
   sendRefusalOf,
 } from "./send-guard";
 
@@ -259,13 +257,22 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
     stderr: expect.stringContaining("Agents don't send"),
   });
   expect((await run(bash("ls"), withFacts)).code).toBe(0);
+  // A helper (its call carries `agent_id`) never reaches the agent tool server.
+  const finish = {
+    tool_input: {},
+    tool_name: "mcp__agent_service__finish_assignment",
+  };
+  expect(
+    (await run({ ...finish, agent_id: "h1" } as GuardedCall, withFacts)).code
+  ).toBe(2);
+  expect((await run(finish, withFacts)).code).toBe(0);
   expect((await run(bash("ls"), {})).code).toBe(2);
   expect(
     (await run(bash("ls"), { ...withFacts, LIFE_SEND_GUARD: "" })).code
   ).toBe(2);
 });
 
-test("a helper's call to the agent tool server is refused, the agent's own and a helper's other calls are not", async () => {
+test("a helper's call to the agent tool server is refused, the agent's own and a helper's other calls are not", () => {
   const agentToolConnection = {
     tool_input: {},
     tool_name: "mcp__agent_service__finish_assignment",
@@ -274,7 +281,7 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
     sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
   ).toContain("a helper through the agent tool server");
   expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
-  // Codex runs the guard on every tool its matcher names: MCP servers' too, the agent tool server's and any other.
+  // The hook runs on every tool its matcher names: MCP servers' too, the agent tool server's and any other.
   for (const tool of [
     "mcp__agent_service__finish_assignment",
     "mcp__made_up__send",
@@ -285,49 +292,11 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
   expect(
     sendRefusalOf({ ...bash("ls"), isHelper: true }, facts)
   ).toBeUndefined();
-  // Codex: the hook tells a helper by its session file's first line, which names its parent thread.
-  const dir = mkdtempSync(join(tmpdir(), "life-codex-session-"));
-  const fileOf = (meta: object) => {
-    const file = join(dir, `${crypto.randomUUID()}.jsonl`);
-    writeFileSync(
-      file,
-      `${JSON.stringify({ payload: meta, type: "session_meta" })}\n`
-    );
-    return file;
-  };
-  const run = (transcriptPath: string) =>
-    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
-      env: {
-        LIFE_BUN: process.execPath,
-        LIFE_SEND_FACTS: JSON.stringify(facts),
-        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
-        PATH: process.env.PATH ?? "",
-      },
-      stdin: JSON.stringify({
-        ...agentToolConnection,
-        transcript_path: transcriptPath,
-      }),
-    });
-  const helper = fileOf({
-    id: "t2",
-    parent_thread_id: "t1",
-    thread_source: "subagent",
-  });
-  expect((await run(helper)).code).toBe(2);
-  expect((await run(fileOf({ id: "t1", parent_thread_id: null }))).code).toBe(
-    0
-  );
-  expect((await run(join(dir, "missing.jsonl"))).code).toBe(0);
 });
 
-test("the hook keeps a call once it ran (Codex's `PostToolUse`) as an act, a helper's under its parent thread; a call only asked, or a read, is none", async () => {
+test("the hook keeps a call once it ran (`PostToolUse`) as an act under its session; a call only asked, or a read, is none", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-agent-acts-"));
   const acts = join(dir, "agent-acts.jsonl");
-  const helper = join(dir, "helper.jsonl");
-  writeFileSync(
-    helper,
-    `${JSON.stringify({ payload: { id: "t2", parent_thread_id: "t1", thread_source: "subagent" }, type: "session_meta" })}\n`
-  );
   const run = (call: object) =>
     exec(["sh", "-c", SEND_GUARD_HOOK.command], {
       env: {
@@ -343,12 +312,7 @@ test("the hook keeps a call once it ran (Codex's `PostToolUse`) as an act, a hel
   // Asked: the guard lets it through, nothing is kept yet.
   expect((await run({ ...bash("rm a.txt"), session_id: "t1" })).code).toBe(0);
   await run({ ...bash("rm a.txt"), ...ran, session_id: "t1" });
-  await run({
-    ...bash("rm b.txt"),
-    ...ran,
-    session_id: "t2",
-    transcript_path: helper,
-  });
+  await run({ ...bash("rm b.txt"), ...ran, session_id: "t2" });
   await run({ ...bash("ls"), ...ran, session_id: "t1" });
   expect(
     (await run({ ...bash("imsg send --to +15550100 hi"), session_id: "t1" }))
@@ -364,39 +328,8 @@ test("the hook keeps a call once it ran (Codex's `PostToolUse`) as an act, a hel
       .map((a) => [a.session, a.target])
   ).toEqual([
     ["t1", "rm"],
-    ["t1", "rm"],
+    ["t2", "rm"],
   ]);
-});
-
-test("a Codex turn past its spending stop has every call but the agent tool server's refused with its line, by its mark; any other turn's pass", async () => {
-  const stops = mkdtempSync(join(tmpdir(), "life-spending-stops-"));
-  markTurnStopped("turn-1", "This work has used 2.50 dollars.", stops);
-  const run = (call: object) =>
-    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
-      env: {
-        LIFE_BUN: process.execPath,
-        LIFE_SEND_FACTS: JSON.stringify({ ownAddresses: [] }),
-        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
-        [SPENDING_STOPS_ENV]: stops,
-        PATH: process.env.PATH ?? "",
-      },
-      stdin: JSON.stringify(call),
-    });
-  const ls = { tool_input: { command: "ls" }, tool_name: "Bash" };
-  const refused = await run({ ...ls, turn_id: "turn-1" });
-  expect(refused.code).toBe(2);
-  expect(refused.stderr).toContain("This work has used 2.50 dollars.");
-  expect(
-    (
-      await run({
-        tool_input: {},
-        tool_name: "mcp__agent_service__finish_assignment",
-        turn_id: "turn-1",
-      })
-    ).code
-  ).toBe(0);
-  expect((await run({ ...ls, turn_id: "turn-2" })).code).toBe(0);
-  expect((await run({ ...ls, turn_id: "../turn-1" })).code).toBe(0);
 });
 
 test("an agent's act names the programs a shell ran and the files written, never an argument; reads are no act", () => {

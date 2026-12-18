@@ -1994,53 +1994,6 @@
       "value": {}
     },
     {
-      "choices": [
-        {
-          "label": "Brave Search",
-          "value": "brave"
-        },
-        {
-          "label": "Perplexity",
-          "value": "perplexity-search"
-        },
-        {
-          "label": "SerpApi",
-          "value": "serpapi"
-        },
-        {
-          "label": "Serper",
-          "value": "serper"
-        },
-        {
-          "label": "Tavily",
-          "value": "tavily"
-        }
-      ],
-      "control": {
-        "kind": "multi",
-        "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]
-      },
-      "default": null,
-      "hasLiveDefault": true,
-      "info": {
-        "default": "Built-in order across your configured search providers.",
-        "effect": "Put your preferred search provider first; if it fails or hits a limit, Life automatically tries the next one.",
-        "note": "Search queries leave your Mac to the chosen provider and may incur search fees.",
-        "title": "Web search order",
-        "what": "The fallback order Life uses when an agent searches the web."
-      },
-      "isChanged": false,
-      "key": "agentService.webSearch",
-      "label": "Web search order",
-      "rules": ["leaves"],
-      "section": "agents",
-      "unit": {
-        "isBefore": false,
-        "word": "providers"
-      },
-      "value": null
-    },
-    {
       "caption": "Full folder path",
       "control": {
         "kind": "text"

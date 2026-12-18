@@ -24,7 +24,7 @@ export async function sha256Of(path: string) {
 let idsMade = 0;
 /**
  * A new id, `<prefix>_` and 12 hex: random, but in a measured copy (`isMeasuredCopy`) a hash of its instant, the prefix
- * and how many ids this process made before, so a question case or a replay run again sees the same ids and its
+ * and how many ids this process made before, so a frozen copy or a replay run again sees the same ids and its
  * requests replay.
  */
 export function newId(prefix: string) {
