@@ -1,5 +1,6 @@
 @testable import LifeMessaging
 @testable import LifeNavigation
+import LifeTransport
 @testable import LifeWire
 import Foundation
 import Testing
@@ -28,14 +29,25 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     #expect(
         note.title == "Draft for Mai Tran is ready" && note.body == "On my way"
             && note.category == OwnerRequestNotification.sendCategory)
-    #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
+    // Beside the digest: the card's id and the version shown, which its Send names (never a chat ref or a name).
+    #expect(
+        Set(note.kept.keys)
+            == [
+                DraftReadyNotification.keptKey, OwnerRequestNotification.refKey,
+                OwnerRequestNotification.cardVersionKey,
+            ])
     #expect(note.kept.values.allSatisfy { !$0.contains("chat:") && !$0.contains("166@") && !$0.contains("Mai") })
     #expect(
         DraftReadyNotification.kept(in: note.kept)
             == .init(digest: DraftReadyNotification.digest(of: ["On my way"]), isSendable: true))
     // A mail, or a draft with files, is an ordinary card: kept whole, its draft drawn from it.
     let mail = try card(draft: #"{"to":"Mai Tran","channel":"mail","from":"me@example.test","text":"Signed."}"#)
-    #expect(Set(OwnerRequestNotification.of(mail, card: "{}").kept.keys) == [OwnerRequestNotification.userInfoKey])
+    #expect(
+        Set(OwnerRequestNotification.of(mail, card: "{}").kept.keys)
+            == [
+                OwnerRequestNotification.userInfoKey, OwnerRequestNotification.refKey,
+                OwnerRequestNotification.cardVersionKey,
+            ])
 }
 
 @Test func aChatDraftCardLandsOnItsChatPageAndAnOrdinaryCardOnItself() throws {
@@ -57,4 +69,26 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 @Test func aDraftReadyCardHasSendEditAndLater() {
     let kept = DraftReadyNotification.Kept(digest: "", isSendable: true)
     #expect(DraftReadyNotification.actions(kept).map(\.identifier) == ["send", "edit", "later"])
+}
+
+// Plan 2026-12-18-unified-draft, decision 5 and E'': a notification's Send names the `cardVersion` it showed, never
+// the one read again; one that stored none (its read timed out) answers nothing that acts, and opens the card.
+@Test func aNotificationsSendNamesTheVersionItShowed() throws {
+    let note = OwnerRequestNotification.of(try card(), card: "{}")
+    let shown: [AnyHashable: Any] = note.kept
+    let send = AnswerRequest(ref: "dec_1", options: ["send"], cardVersion: "edited-since")
+    #expect(OwnerRequestNotification.bound(send, shown: shown)?.cardVersion == note.cardVersion)
+    #expect(OwnerRequestNotification.shownRef(in: shown) == note.ref)
+    #expect(OwnerRequestNotification.bound(send, shown: [:]) == nil)
+    // Later names no version: it goes as it is.
+    #expect(OwnerRequestNotification.bound(.later("dec_1"), shown: [:]) == .later("dec_1"))
+}
+
+// E'': Life's `edited_since_notified` refusal is a failure, never "not found" (the tap still opens the card).
+@Test func anEditedSinceNotifiedRefusalIsAFailureNotAMiss() async {
+    let target = PairingTarget(origin: URL(string: "https://life.example.test")!, clientID: "a")
+    let lookup = await OwnerRequestNotification.lookup(
+        pushId: "push_1", kept: nil, life: nil, pairedWith: target
+    ) { _ in throw MCPError.refused("This draft changed since its notification. Open it to answer.") }
+    #expect(lookup == .failed("This draft changed since its notification. Open it to answer."))
 }

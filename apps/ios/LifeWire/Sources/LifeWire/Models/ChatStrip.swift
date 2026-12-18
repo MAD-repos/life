@@ -150,36 +150,11 @@ extension RequestForOwner {
     /// Its mail sheet; nil for a chat's draft. Strips a repeated subject prefix from `draft.quoted` and keeps
     /// whichever of the stored quote body or `recent` preview carries more body text (preserving `recent`'s timestamp
     /// and time zone); `To` keeps the "~" of a recipient Life only guesses; `Cc` shows only when set.
-    public var mailSheet: MailSheet? {
-        guard let draft, draft.isMail else { return nil }
-        let lastRecent = draft.recent?.last
-        let thread: MailSheet.Thread?
-        if let quoted = draft.quoted {
-            let quotedBody = Self.mailQuoteBody(quoted.text, subject: quoted.subject)
-            let recentBody = lastRecent?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let text = quotedBody.count >= recentBody.count ? quotedBody : recentBody
-            thread = MailSheet.Thread(
-                sender: lastRecent?.sender.name ?? quoted.sender,
-                at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
-        } else {
-            thread = lastRecent.map {
-                MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
-            }
-        }
-        let fields: [(String, String?, Bool)] = [
-            ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
-            ("Cc", draft.cc, false), ("Subject", draft.subject, true),
-        ]
-        return MailSheet(
-            thread: thread,
-            fields: fields.compactMap { label, value, isBold in
-                value.map { MailSheet.Field(label: label, value: $0, isBold: isBold) }
-            })
-    }
+    public var mailSheet: MailSheet? { draft?.mailSheet(isRecipientGuessed: isRecipientGuessed) }
 
     /// Drops a leading subject line (matching raw or `Re:`/`Fwd:`-stripped subject, or a single-line quote cut
     /// mid-subject at the server's 300 UTF-16-unit boundary) while preserving short legacy body-only quotes.
-    private static func mailQuoteBody(_ text: String, subject: String?) -> String {
+    fileprivate static func mailQuoteBody(_ text: String, subject: String?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines), !subject.isEmpty else {
             return trimmed
@@ -199,7 +174,7 @@ extension RequestForOwner {
         return lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func stripReplyPrefix(_ line: String) -> String {
+    fileprivate static func stripReplyPrefix(_ line: String) -> String {
         line.replacingOccurrences(
             of: #"^(?:(?:re|fwd|fw)\s*:\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
@@ -291,4 +266,36 @@ extension ActionProof {
 extension RequestForOwner.Draft.Recent: RunItem {
     public var senderRef: String { sender.ref }
     public var isOwner: Bool { sender.isOwner }
+}
+
+extension RequestForOwner.Draft {
+    /// Its mail sheet (`RequestForOwner.mailSheet`); nil for a chat's draft. `To` keeps the "~" of a guessed recipient.
+    public func mailSheet(isRecipientGuessed: Bool) -> RequestForOwner.MailSheet? {
+        let draft = self
+        guard draft.isMail else { return nil }
+        let lastRecent = draft.recent?.last
+        let thread: RequestForOwner.MailSheet.Thread?
+        if let quoted = draft.quoted {
+            let quotedBody = RequestForOwner.mailQuoteBody(quoted.text, subject: quoted.subject)
+            let recentBody = lastRecent?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let text = quotedBody.count >= recentBody.count ? quotedBody : recentBody
+            thread = RequestForOwner.MailSheet.Thread(
+                sender: lastRecent?.sender.name ?? quoted.sender,
+                at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
+        } else {
+            thread = lastRecent.map {
+                RequestForOwner.MailSheet.Thread(
+                    sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
+            }
+        }
+        let fields: [(String, String?, Bool)] = [
+            ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
+            ("Cc", draft.cc, false), ("Subject", draft.subject, true),
+        ]
+        return RequestForOwner.MailSheet(
+            thread: thread,
+            fields: fields.compactMap { label, value, isBold in
+                value.map { RequestForOwner.MailSheet.Field(label: label, value: $0, isBold: isBold) }
+            })
+    }
 }

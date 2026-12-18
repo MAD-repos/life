@@ -301,14 +301,14 @@ private func actionDraft() throws -> ChatPage.Draft {
     let gate: Held<ChatAnswerEnd> = .init()
     let sends: ChatSends = .init(
         now: { Date(timeIntervalSince1970: 0) }, newest: { _ in nil },
-        answerSend: { _, _ in
+        answerSend: { _, _, _ in
             calls.withLock { $0 += 1 }
             return (try? await gate.wait()) ?? .outOfReach
         })
     let skipReq: AnswerRequest = .init(ref: "dec_a", options: ["skip"], cardVersion: "0123456789abcdef")
     let first: Task<ChatAnswerEnd, Never> = Task { await sends.answerDraft(.sendsNothing(skipReq), ref: "dec_a") }
     try await until { gate.waiting == 1 }
-    #expect(sends.answeringDraft == "dec_a")
+    #expect(sends.answeringDrafts == ["dec_a"])
     #expect(sends.hasUnfinishedWork)
 
     let second: ChatAnswerEnd = await sends.answerDraft(.sendsNothing(skipReq), ref: "dec_a")
@@ -317,7 +317,7 @@ private func actionDraft() throws -> ChatPage.Draft {
 
     gate.give(.success(.answered(ref: "dec_a", .idle)))
     _ = await first.value
-    #expect(sends.answeringDraft == nil)
+    #expect(sends.answeringDrafts.isEmpty)
     #expect(!sends.hasUnfinishedWork)
 
 }
