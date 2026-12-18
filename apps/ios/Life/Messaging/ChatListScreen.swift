@@ -26,6 +26,7 @@ struct ChatListScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .fadesAboveBottomBar()
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: life.isOutOfReach)
         .refreshable { await list.refresh() }

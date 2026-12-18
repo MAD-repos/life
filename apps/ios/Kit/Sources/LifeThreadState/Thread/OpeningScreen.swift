@@ -75,6 +75,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     /// Unfolds the rest of `part`'s asks in place.
     public mutating func showMore(_ part: OpeningPart) { showsMore.insert(part) }
+    /// Folds `part` back to its first asks.
+    public mutating func showLess(_ part: OpeningPart) { showsMore.remove(part) }
 
     /// The app is in front again: true when the screen opened clean (the first time, or after `cleanAfter` away).
     @discardableResult

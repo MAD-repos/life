@@ -6,8 +6,9 @@ import OwnerSettings
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabs`; regular
-/// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
+/// The whole app: once paired and past onboarding, two tabs (Life's glass tabs under the field, `CompactTabs`, unless
+/// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
+/// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
 /// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
 /// that, onboarding alone, no tab bar.
 struct RootView: View {
@@ -27,7 +28,6 @@ struct RootView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.verticalSizeClass) private var heightClass
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @State private var toasts = Toasts()
@@ -82,10 +82,6 @@ struct RootView: View {
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
-                // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
-                // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
-                .tabViewStyle(.sidebarAdaptable)
-                .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
                 // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
@@ -95,8 +91,11 @@ struct RootView: View {
                 // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
                 // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
-                    _ in
-                    isKeyboardUp = true
+                    notice in
+                    // Turning the Duo posts a show notice for a keyboard of no height, ending under the screen: not up.
+                    let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                    let screen = (notice.object as? UIScreen)?.bounds
+                    isKeyboardUp = end.map { KeyboardNotice.isOnScreen(end: $0, screen: screen) } ?? true
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
                     _ in
@@ -520,8 +519,8 @@ struct RootView: View {
         }
     }
 
-    /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
-    private var isTabBarAtBottom: Bool { sizeClass == .compact && sideBar == nil }
+    /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
+    private var isTabBarAtBottom: Bool { sideBar == nil }
     private var areCompactTabsShown: Bool {
         door.tabsShown(
             isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
@@ -530,38 +529,25 @@ struct RootView: View {
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 
-    /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.
-    private var hasControlsInSystemBar: Bool { sideBar != nil || (sizeClass == .regular && heightClass == .regular) }
+    /// The system's vertical bar on the side (the Duo open on its side, or folded and held sideways) holds the controls.
+    private var hasControlsInSystemBar: Bool { sideBar != nil }
 
     private var isRecording: Bool {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    /// The thread's top bar on regular iPhones: related utility controls in one smooth glass capsule, with Pendant
-    /// as its own distinct circle beside them (no joined scalloped seam).
+    /// The thread's top bar where no vertical bar holds them: Settings and the Pendant, each its own glass circle
+    /// (with no pendant, one: Settings). The component gallery lives in Settings → Diagnostics, never here.
     private var buttons: some View {
         GlassEffectContainer(spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {
                 Spacer(minLength: 0)
                 if !hasOnlyPhone {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        #if DEBUG
-                            galleryButton.floatingTapTarget()
-                        #endif
-                        settingsButton.floatingTapTarget()
-                    }
-                    .glassEffect(.bar.interactive())
-                    .glassEffectID("settings", in: navGlass)
-                } else {
-                    #if DEBUG
-                        galleryButton
-                            .floatingTapTarget()
-                            .glassEffect(.bar.interactive(), in: .circle)
-                            .glassEffectID("gallery", in: navGlass)
-                    #endif
+                    settingsButton(isFloating: true)
+                        .glassEffect(.bar.interactive(), in: .circle)
+                        .glassEffectID("settings", in: navGlass)
                 }
-                pendantButton
-                    .floatingTapTarget()
+                pendantButton(isFloating: true)
                     .glassEffect(.bar.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
             }
@@ -571,11 +557,11 @@ struct RootView: View {
     }
 
     /// Settings, its own entry beside the Pendant.
-    private var settingsButton: some View {
+    private func settingsButton(isFloating: Bool = false) -> some View {
         Button {
             door.open(.settings(nil))
         } label: {
-            Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
+            Glyph(.settings, size: 24).foregroundStyle(Palette.fg).floatingTapTarget(isFloating)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(GlanceCopy.settings)
@@ -583,11 +569,14 @@ struct RootView: View {
     }
 
     /// The Pendant; with no pendant, Settings in its place.
-    private var pendantButton: some View {
+    private func pendantButton(isFloating: Bool = false) -> some View {
         Button {
             door.open(hasOnlyPhone ? .settings(nil) : .pendant)
         } label: {
-            if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
+            Group {
+                if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
+            }
+            .floatingTapTarget(isFloating)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -596,25 +585,9 @@ struct RootView: View {
 
     /// The iPhone Duo's vertical system rail, on the thread.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        #if DEBUG
-            ToolbarItem(placement: .topBarTrailing) { galleryButton }
-        #endif
-        if !hasOnlyPhone { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
-        ToolbarItem(placement: .topBarTrailing) { pendantButton }
+        if !hasOnlyPhone { ToolbarItem(placement: .topBarTrailing) { settingsButton() } }
+        ToolbarItem(placement: .topBarTrailing) { pendantButton() }
     }
-
-    #if DEBUG
-        private var galleryButton: some View {
-            Button {
-                door.open(.gallery)
-            } label: {
-                Glyph(.paintbrush)
-                    .foregroundStyle(Palette.fg)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Component gallery")
-        }
-    #endif
 
     /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
     private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
@@ -745,10 +718,15 @@ private struct OpeningNote: ViewModifier {
 }
 
 extension View {
-    /// A floating top button's round 44 pt glass. Only the floating bar sets it: in the Duo's rail the system sizes the
-    /// round glass itself, and a fixed frame there stretches it into a tall pill.
-    fileprivate func floatingTapTarget() -> some View {
-        frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
+    /// A floating top button's round 44 pt glass, on its label so the whole circle takes the tap: the Pendant's
+    /// mark is a hollow ring, which takes no tap in its middle. Only the floating bar sets it: in the Duo's rail the system
+    /// sizes the round glass itself, and a fixed frame there stretches it into a tall pill.
+    @ViewBuilder fileprivate func floatingTapTarget(_ isFloating: Bool) -> some View {
+        if isFloating {
+            frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
+        } else {
+            contentShape(.circle)
+        }
     }
 }
 

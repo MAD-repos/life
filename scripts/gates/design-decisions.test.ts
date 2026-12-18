@@ -153,7 +153,11 @@ const checks: Record<string, () => void> = {
         ".glassEffect(.bar, in: .capsule)",
         FROSTED_GLASS,
       ],
-      ["Life/Root/RootView", ".glassEffect(.bar.interactive())", FROSTED_GLASS],
+      [
+        "Life/Root/RootView",
+        ".glassEffect(.bar.interactive(), in: .circle)",
+        FROSTED_GLASS,
+      ],
       [
         "Life/Messaging/ChatComposer",
         ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
@@ -191,9 +195,11 @@ const checks: Record<string, () => void> = {
       throw new Error(problems.join("\n"));
     }
   },
-  "one-tab-pill": () => {
-    // Compact width: Life's glass tabs drawn once over the tab view, in the room each tab keeps under its field, the
-    // system's bar hidden; hidden on the keyboard's own notice (or the field focused with none); the pill slides.
+  "chatgpt-tabs": () => {
+    // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's glass tabs drawn
+    // once over the tab view, in the room each tab keeps under its field, the system's bar hidden; hidden on the
+    // keyboard's own notice (or the field focused with none). With one (the Duo on its side, or folded and held
+    // sideways): the system's own tabs in it.
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot()");
     expect(rootView).toContain(
@@ -201,23 +207,38 @@ const checks: Record<string, () => void> = {
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
-    expect(rootView).toContain("sizeClass == .compact && sideBar == nil");
-    // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read before either tab appears.
-    expect(rootView).toContain(".tabViewStyle(.sidebarAdaptable)");
-    expect(rootView).toContain(".defaultTabBarPlacement(.sidebar)");
+    expect(rootView).toContain("isTabBarAtBottom: Bool { sideBar == nil }");
+    expect(rootView).not.toContain("sidebarAdaptable");
+    expect(rootView).not.toContain("defaultTabBarPlacement");
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
+    // The gallery is in Settings → Diagnostics, never in the thread's top bar.
+    expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
-    // One clear glass behind both tabs, and a fill, no second glass, under the chosen one.
+    // No pill behind the tabs: one clear glass capsule under the chosen one, sliding on its own short spring.
     for (const part of [
       "Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)",
-      ".background { Self.glassPill }",
-      ".fill(Palette.tint)",
+      ".animation(Motion.tabSlide, value: selection)",
+      "Capsule().fill(.clear).glassEffect(.bar, in: .capsule)",
     ]) {
       expect(bar).toContain(part);
     }
+    expect(bar).not.toContain("glassPill");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+  },
+  "bottom-bar-fade": () => {
+    // Content fades cleanly above the bottom bar on the thread, pushed pages and the chat list; never blurred under it.
+    expect(app("DesignSystem/BottomBarFade")).toContain(
+      ".scrollEdgeEffectHidden(true, for: .bottom)"
+    );
+    for (const screen of [
+      "Thread/ThreadView",
+      "DesignSystem/PageShell",
+      "Messaging/ChatListScreen",
+    ]) {
+      expect(app(screen)).toContain(".fadesAboveBottomBar()");
+    }
   },
   "stacking-toasts": () => {
     // Toasts float at the top over the tab view in clear glass, each swiped away. Life out of reach is one of them,
