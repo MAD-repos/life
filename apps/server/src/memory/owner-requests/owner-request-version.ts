@@ -35,6 +35,10 @@ const draftVersionPayloadOf = ({
   ...sent
 }: StoredDraft) => canonicalOf(sent);
 
+/** The send-relevant digest of `draft` alone (16 hex): what an answer stamps (`Answered.draftVersion`) and the send checks again just before it starts. */
+export const draftVersionOf = (draft: StoredDraft) =>
+  digest("sha256", JSON.stringify(draftVersionPayloadOf(draft)), 16);
+
 /** Format of `RequestForOwner.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`). */
 export const CARD_VERSION = /^[0-9a-f]{16}$/;
 

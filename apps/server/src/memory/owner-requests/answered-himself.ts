@@ -10,6 +10,7 @@ import { readHisMailTo } from "./draft-ask";
 import { ownIdsOf } from "./draft-contest";
 import { wroteSince } from "./draft-send";
 import { sinceOf } from "./owner-request-send";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { appendWithdrawals } from "./submit-owner-request";
 import { withdrawnOf } from "./submitted-request-events";
 import { readOpenSubmittedRequestsWithClosure } from "./submitted-requests";
@@ -68,7 +69,7 @@ const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
  * card's matter becomes his (`take`), Life starting nothing on it until his hand-back. Its asker hears
  * `requestForOwner.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
  */
-export function withdrawDraftsAnsweredInChat(
+export async function withdrawDraftsAnsweredInChat(
   now = clock(),
   wrote = wroteSince,
   readHisMail: (
@@ -111,12 +112,26 @@ export function withdrawDraftsAnsweredInChat(
       his.set(d.id, mail.at);
     }
   }
-  const lines = [...his].map(([id, at]) =>
-    withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
-  );
-  appendWithdrawals(lines, "life");
+  // The chats were read outside the turn; in it, each card read again: one answered, withdrawn or sent since stays as it is.
+  const lines = await inOwnerRequestsTurn(() => {
+    const still = new Set(
+      readOpenSubmittedRequestsWithClosure(now, {
+        includeOwnerComposedMessages: true,
+      }).all.flatMap((d) =>
+        d.state === "open" || d.state === "held" ? [d.id] : []
+      )
+    );
+    const withdrawn = [...his]
+      .filter(([id]) => still.has(id))
+      .map(([id, at]) =>
+        withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
+      );
+    appendWithdrawals(withdrawn, "life");
+    return withdrawn;
+  });
+  const withdrawnIds = new Set(lines.map((l) => l.id));
   takeMattersHeAnswered(
-    candidates.flatMap((d) => (his.has(d.id) ? [d.matter] : [])),
+    candidates.flatMap((d) => (withdrawnIds.has(d.id) ? [d.matter] : [])),
     now
   );
   return lines.map((l) => l.id);

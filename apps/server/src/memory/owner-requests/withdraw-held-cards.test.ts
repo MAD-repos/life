@@ -242,7 +242,7 @@ describe("answered-himself held chat withdrawal (babysit-2026-12-13-withdraw-hel
       };
       const checkAt = later((REPLY_DELAY_MIN + 1) * MIN);
       expect(
-        withdrawDraftsAnsweredInChat(
+        await withdrawDraftsAnsweredInChat(
           checkAt,
           () => [[hisReply]],
           () => []
@@ -252,7 +252,7 @@ describe("answered-himself held chat withdrawal (babysit-2026-12-13-withdraw-hel
       expect(stateOf(id, later((HOLD_HOURS + 1) * HOUR))).toBe("withdrawn");
       expect(readMatterById(MATTER_ID)?.control).toBe("owner");
       expect(
-        withdrawDraftsAnsweredInChat(
+        await withdrawDraftsAnsweredInChat(
           later((REPLY_DELAY_MIN + 2) * MIN),
           () => [[hisReply]],
           () => []
@@ -268,7 +268,7 @@ describe("answered-himself held mail withdrawal (babysit-2026-12-13-withdraw-hel
       const id = await createHeldMailCard();
       const checkAt = later((REPLY_DELAY_MIN + 1) * MIN);
       expect(
-        withdrawDraftsAnsweredInChat(
+        await withdrawDraftsAnsweredInChat(
           checkAt,
           () => [],
           () => [

@@ -9,6 +9,7 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
@@ -17,7 +18,6 @@ import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
-import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
 import type { Card } from "./chat-draft-visibility";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {

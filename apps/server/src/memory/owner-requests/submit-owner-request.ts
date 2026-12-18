@@ -40,6 +40,11 @@ import {
   timeAndQuestionProblemsOf,
 } from "./owner-request-problems";
 import {
+  cardsSeenNow,
+  inOwnerRequestsTurn,
+  refuseChangedSince,
+} from "./owner-requests-lock";
+import {
   Ask,
   draftPartsRefusalOf,
   Keep,
@@ -84,19 +89,22 @@ export function withdrawRequestsForDeletedSources(
   ids: readonly string[],
   now = clock()
 ) {
-  const open = new Set(
-    agentQuestionsNow(now, { includeOwnerComposedMessages: true }).flatMap(
-      (d) => (d.state === "open" ? [d.id] : [])
-    )
-  );
-  const lines = ids
-    .filter((id) => open.has(id))
-    .map((id) => withdrawnOf(id, now, STEP_DELETED));
-  appendWithdrawals(lines, "life");
-  return lines.map((l) => l.id);
+  // Read and withdraw in one turn: a card answered meanwhile is never withdrawn under his answer.
+  return inOwnerRequestsTurn(() => {
+    const open = new Set(
+      agentQuestionsNow(now, { includeOwnerComposedMessages: true }).flatMap(
+        (d) => (d.state === "open" ? [d.id] : [])
+      )
+    );
+    const lines = ids
+      .filter((id) => open.has(id))
+      .map((id) => withdrawnOf(id, now, STEP_DELETED));
+    appendWithdrawals(lines, "life");
+    return lines.map((l) => l.id);
+  });
 }
 
-/** Withdrawals appended in one write, each one `requestForOwner.withdrawn` line by `by` (who withdrew it). */
+/** Withdrawals appended in one write, each one `requestForOwner.withdrawn` line by `by` (who withdrew it). Unlocked: its callers hold `inOwnerRequestsTurn` around their read and this append. */
 export function appendWithdrawals(lines: Withdrawn[], by: string) {
   appendJsonl(OWNER_REQUESTS, Withdrawn, lines);
   logWithdrawn(by, lines);
@@ -140,21 +148,24 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
   if (!w.success) {
     throw notDone(`${z.prettifyError(w.error)}`);
   }
-  const d = readOpenSubmittedRequest(w.data.withdraw, now, {
-    isHeldToo: true,
-    isWaitingToo: true,
-  });
   const isHis = asker === OWNER_ASKER;
-  // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
-  if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
-    throw notDone(`${d.id} was asked by another agent.`);
-  }
-  const byOwner = isHis && d.asker !== OWNER_ASKER;
-  appendWithdrawals(
-    [withdrawnOf(d.id, now, w.data.why, byOwner ? { byOwner } : {})],
-    isHis ? OWNER_ASKER : "asker"
-  );
-  return { id: d.id };
+  // Read, check and withdraw in one turn: an answer or edit landing between them is never withdrawn unseen.
+  return inOwnerRequestsTurn(() => {
+    const d = readOpenSubmittedRequest(w.data.withdraw, now, {
+      isHeldToo: true,
+      isWaitingToo: true,
+    });
+    // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
+    if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
+      throw notDone(`${d.id} was asked by another agent.`);
+    }
+    const byOwner = isHis && d.asker !== OWNER_ASKER;
+    appendWithdrawals(
+      [withdrawnOf(d.id, now, w.data.why, byOwner ? { byOwner } : {})],
+      isHis ? OWNER_ASKER : "asker"
+    );
+    return { id: d.id };
+  });
 }
 
 /**
@@ -179,7 +190,8 @@ export function submitOwnerRequest(
     return Promise.try(() => withdrawRequestForOwner(asker, request, now));
   }
   return request.keep
-    ? Promise.try(() => keepDraft(asker, request, now))
+    ? // Its read and its line in one turn, like every write on a card.
+      inOwnerRequestsTurn(() => keepDraft(asker, request, now))
     : submitRequestForOwner(asker, request, now, readChat, held);
 }
 
@@ -409,6 +421,8 @@ async function submitRequestForOwner(
   const cards = typed
     ? []
     : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+  // The cards as first read, before the checks' awaits: any it withdraws or replaces is checked again in its write's turn.
+  const seen = cardsSeenNow();
   refuseDeclinedSignIn(ask.needs, cards, {
     assignment,
     matter: matter?.id,
@@ -416,48 +430,60 @@ async function submitRequestForOwner(
   const { instructions = [], sourceVersions } = await checkAgent(draft);
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
   const shown = { shown: requestShownOf(ask, draft) };
-  const { at, claims, contests, merged, replacing, revised } = askContestOf(
-    ask,
-    asker,
-    draft,
-    typed,
-    now,
-    cards
-  );
   const id = newId("dec");
   const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
-  const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
-    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-      ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
-      {
-        ...given,
-        ...stamps,
-        sourceVersions,
-        ...(matter ? { matter: matter.id } : {}),
-        ...(instructions.length > 0 ? { instructions } : {}),
-        ...(contests ? { contests } : {}),
-        ...(draft ? { draft } : {}),
-        ...(subject ? { subject } : {}),
-        ...(typed ? { origin: "typed" as const } : {}),
-        ...(seenUpTo ? { seenUpTo } : {}),
-        ...(since ? { since } : {}),
-        asker,
-        at,
-        // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
-        deadline: new Date(ask.deadline).toISOString(),
-        id,
-        kind: "asked",
-        schemaVersion: OWNER_REQUESTS_VERSION,
-      },
-      ...revisionDeliveryOf(revised, id, now),
-      // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
-      ...(typed ? [silentDeliveryOf(id, at)] : []),
+  // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
+  // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and
+  // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
+  return inOwnerRequestsTurn(() => {
+    const cardsNow = typed
+      ? []
+      : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+    const { at, claims, contests, merged, replacing, revised } = askContestOf(
+      ask,
+      asker,
+      draft,
+      typed,
+      now,
+      cardsNow
+    );
+    refuseChangedSince(seen, [
+      ...(merged ? [merged.held.id] : []),
+      ...(replacing ?? []).map((x) => x.id),
     ]);
-  claim(subject, matter?.id, id, claims, write);
-  logAsked(ask, asker, id, draft !== undefined, [
-    ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
-  ]);
-  return { id, ...shown, ...waitsOf(contests, draft, now) };
+    const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
+      appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+        ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
+        {
+          ...given,
+          ...stamps,
+          sourceVersions,
+          ...(matter ? { matter: matter.id } : {}),
+          ...(instructions.length > 0 ? { instructions } : {}),
+          ...(contests ? { contests } : {}),
+          ...(draft ? { draft } : {}),
+          ...(subject ? { subject } : {}),
+          ...(typed ? { origin: "typed" as const } : {}),
+          ...(seenUpTo ? { seenUpTo } : {}),
+          ...(since ? { since } : {}),
+          asker,
+          at,
+          // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
+          deadline: new Date(ask.deadline).toISOString(),
+          id,
+          kind: "asked",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+        ...revisionDeliveryOf(revised, id, now),
+        // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
+        ...(typed ? [silentDeliveryOf(id, at)] : []),
+      ]);
+    claim(subject, matter?.id, id, claims, write);
+    logAsked(ask, asker, id, draft !== undefined, [
+      ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
+    ]);
+    return { id, ...shown, ...waitsOf(contests, draft, now) };
+  });
 }
 
 /** A new card's contest (`contestOfAskIn`); his typed card holds and waits on nothing when asked: it preempts only at his Send (`answerSubmittedRequest`). */

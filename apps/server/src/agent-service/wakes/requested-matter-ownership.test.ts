@@ -113,7 +113,7 @@ const cardAfterSwitch = async (
   await answerBeforeSwitch(t, card, when);
   await moveToSecond(t, t.old);
   if (when === "revision") {
-    askRevision(card, "Change the meeting time");
+    await askRevision(card, "Change the meeting time");
   } else if (when === "after") {
     await answerSubmittedRequest(card, ["skip"]);
   }
@@ -209,7 +209,7 @@ describe("delayed Matter card delivery across activation", () => {
         if (kind === "answer") {
           await answerSubmittedRequest(card, ["skip"]);
         } else {
-          askRevision(card, "Move the meeting");
+          await askRevision(card, "Move the meeting");
         }
         closeOpenAssignment(db, t.assignment, {
           outcome: "Waiting for a reply",

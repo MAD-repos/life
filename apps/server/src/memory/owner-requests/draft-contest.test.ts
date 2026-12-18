@@ -269,8 +269,8 @@ test("a redraft replaces only its own asker's card at once; never another's, so 
 test("a card waiting on one he asked to change waits on its revision: its holder keeps it and revises again, never with a merge", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
-  const revise = (id: string, at: Date, over = {}) => {
-    askRevision(id, "Warmer", at);
+  const revise = async (id: string, at: Date, over = {}) => {
+    await askRevision(id, "Warmer", at);
     return ask(HOLDER, later(at.getTime() - NOW.getTime() + MIN), {
       changed: ["edit:words"],
       revises: id,
@@ -300,7 +300,7 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
     // An agent's card the gate never read: delivered by the fallback, with no line of its own.
     const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
     setSystemTime(revisedAt);
-    askRevision(held.id, "Warmer", revisedAt);
+    await askRevision(held.id, "Warmer", revisedAt);
     // Its draft read takes a minute: the line is written then, after the `now` it was asked with.
     const writtenAt = new Date(revisedAt.getTime() + MIN);
     setSystemTime(writtenAt);

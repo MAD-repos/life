@@ -7,6 +7,7 @@ import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AddEventByHisWord } from "./owner-request-add";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
+import { readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // 21 Nov 2026 (his word): an agent's event is added to his calendar on his yes; never unasked.
@@ -41,6 +42,14 @@ beforeEach(() => {
   });
 });
 afterEach(() => setSettings(before));
+
+/** Resolves once card `id`'s answer line is stored (its turn is a few microtasks long). */
+const answerWritten = async (id: string) => {
+  for (let i = 0; i < 100 && !readAll().get(id)?.answer; i++) {
+    // biome-ignore lint/performance/noAwaitInLoops: one look per tick, bounded
+    await Bun.sleep(1);
+  }
+};
 
 test("an `event` card is checked when asked: one event with one `adds` option, ahead, never on silence or with another mark", async () => {
   const refused = (over: object, why: string) =>
@@ -157,6 +166,8 @@ test("an add that never ended reads as an error line after its limit, stays answ
     now: new Date(NOW.getTime() + HOUR),
     via: "connector",
   });
+  // His answer is written in its own turn: wait for its line, never for the act.
+  await answerWritten(id);
   const read = agentQuestionsNow(new Date(NOW.getTime() + HOUR + 3 * MIN)).find(
     (d) => d.id === id
   );

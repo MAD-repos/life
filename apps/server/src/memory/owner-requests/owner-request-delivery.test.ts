@@ -117,10 +117,10 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
 
 test("his Undo voids his answer and opens the card; an answer whose act wrote outside Life is never undone; his mark only on an answered card", async () => {
   const { id } = await card();
-  expect(() => withdrawAnswer(id)).toThrow("no answer");
+  await expect(withdrawAnswer(id)).rejects.toThrow("no answer");
   expect(() => rateSubmittedRequest(id, "good")).toThrow("not answered");
   await answerSubmittedRequest(id, ["tue"], undefined, { now: NOW });
-  withdrawAnswer(id, {}, NOW);
+  await withdrawAnswer(id, {}, NOW);
   expect(stateOf(id)).toBe("open");
   await answerSubmittedRequest(id, ["wed"], undefined, {
     now: NOW,
@@ -137,7 +137,7 @@ test("his Undo voids his answer and opens the card; an answer whose act wrote ou
     OWNER_REQUESTS,
     `${JSON.stringify({ at: NOW.toISOString(), id, kind: "ended", schemaVersion: OWNER_REQUESTS_VERSION })}\n`
   );
-  expect(() => withdrawAnswer(id)).toThrow("already ended");
+  await expect(withdrawAnswer(id)).rejects.toThrow("already ended");
   expect(stateOf(id)).toBe("answered");
 });
 

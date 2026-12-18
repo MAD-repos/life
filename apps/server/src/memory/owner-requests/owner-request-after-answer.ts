@@ -6,7 +6,9 @@ import { notDone } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import type {
+  Answered,
   MARKS,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
@@ -97,6 +99,19 @@ export function rateSubmittedRequest(
 }
 
 /**
+ * Whether the act `act` his answer to `d` started is still running, so no Undo: a send only once its turn came
+ * (`send-started`, no outcome yet; one waiting its turn is undone, and never goes), any other act until its outcome.
+ */
+export const isActRunningOf = (
+  d: Pick<SubmittedRequestForOwner, "send" | "sendStarted"> &
+    Parameters<typeof actOutcomeOf>[0],
+  act: ReturnType<typeof actDueOf>
+) =>
+  act === "send"
+    ? Boolean(d.sendStarted && !d.send)
+    : act !== undefined && !actOutcomeOf(d, act);
+
+/**
  * His Undo of his answer to card `id`: an `answer-withdrawn` line voids it and the card is open again. Refused once
  * what it did can't be taken back here: an outcome line (an end, a run, a look, an event added unless Life removed it
  * first: `removed`, its id), or a send unless Life deleted that message first (`unsent`, its id). Host refuses it too
@@ -105,14 +120,34 @@ export function rateSubmittedRequest(
 export function withdrawAnswer(
   id: string,
   { removed, unsent }: Pick<AnswerWithdrawn, "removed" | "unsent"> = {},
-  now = clock()
+  now = clock(),
+  onCommitted?: (withdrawn: Answered) => void
+) {
+  // Read, check and append in one turn: a send can't start between his Undo's check and its line. `onCommitted` runs
+  // in that turn, once the line is written, with the answer it withdrew (host: that answer's in-flight call forgotten
+  // before anything else can run).
+  return inOwnerRequestsTurn(() => {
+    const withdrawn = readAll().get(id)?.answer;
+    const line = withdrawAnswerInTurn(id, { removed, unsent }, now);
+    if (withdrawn) {
+      onCommitted?.(withdrawn);
+    }
+    return line;
+  });
+}
+
+/** `withdrawAnswer`'s read, checks and line, in its turn. */
+function withdrawAnswerInTurn(
+  id: string,
+  { removed, unsent }: Pick<AnswerWithdrawn, "removed" | "unsent">,
+  now: Date
 ) {
   const d = readAll().get(id);
   if (!d?.answer) {
     throw notDone(`${id} has no answer to undo.`);
   }
   const act = actDueOf(d);
-  if (act && !actOutcomeOf(d, act)) {
+  if (isActRunningOf(d, act)) {
     throw notDone(`the ${act} his answer started is still running.`);
   }
   const added = removed && d.added?.eventId === removed ? undefined : d.added;

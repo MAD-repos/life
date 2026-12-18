@@ -272,7 +272,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 
   // Undo AND re-answer with the SAME option ("keep") BEFORE the next tick.
   advance(1000);
-  withdrawAnswer(card.id);
+  await withdrawAnswer(card.id);
   advance(1000);
   await answerSubmittedRequest(card.id, ["keep_going"], "updated note");
   advance(1000);
@@ -308,7 +308,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 
   // Undo AND re-answer with a DIFFERENT option ("stop") BEFORE the next tick.
   advance(1000);
-  withdrawAnswer(card.id);
+  await withdrawAnswer(card.id);
   advance(1000);
   await answerSubmittedRequest(card.id, ["stop_here"]);
   advance(1000);
@@ -515,7 +515,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   advance(1000);
   await answerSubmittedRequest(card.id, ["keep_going"]);
   advance(1000);
-  withdrawAnswer(card.id);
+  await withdrawAnswer(card.id);
   // Life later sees the step done itself (state === "seen", answer === undefined, voided has undone).
   advance(1000);
   recordDoneSeen(card.id, { state: "seen" });

@@ -145,9 +145,9 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
   const unknown = await sendWith(mayHaveGone("no answer"));
   expect(read(unknown).send?.eventId).toBeUndefined();
   // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
-  withdrawAnswer(known, { unsent: "whatsapp:155/1" });
+  await withdrawAnswer(known, { unsent: "whatsapp:155/1" });
   expect(read(known).state).toBe("open");
-  expect(() => withdrawAnswer(unknown)).toThrow("only deleting");
+  await expect(withdrawAnswer(unknown)).rejects.toThrow("only deleting");
 });
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {
@@ -194,7 +194,7 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     via: "connector",
   });
   expect(read(id).send?.eventId).toBe("whatsapp:155/1");
-  withdrawAnswer(id, { unsent: "whatsapp:155/1" });
+  await withdrawAnswer(id, { unsent: "whatsapp:155/1" });
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
     via: "connector",

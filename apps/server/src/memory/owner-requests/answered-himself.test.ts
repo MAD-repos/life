@@ -174,12 +174,12 @@ const withdrawAt = (min: number, chat: Descriptor) =>
 test("a new 1:1 chat opened by its phone is withdrawn when his message there is filed under its @lid (#2514)", async () => {
   const { id } = await draftCard();
   const lid = kitChat([{ fromMe: true, min: 5 }], "900@lid");
-  expect(withdrawAt(6, lid)).toEqual([]);
+  expect(await withdrawAt(6, lid)).toEqual([]);
   const keyed = {
     ...lid,
     send: { ...lid.send, keysOf: (c: string) => [c, "900@lid"] },
   } as Descriptor;
-  expect(withdrawAt(6, keyed)).toEqual([id]);
+  expect(await withdrawAt(6, keyed)).toEqual([id]);
 });
 
 // Regression case: unreadable-source-spares-others
@@ -225,7 +225,7 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
   );
   expect(unread).toBeUndefined();
   expect(
-    withdrawDraftsAnsweredInChat(later(6 * MIN), (c) =>
+    await withdrawDraftsAnsweredInChat(later(6 * MIN), (c) =>
       draftSend.wroteSince(c, [broken, chat])
     )
   ).toEqual([id]);
@@ -236,7 +236,7 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
 test("his own message in a draft's chat after the ask withdraws the card, by code; its asker hears it once", async () => {
   const { id } = await draftCard();
   const chat = kitChat([{ fromMe: true, min: 5 }]);
-  expect(withdrawAt(6, chat)).toEqual([id]);
+  expect(await withdrawAt(6, chat)).toEqual([id]);
   const [d] = agentQuestionsNow(later(6 * MIN));
   expect(d?.state).toBe("withdrawn");
   expect(d?.withdrawn).toMatchObject({
@@ -244,7 +244,7 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
     at: later(6 * MIN).toISOString(),
     why: "he answered in the chat himself",
   });
-  expect(withdrawAt(7, chat)).toEqual([]);
+  expect(await withdrawAt(7, chat)).toEqual([]);
   // Settled when withdrawn, not at his message: a poll whose window passed 09:05 still hears it, once.
   const list = agentQuestionsNow(later(DAY));
   expect(settledBetween(list, NOW, later(5 * MIN))).toEqual([]);
@@ -266,7 +266,7 @@ test("someone else's message leaves the card open and his tap's send refused; hi
     { fromMe: true, min: 4 },
   ]);
   // Kit's message alone withdraws nothing.
-  expect(withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
+  expect(await withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
   expect(stateOf(id, later(5 * MIN))).toBe("open");
   setSystemTime(later(6 * MIN));
   const [, outcome] = await answerSubmittedRequest(id, ["send"], undefined, {
@@ -279,9 +279,11 @@ test("someone else's message leaves the card open and his tap's send refused; hi
     "someone wrote in"
   );
   // The card is open again, and "since" is his tap: his 09:04 message is older, so nothing is withdrawn.
-  expect(withdrawAt(7, chat)).toEqual([]);
+  expect(await withdrawAt(7, chat)).toEqual([]);
   expect(stateOf(id, later(7 * MIN))).toBe("open");
-  expect(withdrawAt(9, kitChat([{ fromMe: true, min: 8 }]))).toEqual([id]);
+  expect(await withdrawAt(9, kitChat([{ fromMe: true, min: 8 }]))).toEqual([
+    id,
+  ]);
 });
 
 test("a card with no draft is untouched, and the same asker's second draft into its open draft's chat is refused with that card's id", async () => {
@@ -303,7 +305,9 @@ test("a card with no draft is untouched, and the same asker's second draft into 
   ).rejects.toThrow(`${id} already asks a draft into Kit Moreau`);
   // A card with no draft is still allowed beside it.
   await submitOwnerRequest("atlas", ask(), NOW);
-  expect(withdrawAt(6, kitChat([{ fromMe: true, min: 5 }]))).toEqual([id]);
+  expect(await withdrawAt(6, kitChat([{ fromMe: true, min: 5 }]))).toEqual([
+    id,
+  ]);
   expect(stateOf(plain.id, later(6 * MIN))).toBe("open");
   // Withdrawn, the chat takes a new draft.
   await expect(draftCard()).resolves.toMatchObject({ id: expect.any(String) });
@@ -334,7 +338,7 @@ describe("mail-draft-is-not-a-send", () => {
   const now = later((sentAt + 1) * MIN);
   const versions: () => string[] = () =>
     agentQuestionsNow(now).map((card) => agentQuestionVersionOf(card));
-  const withdrawAnsweredMail: (archive: string) => string[] = (
+  const withdrawAnsweredMail: (archive: string) => Promise<string[]> = (
     archive: string
   ) => {
     const source: Descriptor = {
@@ -361,10 +365,10 @@ describe("mail-draft-is-not-a-send", () => {
       await save("unsubmitted", 2, ["DRAFT"]),
       await save("edited", editedAt, ["DRAFT"]),
     ]).toStrictEqual([1, 0, 0]);
-    expect(withdrawAnsweredMail(archive.path)).toStrictEqual([]);
+    expect(await withdrawAnsweredMail(archive.path)).toStrictEqual([]);
     expect(versions()).toStrictEqual(before);
     await save("edited", sentAt, ["SENT"]);
-    expect(withdrawAnsweredMail(archive.path)).toStrictEqual([id]);
+    expect(await withdrawAnsweredMail(archive.path)).toStrictEqual([id]);
     expect(agentQuestionsNow(now)[0]?.withdrawn?.answeredInChatAt).toBe(
       later(sentAt * MIN).toISOString()
     );
@@ -395,11 +399,11 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   ];
   // His mail before the ask is no answer to it.
   expect(
-    withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(-5))
+    await withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(-5))
   ).toEqual([]);
-  expect(withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))).toEqual(
-    [id]
-  );
+  expect(
+    await withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))
+  ).toEqual([id]);
   expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
@@ -416,19 +420,19 @@ test("his reply from another inbox on the draft's thread, sent before the card w
   ];
   // Before Kit's last line, or on another subject: no answer to this thread.
   expect(
-    withdrawDraftsAnsweredInChat(
+    await withdrawDraftsAnsweredInChat(
       later(MIN),
       none,
       sent(-30, "Re: Boiler quote")
     )
   ).toEqual([]);
   expect(
-    withdrawDraftsAnsweredInChat(later(MIN), none, sent(-10, "Invoice"))
+    await withdrawDraftsAnsweredInChat(later(MIN), none, sent(-10, "Invoice"))
   ).toEqual([]);
   expect(stateOf(id, later(MIN))).toBe("open");
   // After Kit's last line, on the thread's subject (prefix and case aside), from whichever inbox: withdrawn.
   expect(
-    withdrawDraftsAnsweredInChat(
+    await withdrawDraftsAnsweredInChat(
       later(2 * MIN),
       none,
       sent(-10, "RE:  boiler   QUOTE")
@@ -449,9 +453,9 @@ test("his mail answers a chat draft never: a chat card's withdrawal is its chat'
       subject: "Friday",
     },
   ];
-  expect(withdrawDraftsAnsweredInChat(later(6 * MIN), () => [], mail)).toEqual(
-    []
-  );
+  expect(
+    await withdrawDraftsAnsweredInChat(later(6 * MIN), () => [], mail)
+  ).toEqual([]);
 });
 
 describe("his-send-busy-matter-index", () => {

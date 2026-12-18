@@ -7,6 +7,7 @@ import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
+import { readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // 22 Nov 2026 (his word): an agent may run an Apify actor only on his yes to a card stating it and its cost.
@@ -52,6 +53,14 @@ afterEach((): void => {
   priceSpy?.mockRestore();
   process.env.APIFY_TOKEN = token;
 });
+
+/** Resolves once card `id`'s answer line is stored (its turn is a few microtasks long). */
+const answerWritten = async (id: string) => {
+  for (let i = 0; i < 100 && !readAll().get(id)?.answer; i++) {
+    // biome-ignore lint/performance/noAwaitInLoops: one look per tick, bounded
+    await Bun.sleep(1);
+  }
+};
 
 test("an `apify` card is checked when asked: one run with one `runs` option, under its cap, never on silence, only while Apify is connected", async () => {
   const refused = (over: object, why: string) =>
@@ -133,6 +142,8 @@ test("a start that never ended reads as an error after its limit and is never re
     run: () => hang.promise,
     via: "connector",
   });
+  // His answer is written in its own turn: wait for its line, never for the act.
+  await answerWritten(id);
   const read = agentQuestionsNow(new Date(NOW.getTime() + HOUR + 3 * MIN)).find(
     (d) => d.id === id
   );

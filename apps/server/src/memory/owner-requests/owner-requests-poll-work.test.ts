@@ -64,7 +64,7 @@ test("requests-poll-work: unchanged polls read the closure once; a line or a clo
   readOpenSubmittedRequests(later(3 * HOUR));
   expect(reads).toHaveBeenCalledTimes(2);
   // A line written: read again (nothing unsettled is left, so no closure to read).
-  withdrawRequestsForDeletedSources([id], later(3 * HOUR));
+  await withdrawRequestsForDeletedSources([id], later(3 * HOUR));
   expect(readOpenSubmittedRequests(later(3 * HOUR))).toEqual([]);
   expect(reads).toHaveBeenCalledTimes(2);
 });

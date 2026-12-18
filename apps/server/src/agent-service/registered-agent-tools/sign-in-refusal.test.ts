@@ -297,7 +297,7 @@ describe("whose sign-in card", () => {
 describe("his Undo of a decline", () => {
   test("his Undo reopens his card itself, now the replacement's to keep: no decline stands", async () => {
     const { ask, id } = await declinedSignIn("undo_kit");
-    withdrawAnswer(id);
+    await withdrawAnswer(id);
     const reopened = await ask("https://id.example.com/login", "personal");
     expect(reopened).not.toContain("declined");
     expect(reopened).toContain(`already asks ${id} on this matter`);

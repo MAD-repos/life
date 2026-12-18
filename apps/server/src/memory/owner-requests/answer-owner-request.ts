@@ -54,10 +54,12 @@ import {
 } from "./later-time";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { isLaterOptions, STALE_WORDS } from "./owner-request-version";
+import { readVersionClosures } from "./read-submitted-request-version";
 import type {
   LIFE_OWNER_REQUESTS,
   RequestForOwner,
 } from "./requests-for-owner";
+import { readAll } from "./submitted-request-state";
 
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the request's id, the fact
@@ -774,6 +776,12 @@ const WRITERS: {
   },
 };
 
+/** What card `ref`'s closing options would close as its version reads it (`readVersionClosures`), for the version check in the answer's own turn. */
+const readVersionClosuresOfCard = async (ref: string) => {
+  const stored = readAll().get(ref);
+  return stored ? await readVersionClosures(stored) : undefined;
+};
+
 /**
  * Records his answer to the open check `check` (host finds it: `readOpenRequestForOwner`) through its kind's writer (a request's
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
@@ -856,7 +864,13 @@ export async function answerRequestForOwner(
         onStep,
         run,
         ...(isActing
-          ? { version: { named: a.cardVersion, shown: check.cardVersion } }
+          ? {
+              version: {
+                closures: await readVersionClosuresOfCard(ref),
+                named: a.cardVersion,
+                shown: check.cardVersion,
+              },
+            }
           : {}),
         via,
       }),

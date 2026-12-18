@@ -1,9 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
-import { refusalOfWords } from "../../core/refused";
+import { cardMoved, refusalOfWords } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { bubblesOf, cursorAt, latestCursorOf } from "../asks/draft";
@@ -11,6 +12,11 @@ import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import { sendLimitMs } from "./draft-send-parts";
+import { draftVersionOf, STALE_WORDS } from "./owner-request-version";
+import {
+  inOwnerRequestsTurn,
+  OWNER_REQUESTS_BUSY,
+} from "./owner-requests-lock";
 import { TYPED_DEADLINE_MS } from "./request-submission";
 import type {
   Answered,
@@ -28,6 +34,7 @@ import {
   SubmittedRequestEvent,
   sentIdsOf,
 } from "./submitted-request-events";
+import { readAll } from "./submitted-request-state";
 
 // The send of a request's draft on his answer (`answerSubmittedRequest`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
@@ -196,7 +203,37 @@ export type AnsweredSend = Omit<SubmittedRequestForOwner, "state"> & {
   draft: StoredDraft;
 };
 
-/** Card `d`'s send, its turn come: `send-started`, then the send and its outcome line. */
+/** Why a send went nowhere: his draft changed after his answer named it (`Answered.draftVersion`). */
+export const DRAFT_CHANGED = "the draft changed";
+/** Card `d` as stored now when the very answer its send carries still stands (the same line, after as many voided answers), its send not begun; undefined otherwise. */
+const standingOf = (d: AnsweredSend) => {
+  const stored = readAll().get(d.id);
+  return stored?.answer &&
+    isDeepStrictEqual(stored.answer, d.answer) &&
+    answerRevisionOf(stored) === answerRevisionOf(d) &&
+    !stored.sendStarted
+    ? stored
+    : undefined;
+};
+
+/** The answer a send carried no longer stands (his Undo, a newer answer): refused, nothing written, nothing sent. */
+const answerGone = () => cardMoved(STALE_WORDS);
+
+/** A pre-send failure's `not sent:` line, written only while the answer it carried still stands (in the owner-requests turn); else refused and nothing written. */
+const notSentIfStanding = (d: AnsweredSend, why: string) =>
+  inOwnerRequestsTurn(() => {
+    if (!standingOf(d)) {
+      throw answerGone();
+    }
+    return appendOutcome(d, { error: `not sent: ${why}`, kind: "send-failed" });
+  });
+
+/**
+ * Card `d`'s send, its turn come: in the owner-requests turn, the stored card read again: its standing answer must be
+ * the one this send carries and its stored draft the one that answer named (`draftVersion`), else `not sent: the draft
+ * changed` (its answer standing) or refused `card_moved` with nothing written (its answer gone); then `send-started`,
+ * and the stored draft goes, never the copy read at the answer.
+ */
 async function sendInTurn(
   d: AnsweredSend,
   key: string,
@@ -209,22 +246,48 @@ async function sendInTurn(
     since = sinceOf(d);
     ownIds = ownIdsOf(readCards(), d, since);
   } catch (e) {
-    return appendOutcome(d, {
-      error: `not sent: ${(e as Error).message}`,
-      kind: "send-failed",
-    });
+    return notSentIfStanding(d, (e as Error).message);
   }
-  const started: z.infer<typeof SendStarted> = {
-    at: clock().toISOString(),
-    id: d.id,
-    kind: "send-started",
-    schemaVersion: OWNER_REQUESTS_VERSION,
-  };
-  appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
-  running.set(key, Date.parse(started.at) + sendLimitMs(d.draft) + ACT_GRACE);
+  const begun = await inOwnerRequestsTurn(() => {
+    const stored = standingOf(d);
+    if (!stored) {
+      throw answerGone();
+    }
+    const named = d.answer.draftVersion ?? draftVersionOf(d.draft);
+    if (!stored.draft || draftVersionOf(stored.draft) !== named) {
+      return {
+        ended: appendOutcome(d, {
+          error: `not sent: ${DRAFT_CHANGED}`,
+          kind: "send-failed",
+        }),
+      };
+    }
+    const started: z.infer<typeof SendStarted> = {
+      at: clock().toISOString(),
+      id: d.id,
+      kind: "send-started",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
+    return { draft: stored.draft, started };
+  }).catch((e: Error) => {
+    // Only a turn never taken handed nothing off; a write that failed in it may have landed, and stands as it is.
+    if (e.message.endsWith(OWNER_REQUESTS_BUSY)) {
+      return { why: OWNER_REQUESTS_BUSY };
+    }
+    throw e;
+  });
+  if ("why" in begun) {
+    return notSentIfStanding(d, begun.why);
+  }
+  if ("ended" in begun) {
+    return begun.ended;
+  }
+  const { draft, started } = begun;
+  running.set(key, Date.parse(started.at) + sendLimitMs(draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
-    const outcome = await deliver(d.draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
+    const outcome = await deliver(draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
       freshen,
       ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onStep,
@@ -294,10 +357,7 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
       const end = running.get(key);
       if (end !== undefined && clock().getTime() > end) {
         isLate = true;
-        return appendOutcome(d, {
-          error: `not sent: ${TURN_NEVER_CAME}`,
-          kind: "send-failed",
-        });
+        return notSentIfStanding(d, TURN_NEVER_CAME);
       }
       options.onStep?.("queued");
     }

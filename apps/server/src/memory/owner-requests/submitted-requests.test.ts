@@ -327,14 +327,18 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   const answered = later(HOUR);
   setSystemTime(answered);
   let release = (_: string[]) => undefined as unknown;
+  // The send's turn comes after his answer's own: wait for the send to be handed its draft.
+  const { promise: handed, resolve: hand } = Promise.withResolvers<void>();
   const pending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () =>
       new Promise((resolve) => {
         release = resolve;
+        hand();
       }),
     now: answered,
     via: "connector",
   });
+  await handed;
   // While the send runs, his answer is not yet settled for its asker.
   expect(settledBetween(agentQuestionsNow(answered), NOW, later(DAY))).toEqual(
     []

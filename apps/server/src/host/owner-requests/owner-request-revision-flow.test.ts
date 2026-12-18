@@ -67,7 +67,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   const { id } = await card(AGENT);
   setSystemTime(at(1));
   const revisionWords = "In Thai, please: it's not my request";
-  askRevision(id, revisionWords);
+  await askRevision(id, revisionWords);
 
   // The card stays, being redone: his Send waits for the new draft.
   const now = agentQuestionsNow().find((d) => d.id === id);
@@ -118,7 +118,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
 
 test("with no revision in 10 minutes the card shows not changed and his Send is back", async () => {
   const { id } = await card(AGENT);
-  askRevision(id, "Shorter");
+  await askRevision(id, "Shorter");
   setSystemTime(at(11));
   const d = agentQuestionsNow().find((x) => x.id === id);
   expect(submittedRequestOf(d as never).revision?.state).toBe("not_changed");
@@ -136,7 +136,7 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
 // revision was refused as "no open card of yours", so its agent never told him his change wasn't made.
 test("a revision that comes after he answered says he already answered it", async () => {
   const { id } = await card(AGENT);
-  askRevision(id, "Warmer");
+  await askRevision(id, "Warmer");
   setSystemTime(at(REVISION_WAIT / MIN + 1));
   await answerSubmittedRequest(id, ["no"]);
   await expect(
@@ -146,7 +146,7 @@ test("a revision that comes after he answered says he already answered it", asyn
 
 test("a card no agent asked can't be sent back to one", async () => {
   const own = (await card("owner")).id;
-  expect(() => askRevision(own, "Warmer")).toThrow("no agent asked it");
+  await expect(askRevision(own, "Warmer")).rejects.toThrow("no agent asked it");
 });
 
 test("an agent can't swap a card he never asked to change", async () => {
@@ -163,7 +163,7 @@ test("his change of a card that merged another agent's is heard by its own asker
   setSystemTime(at(1));
   const merged = await card(AGENT, { merges: other.id });
   expect(held.id).not.toBe(merged.id);
-  askRevision(merged.id, "In Thai, please");
+  await askRevision(merged.id, "In Thai, please");
   setSystemTime(at(2));
   expect(
     pollOwnerRequests(OWNER_REQUEST_REVISION_ASKED, cursor, AGENT).events

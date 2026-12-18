@@ -3,6 +3,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { requireOpenSubmittedRequest } from "./hand-edit";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -19,21 +20,24 @@ import {
  * or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {
-  const d = requireOpenSubmittedRequest(id, now);
-  if (!d.draft) {
-    throw notDone("only one draft can be changed this way.");
-  }
-  if (d.asker === OWNER_ASKER || d.asker === LIFE_ASKER) {
-    throw notDone("no agent asked it: edit its draft by hand.");
-  }
-  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-    {
-      at: now.toISOString(),
-      id,
-      kind: "revision-asked",
-      schemaVersion: OWNER_REQUESTS_VERSION,
-      words,
-    },
-  ]);
-  return { kind: "revising", ref: id };
+  // The open check and the line in one turn: an answer or a replacement landing between them is never asked to change.
+  return inOwnerRequestsTurn(() => {
+    const d = requireOpenSubmittedRequest(id, now);
+    if (!d.draft) {
+      throw notDone("only one draft can be changed this way.");
+    }
+    if (d.asker === OWNER_ASKER || d.asker === LIFE_ASKER) {
+      throw notDone("no agent asked it: edit its draft by hand.");
+    }
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        at: now.toISOString(),
+        id,
+        kind: "revision-asked",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        words,
+      },
+    ]);
+    return { kind: "revising" as const, ref: id };
+  });
 }

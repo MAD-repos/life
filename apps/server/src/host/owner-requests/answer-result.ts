@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   assignmentOf,
   assignmentOfOwnerRequest,
@@ -36,8 +37,13 @@ import {
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
+import {
+  readVersionClosures,
+  readSubmittedRequestVersion,
+} from "../../memory/owner-requests/read-submitted-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
+  Answered,
   SendFailed,
   SubmittedRequestForOwner,
 } from "../../memory/owner-requests/submitted-request-events";
@@ -88,7 +94,6 @@ import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
 import { runApifyByHisWord } from "./owner-request-apify-run";
 import { addEventByHisWord } from "./owner-request-event-calendar";
-import { readSubmittedRequestVersion } from "./read-submitted-request-version";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
@@ -524,9 +529,15 @@ const isNonDeferredSubmittedRequestAnswer = (
   a: OwnerAnswer
 ) => c.group === "agent question" && a.options[0] !== LATER;
 
-/** What an answer says, to tell a repeat of it from another answer. */
-const saidOf = (a: OwnerAnswer) =>
+/** What an answer says, and the card's version it named, to tell a repeat of it from another answer: a tap from another read of the card is another answer. */
+const saidOf = (
+  a: Pick<
+    OwnerAnswer,
+    "cardVersion" | "name" | "note" | "options" | "person" | "until"
+  >
+) =>
   JSON.stringify([
+    a.cardVersion ?? null,
     a.options,
     a.note || null,
     a.person ?? null,
@@ -563,6 +574,9 @@ function repeatOf(
 
 async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
+  // This answer's id, minted before anything can throw: its send's parts, and their end, are this answer's alone (never
+  // a newer answer's), even when it throws.
+  const answerId = Symbol(ref);
   const known = questionOf(ref);
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
@@ -645,7 +659,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
         known?.draft &&
         detail
       ) {
-        noteCardPartSent(ref, known.draft, eventIdsOf(detail));
+        noteCardPartSent(ref, known.draft, eventIdsOf(detail), answerId);
       }
       report({ at: at(), step, ...detail });
     },
@@ -724,7 +738,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     look: lookForDone,
     run: runApifyByHisWord,
     startAgent,
-  }).finally(() => endCardSendInFlight(ref));
+  }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     return ownerRequestResult(ref, answerKey);
   }
@@ -748,15 +762,28 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     start,
   };
   // A, B, A are three answers. A failed Start stays open. Only a retry with the same tap key reuses the result.
-  forgetTaps(ref);
-  if (
-    answerKey ||
-    (start as { state?: string } | null)?.state !== "not_started"
-  ) {
-    rememberTap(tapKey, result);
+  // A late end of an answer his Undo or edit already replaced remembers nothing: the card's taps are the newer one's.
+  if (isCurrentAnswerOf(ref, done)) {
+    forgetTaps(ref);
+    if (
+      answerKey ||
+      (start as { state?: string } | null)?.state !== "not_started"
+    ) {
+      rememberTap(tapKey, result);
+    }
   }
   return result;
 }
+
+/** Whether the answer line among `done` (an agent's card's) is still card `ref`'s standing answer; true for a check with no such line (Life's own). */
+const isCurrentAnswerOf = (ref: string, done: unknown[]) => {
+  const line = done.find(
+    (l) => (l as { kind?: string } | null)?.kind === "answered"
+  );
+  return (
+    line === undefined || isDeepStrictEqual(readAll().get(ref)?.answer, line)
+  );
+};
 
 /** A Life check's look on his Mac (the Messages fix's At my Mac, `CheckMessagesAutomation`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
 function doneSeenOfLines(done: unknown[]) {
@@ -767,31 +794,63 @@ function doneSeenOfLines(done: unknown[]) {
   return seen ? { line: seen.line, state: seen.state } : null;
 }
 
-/** The answers and Undos being recorded now, by check, with what each was given. */
+/** The answers, edits and Undos being recorded now: an agent's card's by check and what each says, any other check's by check alone. */
 const running = new Map<
   string,
   { result: Promise<Record<string, unknown>>; said: string }
 >();
+/** An agent's card (`dec_…`) is written under `owner-requests.lock`, each answer checked against the card as stored: its answers share by what they say. Life's own checks share by check. */
+const runningKeyOf = (ref: string, said: string) =>
+  ref.startsWith("dec_") ? `${ref}\u0000${said}` : ref;
 
-/** Share the in-flight result for identical answers or Undos on one request. Refuse conflicting taps. */
+/**
+ * Share the in-flight result of identical answers, edits or Undos on one request (a retry of the same tap). On an
+ * agent's card, different ones run each in turn: `owner-requests.lock` serializes their writes, each checked against
+ * the card as stored then, so an Undo or an edit is never blocked by a send waiting its turn. On any other check, a
+ * different answer while one is recorded is refused.
+ */
 export function oneAnswerAtATime(
   ref: string,
   said: string,
   run: () => Promise<Record<string, unknown>>
 ) {
-  const first = running.get(ref);
+  const key = runningKeyOf(ref, said);
+  const first = running.get(key);
   if (first) {
-    if (first.said !== said) {
-      return Promise.reject(
-        new Error(`Not done: another answer to ${ref} is being recorded.`)
-      );
-    }
-    return first.result;
+    return first.said === said
+      ? first.result
+      : Promise.reject(
+          new Error(`Not done: another answer to ${ref} is being recorded.`)
+        );
   }
-  const result = run().finally(() => running.delete(ref));
-  running.set(ref, { result, said });
-  return result;
+  const entry = { result: Promise.try(run), said };
+  running.set(key, entry);
+  // Only its own entry: a later call's under the same key (after an Undo forgot this one) is never dropped.
+  entry.result
+    .finally(() => {
+      if (running.get(key) === entry) {
+        running.delete(key);
+      }
+    })
+    .catch(() => undefined);
+  return entry.result;
 }
+
+/** Forgets the in-flight call of the answer his Undo just withdrew (`withdrawn`, its stored line), and that one only: the same tap again is a new answer, checked against the card as it is now. */
+export const forgetWithdrawnInFlight = (ref: string, withdrawn: Answered) => {
+  const key = runningKeyOf(ref, saidOf(withdrawn));
+  running.delete(key);
+};
+
+/** Forgets every other in-flight sharing on card `ref` once his Undo or his edit committed (`except`, the committing call's own `said`, stays): the same tap again is a new answer, checked against the card as it is now. Each call's own end still clears only its own entry. */
+export const forgetInFlight = (ref: string, except: string) => {
+  const kept = runningKeyOf(ref, except);
+  for (const key of [...running.keys()]) {
+    if (key !== kept && (key === ref || key.startsWith(`${ref}\u0000`))) {
+      running.delete(key);
+    }
+  }
+};
 
 /**
  * Records his answer to the open check `ref` (`answerRequestForOwner`) and returns the proof: `done` (the lines written),
@@ -813,18 +872,41 @@ export const editDraftWithVersion = (
   ref: string,
   edit: { bubbles: readonly BubbleEdit[] },
   cardVersion: string | undefined
-) =>
-  oneAnswerAtATime(ref, JSON.stringify(["edit", edit]), async () => {
+) => {
+  const said = editSaidOf(edit, cardVersion);
+  return oneAnswerAtATime(ref, said, async () => {
     const known = questionOf(ref);
     const open = await readRequestForAnswer(ref, known);
     if (!cardVersion || cardVersion !== open.cardVersion) {
       throw cardMoved(STALE_WORDS);
     }
-    const next = editDraftByHand(ref, edit);
-    const created = readAll().get(next);
+    // Checked again in the edit's own turn, against the card as stored then; what it committed comes from that turn.
+    const next = await editDraftByHand(
+      ref,
+      edit,
+      undefined,
+      {
+        closures: known
+          ? await readVersionClosures(known)
+          : undefined,
+        named: cardVersion,
+      },
+      () => {
+        // From the instant his edit is written: a retry of a tap from before it neither returns its result nor shares one running.
+        forgetTaps(ref);
+        forgetInFlight(ref, said);
+      }
+    );
     return {
-      cardVersion: created ? await readSubmittedRequestVersion(created) : "",
+      cardVersion: next.cardVersion,
       kind: "edited",
-      ref: next,
+      ref: next.id,
     };
   });
+};
+
+/** What his edit says, and the card's version it named: two edits from different reads never share a result. */
+const editSaidOf = (
+  edit: { bubbles: readonly BubbleEdit[] },
+  cardVersion: string | undefined
+) => JSON.stringify(["edit", edit, cardVersion ?? null]);

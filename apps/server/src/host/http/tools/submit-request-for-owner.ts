@@ -30,7 +30,7 @@ import {
   ConnectorDraft,
   withDraftFilesOf,
 } from "../../owner-requests/draft-files";
-import { readSubmittedRequestVersion } from "../../owner-requests/read-submitted-request-version";
+import { readSubmittedRequestVersion } from "../../../memory/owner-requests/read-submitted-request-version";
 
 /** His typed card as his phone's composer sends it (`submit_request_for_owner`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
 export const TypedPart = z

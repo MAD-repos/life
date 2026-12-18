@@ -38,7 +38,7 @@ import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { answerWithResult } from "./answer-result";
 import { readOpenRequestForOwner, readPendingOwnerRequests } from "./inbox";
-import { readSubmittedRequestVersion } from "./read-submitted-request-version";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 
 // Consumer-level tests for vertical 1 S2:
 // 1. Closure effects (step, linked to-dos, matter outcome) exposed on the wire before the tap and bound into cardVersion.

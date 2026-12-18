@@ -253,9 +253,11 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         } as StoredDraft)
     )
   ).id;
-  const edited = editDraftByHand(handled, {
-    bubbles: [{ i: 0, text: "Can you come Saturday?" }],
-  });
+  const edited = (
+    await editDraftByHand(handled, {
+      bubbles: [{ i: 0, text: "Can you come Saturday?" }],
+    })
+  ).id;
   // His "Change something…": one card being redone, and one its revision took the place of.
   const toChat = (chat: string) => (asked: MessageDraft) =>
     Promise.resolve({ ...asked, chat, to: "Kit Moreau" } as StoredDraft);
@@ -269,11 +271,11 @@ test("the card parts beyond its question: quick edits, what changed, and each op
   const redoing = (
     await ask("Being redone", draftCard, toChat("157@s.whatsapp.net"))
   ).id;
-  askRevision(redoing, "Shorter, please");
+  await askRevision(redoing, "Shorter, please");
   const changed = (
     await ask("Changed", draftCard, toChat("158@s.whatsapp.net"))
   ).id;
-  askRevision(changed, "In Thai, please");
+  await askRevision(changed, "In Thai, please");
   const revised = (
     await ask(
       "Changed",

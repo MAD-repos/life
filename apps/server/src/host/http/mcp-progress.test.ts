@@ -9,6 +9,7 @@ import { LOG_DIR, logFileOf } from "../../core/log";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { storedCardVersionNow } from "../../test-data/card-version";
 import type { ToolCall } from "../connector/tool-call";
 import { buildServer } from "./mcp";
 import { lifeServerOf, tool } from "./mcp-tool";
@@ -43,7 +44,7 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
         (d) =>
           ({
             about: [],
-            cardVersion: "0000000000000000",
+            cardVersion: storedCardVersionNow(d.id),
             deadline: d.deadline,
             group: "agent question",
             ref: d.id,
@@ -61,7 +62,7 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
           params: {
             _meta: { ...META, ...meta },
             arguments: {
-              cardVersion: "0000000000000000",
+              cardVersion: storedCardVersionNow(id),
               options: ["yes"],
               ref: id,
             },

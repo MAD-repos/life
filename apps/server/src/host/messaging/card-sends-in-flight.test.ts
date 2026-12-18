@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import { rm } from "node:fs/promises";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { readSubmittedRequestVersion } from "../../memory/owner-requests/read-submitted-request-version";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -19,7 +20,6 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { answerWithResult } from "../owner-requests/answer-result";
-import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
 import {
   cardSendsInFlight,
   endCardSendInFlight,

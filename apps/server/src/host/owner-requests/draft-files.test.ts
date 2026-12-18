@@ -179,9 +179,11 @@ test("hand-edit-keeps-files: his edit of a draft with a file and a reply keeps b
     stamped,
     { seenUpTo: cursorAt(now), typed: true }
   );
-  const copy = editDraftByHand(asked.id, {
-    bubbles: [{ i: 0, text: "Look at this one" }],
-  });
+  const copy = (
+    await editDraftByHand(asked.id, {
+      bubbles: [{ i: 0, text: "Look at this one" }],
+    })
+  ).id;
   setSystemTime(at(MIN));
   const cards = agentQuestionsNow(new Date(), {
     includeOwnerComposedMessages: true,

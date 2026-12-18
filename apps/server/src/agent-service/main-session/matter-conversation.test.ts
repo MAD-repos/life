@@ -209,7 +209,7 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   expect(asked.firstCardState).toBe("open");
 
   // Explicit revision (`askRevision`) puts only that card in revision; submitting with `revises` replaces only that card.
-  askRevision(first.id, "Mention the inspection photos");
+  await askRevision(first.id, "Mention the inspection photos");
   const e1 = openEntry(agentService.db, {
     key: "k2",
     words: "Mention the inspection photos",
@@ -234,7 +234,7 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     "withdrawn"
   );
   advance(MIN);
-  askRevision(second.id, "And keep it short");
+  await askRevision(second.id, "And keep it short");
   const e2 = openEntry(agentService.db, {
     key: "k3",
     words: "And keep it short",
@@ -284,9 +284,11 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     subject: MATTER,
     title: "Reply to Ana",
   });
-  const editedTranslated = editDraftByHand(translated.id, {
-    bubbles: [{ i: 0, text: "Hi Ana, thanks!" }],
-  });
+  const editedTranslated = (
+    await editDraftByHand(translated.id, {
+      bubbles: [{ i: 0, text: "Hi Ana, thanks!" }],
+    })
+  ).id;
   expect(
     agentQuestionsNow().find((d) => d.id === editedTranslated)?.draft
       ?.translation
@@ -296,14 +298,16 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   );
 
   advance(MIN);
-  const edited = editDraftByHand(third.id, {
-    bubbles: [
-      {
-        i: 0,
-        text: "Hi Ana, the photos show it clean. When does the deposit come back?",
-      },
-    ],
-  });
+  const edited = (
+    await editDraftByHand(third.id, {
+      bubbles: [
+        {
+          i: 0,
+          text: "Hi Ana, the photos show it clean. When does the deposit come back?",
+        },
+      ],
+    })
+  ).id;
   const now = agentQuestionsNow();
   expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
     replacedBy: edited,
@@ -357,7 +361,7 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   });
   advance(MIN);
   advance(MIN);
-  const own = withdrawDraftsAnsweredInChat(clock(), (cards) =>
+  const own = await withdrawDraftsAnsweredInChat(clock(), (cards) =>
     draftSend.wroteSince(cards, [
       benChat(new Date(clock().getTime() - MIN / 2)),
     ])
@@ -444,12 +448,14 @@ it("no asker writes his hand edit; a worker never proposes past it; only one tex
     [clock().toISOString(), on(agentService, id).id]
   );
   advance(MIN);
-  expect(() =>
+  await expect(
     editDraftByHand(card.id, { bubbles: [{ i: 0, text: "   " }] })
-  ).toThrow("into words");
-  const edited = editDraftByHand(card.id, {
-    bubbles: [{ i: 0, text: "Hi Ana, any news on the deposit?" }],
-  });
+  ).rejects.toThrow("into words");
+  const edited = (
+    await editDraftByHand(card.id, {
+      bubbles: [{ i: 0, text: "Hi Ana, any news on the deposit?" }],
+    })
+  ).id;
   expect(
     refusalOf(
       agentService,
@@ -460,9 +466,9 @@ it("no asker writes his hand edit; a worker never proposes past it; only one tex
       on(agentService, id)
     )?.message
   ).toContain("he said more");
-  expect(() =>
+  await expect(
     editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })
-  ).toThrow("withdrawn");
+  ).rejects.toThrow("withdrawn");
   expect(edited).toStartWith("dec_");
   resolved.mockRestore();
 });

@@ -232,7 +232,7 @@ for (const name of ["line", "imessage"] as const) {
       isReaction: true,
     });
     expect(
-      withdrawDraftsAnsweredInChat(new Date(), (cards) =>
+      await withdrawDraftsAnsweredInChat(new Date(), (cards) =>
         wroteSince(cards, [source])
       )
     ).toEqual([]);

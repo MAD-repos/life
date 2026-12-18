@@ -312,13 +312,15 @@ test("hand-edit-one-call: three changed bubbles are one withdrawn line and one c
   await freshen();
   await send(card.id);
   const before = readAll().size;
-  const copy = editDraftByHand(card.id, {
-    bubbles: [
-      { i: 0, text: "Hi", translation: "Hi" },
-      { i: 1, text: "Here", translation: "Here" },
-      { i: 3, text: "ok!", translation: "ok!" },
-    ],
-  });
+  const copy = (
+    await editDraftByHand(card.id, {
+      bubbles: [
+        { i: 0, text: "Hi", translation: "Hi" },
+        { i: 1, text: "Here", translation: "Here" },
+        { i: 3, text: "ok!", translation: "ok!" },
+      ],
+    })
+  ).id;
   expect(readAll().size).toBe(before + 1);
   expect(all().filter((d) => d.withdrawn?.replacedBy === copy)).toHaveLength(1);
   const edited = all().find((d) => d.id === copy);

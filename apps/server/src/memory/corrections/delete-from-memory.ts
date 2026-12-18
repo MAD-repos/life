@@ -608,7 +608,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
       }));
     return {
       deleted: written,
-      withdrawn: withdrawRequestsForDeletedSources(plan.reaches.cards),
+      withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
     };
   });
   // His instructions and thread entries are in no day and no index: deleting only them reads nothing again.
