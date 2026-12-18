@@ -63,13 +63,29 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
     source: CLAUDE,
     ...SONNET,
   },
-  // Voice's model on the Mac names the model whole.
+  // Voice's model on the Mac, and an agent on the embedded T3 that names its model whole (T3's Claude catalog slugs).
   {
     from: "2026-11-03",
     item: "claude:claude-sonnet-5-5",
     read: "2026-11-21",
     source: CLAUDE,
     ...SONNET,
+  },
+  {
+    from: "2026-11-03",
+    item: "claude:claude-opus-5-5",
+    read: "2026-11-21",
+    source: CLAUDE,
+    ...OPUS,
+  },
+  {
+    cached: 0.01,
+    from: "2026-11-03",
+    input: 0.1,
+    item: "claude:claude-haiku-5-5",
+    output: 0.5,
+    read: "2026-11-21",
+    source: CLAUDE,
   },
   {
     cached: 0.01,

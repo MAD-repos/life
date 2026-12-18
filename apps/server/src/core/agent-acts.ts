@@ -17,7 +17,7 @@ export const AgentAct = z
   .object({
     at: z.iso.datetime({ offset: true }),
     schemaVersion: z.literal(1),
-    /** The runtime's session the call ran in (the agent service's `session.ref`). */
+    /** The runtime's session the call ran in, by the runtime's own id (its hook's `session_id`); the action log reads it back through `native_session`. */
     session: z.string().min(1),
     /** What it acted on: the programs a shell ran, the files written; none for an outside tool. */
     target: z.string(),

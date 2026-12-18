@@ -140,8 +140,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
-  the runtime fallback) and its runtimes, `codex` and `pi` on the embedded T3 (`runtimes/t3/`: the client, the run follower, the
-  tool bridge and its claims, Life's Codex home; the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). It runs his asks of the main
+  the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
+  run follower, the tool bridge and its claims, Life's Codex home, Life's Claude instance, Pi's extension; the owner's ruling
+  of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). Life's Claude sessions read none of his Claude settings, hooks, plugins, MCP servers or account connectors, run on
+  the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check and its adapter still read that folder's settings, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up after a crash) so the action log finds the turn. It runs his asks of the main
   session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
   `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a
   reader to its allowlist. A turn's Life tools reach its T3 thread only through the bridge,

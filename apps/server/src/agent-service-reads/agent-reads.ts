@@ -211,7 +211,7 @@ export interface ActTurn {
   said: string | null;
 }
 
-/** For each act, the turn of its session that began last at or before its instant, as `ActTurn`; null when none. One batched join over `turn_by_session`. */
+/** For each act, the turn of its session (a runtime's native id read through `native_session`) that began last at or before its instant, as `ActTurn`; null when none. One batched join over `turn_by_session`. */
 export function actTurnsOf(
   db: Database,
   acts: readonly { at: string; session: string }[]
@@ -228,7 +228,8 @@ export function actTurnsOf(
        matched as (
          select i.idx, max(t.id) as turn_id
          from input i
-         join turn t on t.session = i.session and t.started_at <= i.at and ${AGENT_SERVICE_RUN}
+         left join native_session n on n.native_id = i.session
+         join turn t on t.session = coalesce(n.session, i.session) and t.started_at <= i.at and ${AGENT_SERVICE_RUN}
          group by i.idx
        )
        select m.idx, t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
@@ -380,3 +381,18 @@ export const recoverableAgentTurns = (
       "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in (select value from json_each(?)))"
     )
     .all(JSON.stringify(cutCauses));
+
+/**
+ * The sessions (T3 threads) of turns open or ended since `since` that hold no runtime id in `native_session`: a run
+ * whose note a crash cut, read again from T3 when it next comes up (`t3-runtime.ts`), so its acts still find their turn.
+ */
+export function unnotedSessionsOf(db: Database, since: string): string[] {
+  return db
+    .query<{ session: string }, [string]>(
+      `select distinct t.session from turn t
+       left join native_session n on n.session = t.session
+       where t.session is not null and (t.ended_at is null or t.ended_at >= ?) and n.native_id is null`
+    )
+    .all(since)
+    .map((r) => r.session);
+}

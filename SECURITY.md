@@ -94,13 +94,15 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
-alone, with Codex or Pi (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds `codex` and `pi`, `agent-service/runtimes/t3/t3-runtime.ts`),
+alone, with Codex, Claude Code or Pi (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds
+`codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session and for workers' full-power turns, each on its own T3 thread under the send guard:
 a `reads` turn (a stranger's work, Siri's questions) is refused on it before the prompt, its claim rolled
 back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent gets T3's own tools
 or Codex's subagents: Life's Codex home switches off T3's servers (`t3-code`, and `t3-code-direct` with `delegate_task`
 and `t3_thread_wait`: launching, steering and reading other threads) and Codex's agents (`[agents] enabled = false`:
-`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`);
+`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`), and Life's Claude settings deny both servers
+(`t3-claude-home.ts`);
 T3 has no setting to withhold its server, so the send guard also refuses every T3 tool call (`mcp__t3-code__…`,
 `mcp__t3_code_direct__…`) on every runtime. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
@@ -152,6 +154,29 @@ load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the ag
 (`t3-tool-claims.ts`, a secret only Life and T3's settings hold), and Life unloads the thread after every run, so a bridge
 outliving its turn holds a revoked key (401), never the next turn's. The permanent manual key is never handed to it.
 His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports.
+
+A turn on Claude Code runs on T3's `claudeAgent` instance of the same server (`runtimes/t3/t3-claude-home.ts`): his
+Claude Code program on the login folder he chose (`agentService.claudeLogin`, T3's `homePath`; none, Claude Code's default
+login), whose account T3 reports. Life's launch flags and environment reach its sessions: Claude Code reads none of his
+settings files (`--setting-sources=`), so none of his hooks, plugins, permissions, `apiKeyHelper`, endpoint or
+instruction files apply, none of his MCP servers (`--strict-mcp-config`: his own `life` entry holds his key) nor his
+claude.ai account's connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`); only Life's two tool servers through the same
+bridge and claim as Codex's. T3 itself still reads his user, project and local settings files each turn for its own
+choices (tool search, whether bypassed permissions are allowed, the Chrome default; `ClaudeAdapter.ts` at the pin). The send
+guard runs there as Claude Code's `PreToolUse` and `PostToolUse` command hooks, in the flag settings T3 hands the SDK
+(above every settings file, `disableAllHooks` held false), never in his `~/.claude`. Those settings also deny T3's own
+servers (`t3-code`, `t3-code-direct`), which T3 gives every session it runs: through it a session could launch or message
+threads, delegate, schedule tasks or change T3's servers, work Life never started. Real Claude Code on Life's launch
+flags, with made-up settings in every file it reads (user, project and local: hooks, MCP servers, an `apiKeyHelper` and
+an endpoint), ran the guard before and after a call and Life's tool server, and none of them (`t3-claude-isolation.test.ts`, on any Mac
+with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
+refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
+Not isolated: T3's capability check of the instance (`probeClaudeCapabilities` at the pin, at its start and each status
+refresh) loads that login folder's user settings whatever Life's launch arguments say. It sends no prompt and runs no
+hook or MCP server there, but that file's `apiKeyHelper` runs and its `env` endpoint takes the check's account and usage
+reads; T3 also reads the file's `env` for its status and the sessions' `CLAUDE_CODE_ENTRYPOINT`. Project and local
+settings there come from Life's own folders. Closing it takes a T3 change or a login folder of Life's own.
+Claude Code still writes its session transcripts into that login folder, as his own sessions do.
 
 A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). Once a card is paid, its slip ref (`payment-slip:<id>`, `memory/owner-requests/payment-slip.ts`) gives any reader of the connector the paths of the images in his Photos that may be its bank's slip (saved by an app or a screenshot, from the card's asking to 15 minutes after it was paid, whose words Photos read show the amount or are not read yet), only while the `photos` source is on: a path, never the image; it leaves the Mac only as a card's draft file, on his Send. When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
 
@@ -335,7 +360,12 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   scanning.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
-- To a registered agent's runtime, Codex on the embedded T3, which sends its turns to OpenAI on his ChatGPT sign-in: its brief and packet
+- To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
+  Claude Code, which sends them to Anthropic on the Claude login he chose (`agentService.claudeLogin`) with Claude Code's
+  own telemetry on (its sessions read none of his settings, so his telemetry switch there doesn't reach them), and T3's
+  check of that login asks Anthropic for its account and usage (at the endpoint that login folder's settings name, if
+  any); off: his
+  `agentService` switch, or another runtime for his agents: its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026).
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
   routes to a worker on his default agent runtime even while Only what I ask for is on. Its runtime receives the chat

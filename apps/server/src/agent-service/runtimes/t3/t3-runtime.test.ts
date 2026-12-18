@@ -9,14 +9,19 @@ import { PrePromptCancelled, SessionLive } from "../contract";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
-import type { T3RuntimeDeps } from "./t3-runtime";
-import { REAL_T3_RUNTIME_DEPS, t3RuntimeOf, toolBridgesOf } from "./t3-runtime";
+import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
+import {
+  REAL_T3_RUNTIME_DEPS,
+  t3RuntimeOf,
+  t3RuntimesOf,
+  toolBridgesOf,
+} from "./t3-runtime";
 import { EMBEDDED_T3_BASE } from "./t3-server";
 import { claimT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 import type { T3Run, T3StreamItem } from "./t3-wire";
 import { T3TurnItem } from "./t3-wire";
 
-// The `codex` runtime over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
+// The `codex` and `claude` runtimes over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
 // a run's end, a stop, a steer, a spending stop and a lost server. Made-up agents and threads.
 
 type Heard = T3StreamItem | { kind: "ended"; why: string };
@@ -24,11 +29,15 @@ type Heard = T3StreamItem | { kind: "ended"; why: string };
 /** A scripted T3: every call recorded, each followed thread's listener kept to play its stream. */
 function fakeT3(
   o: {
+    blocked?: T3Prepared["blocked"];
+    unnoted?: string[];
     launchDelayMs?: number;
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
+  const rulesWritten: { home: string; rules: string; runtime: string }[] = [];
+  const nativeNoted: { nativeIds: readonly string[]; threadId: string }[] = [];
   const listeners = new Map<string, (item: Heard) => void>();
   const exited = Promise.withResolvers<number | null>();
   const client: T3Client = {
@@ -65,6 +74,11 @@ function fakeT3(
           {
             appThreadId: "x",
             id: "pt_1",
+            nativeThreadRef: {
+              driver: "claudeAgent",
+              nativeId: "native-session-1",
+              strength: "strong",
+            },
             providerSessionId: "provider-session:shared",
             status: "idle",
           },
@@ -79,13 +93,25 @@ function fakeT3(
     clientOf: () => client,
     defaultModel: () => "test-model",
     newId: () => `id_${++n}`,
+    noteNativeSessions: (threadId, nativeIds) => {
+      nativeNoted.push({ nativeIds, threadId });
+      return [];
+    },
     prepare: () =>
       Promise.resolve({
-        codexHome: "/nowhere",
+        blocked: o.blocked ?? {},
+        homes: {
+          claude: o.blocked?.claude ? undefined : "/nowhere/claude",
+          codex: o.blocked?.codex ? undefined : "/nowhere/codex",
+        },
         mcpServers: {},
-        providerInstances: { codex: {} },
+        providerInstances: {
+          ...(o.blocked?.claude ? {} : { claudeAgent: {} }),
+          ...(o.blocked?.codex ? {} : { codex: {} }),
+        },
       }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
+    unnotedSessions: () => o.unnoted ?? [],
     start: () =>
       Promise.resolve({
         bootstrapSecret: "s",
@@ -93,8 +119,10 @@ function fakeT3(
         stop: () => Promise.resolve(),
         url: "http://t3.test",
       }),
-    usdOf: (_, u) => u.tokensIn / 1000,
-    writeRules: () => undefined,
+    usdOf: (_, __, u) => u.tokensIn / 1000,
+    writeRules: (runtime, home, rules) => {
+      rulesWritten.push({ home, rules, runtime });
+    },
   };
   const play = (threadId: string, item: Heard) =>
     listeners.get(threadId)?.(item);
@@ -186,7 +214,18 @@ function fakeT3(
       kind: "event",
       sequence: 3,
     });
-  return { calls, deps, exited, item, live, play, run, usage };
+  return {
+    calls,
+    deps,
+    exited,
+    item,
+    live,
+    nativeNoted,
+    play,
+    rulesWritten,
+    run,
+    usage,
+  };
 }
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
@@ -285,12 +324,44 @@ test("a new session launches a thread at his model and effort, arms the turn's c
   ]);
 });
 
+test("acts-keep-their-turn: a run notes its thread's native session id as the model answers and at its unload, so the action log finds its hooks' acts", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps, "claude");
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.item("id_1", {
+    id: "i1",
+    messageId: "m1",
+    text: "Done.",
+    type: "assistant_message",
+  });
+  await r.begun;
+  f.run("id_1", "id_2", "completed");
+  await r.ended;
+  await rt.stop("id_1");
+  expect(f.nativeNoted).toEqual([
+    { nativeIds: ["native-session-1"], threadId: "id_1" },
+    { nativeIds: ["native-session-1"], threadId: "id_1" },
+  ]);
+});
+
+test("acts-keep-their-turn: a run a crash cut before its native note is noted from T3's record when T3 next comes up", async () => {
+  // After the restart: the store holds the cut run's thread with no native id (`unnotedSessionsOf`).
+  const f = fakeT3({ unnoted: ["thread-cut-by-crash"] });
+  const rt = t3RuntimeOf(f.deps, "claude");
+  expect(await rt.block()).toBeUndefined();
+  await Bun.sleep(0);
+  expect(f.nativeNoted).toEqual([
+    { nativeIds: ["native-session-1"], threadId: "thread-cut-by-crash" },
+  ]);
+});
+
 test("codex-subagent-tokens-count: a native helper's tokens count toward the turn's usage and its spending stop", async () => {
   const f = fakeT3();
   const heard: number[] = [];
   const rt = t3RuntimeOf({
     ...f.deps,
-    usdOf: (_, u) => {
+    usdOf: (_, __, u) => {
       heard.push(u.tokensIn);
       return 0;
     },
@@ -514,7 +585,7 @@ for (const shape of ["codex", "pi"] as const) {
     });
     const usd: number[] = [];
     let stopAt = 0;
-    const runtimes = t3RuntimeOf({
+    const runtimes = t3RuntimesOf({
       ...f.deps,
       spendingStop: (conn) =>
         REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, at) => {
@@ -544,7 +615,7 @@ for (const shape of ["codex", "pi"] as const) {
     // Each response alone stays under the stop; the two together pass it.
     stopAt = Math.max(priced(first), priced(second)) * 1.2;
     expect(priced(first) + priced(second)).toBeGreaterThan(stopAt);
-    const rt = shape === "pi" ? runtimes.pi : runtimes;
+    const rt = runtimes.runtime(shape);
     const r = await rt.talk(
       agent({ model: shape === "pi" ? "flash" : "gpt-6.3-astra" }),
       null,
@@ -722,6 +793,53 @@ test("a read-only turn is refused before anything is dispatched, as a pre-prompt
   expect(f.calls).toEqual([]);
 });
 
+test("a Claude ask runs on T3's Claude instance at its effort, with its rules in Life's Claude folder and the turn's credential armed", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps, "claude");
+  const r = await rt.talk(
+    agent({ effort: "high", model: "sonnet" }),
+    null,
+    "Who is my landlord?",
+    () => undefined
+  );
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    modelSelection: {
+      instanceId: "claudeAgent",
+      model: "sonnet",
+      options: [{ id: "effort", value: "high" }],
+    },
+    runtimeMode: "full-access",
+  });
+  expect(f.rulesWritten).toEqual([
+    { home: "/nowhere/claude", rules: "Test rules.", runtime: "claude" },
+  ]);
+  expect(claimT3Tools(r.ref, "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+});
+
+test("Claude and Codex share one embedded T3 server; one's missing program blocks it alone", async () => {
+  const f = fakeT3({ blocked: { claude: "Claude Code is not installed" } });
+  let starts = 0;
+  const set = t3RuntimesOf({
+    ...f.deps,
+    start: (settings) => {
+      starts += 1;
+      return f.deps.start(settings);
+    },
+  });
+  expect(await set.runtime("codex").block()).toBeUndefined();
+  expect(await set.runtime("claude").block()).toBe(
+    "Claude Code is not installed"
+  );
+  expect(starts).toBe(1);
+  // A turn that reaches a blocked runtime anyway is refused before its prompt, nothing launched or armed.
+  await expect(
+    set.runtime("claude").talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+});
+
 test("Pi refuses permanent keys and records the managed route's provider charge", async () => {
   const f = fakeT3();
   const prepare = f.deps.prepare;
@@ -729,7 +847,7 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
     ...(await prepare()),
     providerInstances: { pi: {} },
   });
-  const rt = t3RuntimeOf(f.deps).pi;
+  const rt = t3RuntimeOf(f.deps, "pi");
   const permanent = agent({
     agentToolConnection: { key: "permanent", url: "http://127.0.0.1:1" },
   });
@@ -750,6 +868,8 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
       options: [{ id: "thinking", value: "medium" }],
     },
   });
+  // Pi takes its rules in the turn's grant: no rules file is written.
+  expect(f.rulesWritten).toEqual([]);
   const home = join(EMBEDDED_T3_BASE, "pi");
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, "turn-" + run.ref + ".usd"), "0.0123");

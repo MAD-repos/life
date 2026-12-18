@@ -49,3 +49,15 @@ test("GPT-6.3 Astra, Ask Life's model on the embedded T3: $8 in, $0.40 cached, $
   // Before its row, an Astra turn is priced as any unpriced Codex model then: Sol's rate.
   expect(listUsdOf("codex:gpt-6.3-astra", "2026-12-17", plain)).toBeCloseTo(12);
 });
+
+test("Claude on the embedded T3 prices its alias and its whole slug alike: opus $4/$20, haiku $0.10/$0.50 per million", () => {
+  const plain = { cached: 0, input: 1e6, output: 1e6 };
+  for (const [alias, slug, usd] of [
+    ["opus", "claude-opus-5-5", 24],
+    ["sonnet", "claude-sonnet-5-5", 12],
+    ["haiku", "claude-haiku-5-5", 0.6],
+  ] as const) {
+    expect(listUsdOf(`claude:${slug}`, "2026-12-18", plain)).toBeCloseTo(usd);
+    expect(listUsdOf(`claude:${alias}`, "2026-12-18", plain)).toBeCloseTo(usd);
+  }
+});

@@ -52,7 +52,7 @@ import {
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
-import { T3_RUNTIME } from "../runtimes/t3/t3-runtime";
+import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import { claimPiTurn, claimT3Tools } from "../runtimes/t3/t3-tool-claims";
 import { T3_CLAIM_PATH, T3_VIEWER_PATH } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
@@ -218,7 +218,7 @@ async function t3ViewerFetch(req: Request) {
     return text("POST only", 405);
   }
   try {
-    return Response.json(await T3_RUNTIME.viewerCredential());
+    return Response.json(await T3_RUNTIMES.viewerCredential());
   } catch (error) {
     return text(
       `the embedded T3 server can't pair: ${errorOf(error).error}`,

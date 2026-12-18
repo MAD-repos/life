@@ -1,17 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+import { unnotedSessionsOf } from "../../../agent-service-reads/agent-reads";
 import { cliEnv } from "../../../core/cli-env";
+import { clock, DAY } from "../../../core/clock";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife } from "../../../core/platform";
+import { readProgram } from "../../../core/proc";
+import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
   managedModelOf,
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
+import { openAgentServiceStore } from "../../store/agent-service-writes";
+import { recordNativeSessions } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
 import type { Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
@@ -22,6 +28,12 @@ import {
   inTurnSpendingStop,
   runningUsdOf,
 } from "../spending-in-turn";
+import {
+  CLAUDE_INSTANCE,
+  claudeInstanceOf,
+  claudeLaunchArgsOf,
+  writeClaudeRules,
+} from "./t3-claude-home";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
 import {
@@ -43,33 +55,70 @@ import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
-// The Codex and Pi runtimes through the embedded T3 server (`plan/2026-12-18-t3-cutover.md`, step 1.3), Life's one
-// executor of an agent's turn. T3 runs the agent; Life gives it its rules, its message and its tools, and holds what is
-// Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (Codex hooks or Pi's extension)
-// and the in-turn spending stop (`spending-in-turn.ts`). The server starts on the first need and is this process's
-// child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message Life
-// dispatched (its id names the run). After each run ends, the thread's provider is unloaded (`provider-session.detach`)
-// and the next turn waits for that: its load starts a fresh tool bridge, which can claim only the next turn's
-// credential. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`), on its own thread.
+// The `codex`, `claude` and `pi` runtimes: Codex, Claude Code and Pi through the embedded T3 server
+// (`plan/2026-12-18-t3-cutover.md`), Life's one executor of an agent's turn. T3 runs the agent; Life gives it its
+// rules, its message and its tools, and holds what is Life's: the per-turn tool authority (`t3-tool-claims.ts`), the
+// send guard (each provider's own hooks: Codex's at launch, `t3-codex-home.ts`; Claude Code's in its flag settings,
+// `t3-claude-home.ts`; Pi's extension, `t3-pi.ts`) and the in-turn spending stop (`spending-in-turn.ts`). One server for all, started on the
+// first need as this process's child (`t3-server.ts`), each runtime one of its provider instances; a session is one T3
+// thread (its `ref`), each turn one T3 run started by the message Life dispatched (its id names the run). After each run
+// ends, the thread's provider session is unloaded (`provider-session.detach`) and the next turn waits for that: its load
+// starts a fresh tool bridge, which can claim only the next turn's credential. A worker's turn (`start`, `send`) runs the
+// same path as the main session's (`talk`), on its own thread.
+
+/** The runtimes on the embedded T3, by Life's name. */
+export type T3RuntimeName = "claude" | "codex" | "pi";
+
+/** T3's provider instance each runtime runs on, and the model option its effort takes. */
+const INSTANCE: Record<T3RuntimeName, { effort: string; id: string }> = {
+  claude: { effort: "effort", id: CLAUDE_INSTANCE },
+  codex: { effort: "reasoningEffort", id: "codex" },
+  pi: { effort: "thinking", id: "pi" },
+};
+
+/** What a server start prepared: the settings it runs with, each runtime's home, and why a runtime can't run there. */
+export type T3Prepared = T3LifeSettings & {
+  /** Why a runtime has no instance on this server (its program missing): its `block`. */
+  blocked: Partial<Record<T3RuntimeName, string>>;
+  /** Where each runtime's standing rules go (`writeRules`). */
+  homes: Partial<Record<T3RuntimeName, string>>;
+};
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps {
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** The default model when the agent names none. */
-  defaultModel: () => string;
+  /** The default model of `runtime` when the agent names none. */
+  defaultModel: (runtime: T3RuntimeName) => string;
   newId: () => string;
-  /** What the server runs for Life (its Codex instance and Life's tool bridges), prepared once per server start. */
-  prepare: () => Promise<T3LifeSettings & { codexHome: string }>;
+  /**
+   * Notes `nativeIds`, the runtimes' own ids of thread `threadId` (Claude's session id, Codex's thread id), which their
+   * hooks name an act by, so the action log finds its turn (`native_session`).
+   */
+  noteNativeSessions: (
+    threadId: string,
+    nativeIds: readonly string[]
+  ) => { nativeId: string; session: string }[];
+  /** The threads of recent turns with no native id noted: a crash cut their note (`unnotedSessionsOf`). */
+  unnotedSessions: () => string[];
+  /** What the server runs for Life (its provider instances and Life's tool bridges), prepared once per server start. */
+  prepare: () => Promise<T3Prepared>;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   start: (
     settings: T3LifeSettings
   ) => Promise<Pick<T3Server, "bootstrapSecret" | "exited" | "stop" | "url">>;
   /** What a running turn cost so far at its model's list price. */
-  usdOf: (model: string, usage: Parameters<typeof runningUsdOf>[2]) => number;
-  /** Writes the agent's standing rules where Codex reads them as each turn loads its thread. */
-  writeRules: (codexHome: string, rules: string) => void;
+  usdOf: (
+    runtime: T3RuntimeName,
+    model: string,
+    usage: Parameters<typeof runningUsdOf>[2]
+  ) => number;
+  /** Writes the agent's standing rules in `home`, where `runtime` reads them as each turn loads its thread. */
+  writeRules: (runtime: T3RuntimeName, home: string, rules: string) => void;
 }
+
+/** How far back a crash-cut native note is read again when T3 comes up: past the agent service's longest outage worth healing. */
+const NOTE_AGAIN_WITHIN_MS = 7 * DAY;
 
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
@@ -133,52 +182,136 @@ export function codexInstanceOf(o: {
   };
 }
 
-/** The real preparation: Life's managed Codex, its home under T3's base, the guard's trust and environment. */
-async function prepareReal(): Promise<T3LifeSettings & { codexHome: string }> {
+/** Why a side of the preparation failed, as its runtime's block. */
+const whyOf = (error: unknown) => errorOf(error).error;
+
+/** Life's Codex instance: Life's managed Codex, its home under T3's base, the guard's trust and environment. */
+async function prepareCodex(guardEnv: Record<string, string>) {
   const codex = await resolveManagedCodex();
-  const pi = piInstanceOf();
-  if (!(codex.ok || pi)) {
+  if (!codex.ok) {
     throw new Error(codex.message);
   }
+  const home = join(EMBEDDED_T3_BASE, "codex");
+  writeCodexHome(home, undefined, isOwnLife());
+  const binary = codex.binary.stagedPath;
+  const trust = await readCodexHooksTrust(binary, home);
+  return {
+    home,
+    instance: codexInstanceOf({
+      binary,
+      // His own Mac's: a full ask's shell runs as he does (his home, his PATH), with the guard's hook beside it.
+      env: { ...cliEnv(), ...guardEnv },
+      home,
+      hookArgs: codexHookArgsOf(trust),
+    }),
+  };
+}
+
+/** Life's Claude instance: his Claude Code, on the login folder he chose (`agentService.claudeLogin`), the guard as its hooks. */
+function prepareClaude(guardEnv: Record<string, string>) {
+  const binary = readProgram("claude");
+  if (binary === "claude") {
+    throw new Error("Claude Code is not installed on this Mac");
+  }
+  const home = join(EMBEDDED_T3_BASE, "claude");
+  return {
+    home,
+    instance: claudeInstanceOf({
+      binary,
+      env: { ...cliEnv(), ...guardEnv },
+      launchArgs: claudeLaunchArgsOf(home),
+      loginDir: settings().agentService?.claudeLogin?.configDir,
+    }),
+  };
+}
+
+/** Life's Pi instance: its CLI, Life's extension (the guard and the tools) and the managed route's key. */
+function preparePi() {
+  const instance = piInstanceOf();
+  if (instance === undefined) {
+    throw new Error("Pi needs its CLI, Life extension and OpenRouter key");
+  }
+  return { instance };
+}
+
+/** The real preparation: each runtime's instance, one failing never keeping the other off; the tool bridges for both. */
+async function prepareReal(): Promise<T3Prepared> {
   if (SHIM === undefined) {
     throw new Error(
       "Life's T3 tool bridge is missing: no agent starts without its tools"
     );
   }
-  const home = join(EMBEDDED_T3_BASE, "codex");
-  const instances: Record<string, unknown> = pi ? { pi } : {};
-  if (codex.ok) {
-    writeCodexHome(home, undefined, isOwnLife());
-    const binary = codex.binary.stagedPath;
-    const trust = await readCodexHooksTrust(binary, home);
-    instances.codex = codexInstanceOf({
-      binary,
-      // His own Mac's: a full ask's shell runs as he does (his home, his PATH), with the guard's hook beside it.
-      env: { ...cliEnv(), ...readGuardEnv() },
-      home,
-      hookArgs: codexHookArgsOf(trust),
-    });
-  }
-  return {
-    codexHome: home,
+  const guardEnv = readGuardEnv();
+  const prepared: T3Prepared = {
+    blocked: {},
+    homes: {},
     mcpServers: toolBridgesOf(
       SHIM,
       `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_PATH}`
     ),
-    providerInstances: instances,
+    providerInstances: {},
   };
+  const sides: [
+    T3RuntimeName,
+    () => Promise<{ home?: string; instance: unknown }>,
+  ][] = [
+    ["codex", () => prepareCodex(guardEnv)],
+    ["claude", () => Promise.resolve().then(() => prepareClaude(guardEnv))],
+    ["pi", () => Promise.resolve().then(preparePi)],
+  ];
+  await Promise.all(
+    sides.map(async ([runtime, prepare]) => {
+      try {
+        const side = await prepare();
+        if (side.home !== undefined) {
+          prepared.homes[runtime] = side.home;
+        }
+        prepared.providerInstances[INSTANCE[runtime].id] = side.instance;
+      } catch (error) {
+        prepared.blocked[runtime] = whyOf(error);
+      }
+    })
+  );
+  return prepared;
 }
 
 export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
-  defaultModel: () => managedModelOf(),
+  // Claude Code's own alias for its strongest model, as T3's catalog takes it.
+  defaultModel: (runtime) => (runtime === "codex" ? managedModelOf() : "opus"),
   newId: randomUUID,
+  noteNativeSessions: (threadId, nativeIds) => {
+    const db = openAgentServiceStore();
+    try {
+      return recordNativeSessions(
+        db,
+        threadId,
+        nativeIds,
+        clock().toISOString()
+      );
+    } finally {
+      db.close();
+    }
+  },
   prepare: prepareReal,
   spendingStop: inTurnSpendingStop,
+  unnotedSessions: () => {
+    const db = openAgentServiceStore();
+    try {
+      return unnotedSessionsOf(
+        db,
+        new Date(clock().getTime() - NOTE_AGAIN_WITHIN_MS).toISOString()
+      );
+    } finally {
+      db.close();
+    }
+  },
   start: (settings) => startT3Server(REAL_T3_SERVER_DEPS, { settings }),
-  usdOf: (model, usage) => runningUsdOf("codex", model, usage),
-  writeRules: (home, rules) =>
-    writeCodexInstructions(home, rules, undefined, isOwnLife()),
+  usdOf: (runtime, model, usage) => runningUsdOf(runtime, model, usage),
+  writeRules: (runtime, home, rules) =>
+    runtime === "codex"
+      ? writeCodexInstructions(home, rules, undefined, isOwnLife())
+      : writeClaudeRules(home, rules),
 };
 
 /** A turn under way on a thread. */
@@ -193,8 +326,7 @@ interface Active {
 /** The server this process runs, once started. */
 interface Running {
   client: T3Client;
-  codexHome: string;
-  instances: Record<string, unknown>;
+  prepared: T3Prepared;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
 }
@@ -209,18 +341,16 @@ export const T3_VIEWER_SCOPES = ["orchestration:read"];
 /** Logs a side step's failure that the run carries on without (a stop, a steer, an unload). */
 const observed = (what: string) => (error: unknown) => {
   log("agent-service.runtime", {
-    runtime: "codex",
+    runtime: "t3",
     step: what,
     what: "t3.side_step_failed",
     ...errorOf(error),
   });
 };
 
-/** The Codex and Pi runtimes over the embedded T3 server; and the one-use pairing credential for his own T3 app, read-only. */
-export function t3RuntimeOf(
-  deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS
-): Runtime & {
-  pi: Runtime;
+/** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app, read-only. */
+export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
+  runtime: (name: T3RuntimeName) => Runtime;
   viewerCredential: () => Promise<{
     credential: string;
     expiresAt: string;
@@ -242,14 +372,13 @@ export function t3RuntimeOf(
       });
       const r: Running = {
         client,
-        codexHome: prepared.codexHome,
-        instances: prepared.providerInstances,
+        prepared,
         projects: new Set(),
         server,
       };
       void server.exited.then((code) => {
         log("agent-service.runtime", {
-          runtime: "codex",
+          runtime: "t3",
           what: "t3.exited",
           why: String(code),
         });
@@ -259,6 +388,10 @@ export function t3RuntimeOf(
           a.cut({ ok: false, why: `the embedded T3 server ended (${code})` });
         }
       });
+      // A run a crash cut before its native id was noted: noted now, from T3's own record of its thread.
+      for (const threadId of deps.unnotedSessions()) {
+        noteNative(client, threadId).catch(observed("native note again"));
+      }
       return r;
     })();
     running.catch(() => {
@@ -268,17 +401,56 @@ export function t3RuntimeOf(
   };
 
   /**
-   * Unloads thread `threadId`'s provider (`provider-session.detach`, one per provider session it was loaded in): T3 runs the
+   * Thread `threadId`'s provider threads, their native ids noted (`noteNativeSessions`): an act's hook names that id,
+   * never T3's. A failed note is logged and never fails the run: its acts then stay unmatched in the action log.
+   */
+  const noteNative = async (client: T3Client, threadId: string) => {
+    const threads = t3RowsOf(
+      T3ProviderThread,
+      (await client.projection(threadId)).providerThreads
+    );
+    const nativeIds = [
+      ...new Set(
+        threads.flatMap((t) =>
+          t.nativeThreadRef?.nativeId ? [t.nativeThreadRef.nativeId] : []
+        )
+      ),
+    ];
+    if (nativeIds.length > 0) {
+      try {
+        for (const held of deps.noteNativeSessions(threadId, nativeIds)) {
+          log("agent-service.runtime", {
+            held: held.session,
+            native: held.nativeId,
+            runtime: "t3",
+            thread: threadId,
+            what: "t3.native_held_elsewhere",
+          });
+        }
+      } catch (error) {
+        log("agent-service.runtime", {
+          runtime: "t3",
+          thread: threadId,
+          what: "t3.native_note_failed",
+          ...errorOf(error),
+        });
+      }
+    }
+    return threads;
+  };
+
+  /**
+   * Unloads thread `threadId`'s Codex (`provider-session.detach`, one per provider session it was loaded in): T3 runs the
    * unload before any later command's load of the thread, so the next turn's load starts a fresh tool bridge. Never
    * throws: a thread left loaded keeps its old bridge, whose credential is revoked (it fails closed).
    */
   const unload = async (client: T3Client, threadId: string) => {
     try {
+      const threads = await noteNative(client, threadId);
       const sessions = new Set(
-        t3RowsOf(
-          T3ProviderThread,
-          (await client.projection(threadId)).providerThreads
-        ).flatMap((t) => (t.providerSessionId ? [t.providerSessionId] : []))
+        threads.flatMap((t) =>
+          t.providerSessionId ? [t.providerSessionId] : []
+        )
       );
       await Promise.all(
         [...sessions].map((providerSessionId) =>
@@ -292,7 +464,7 @@ export function t3RuntimeOf(
       );
     } catch (error) {
       log("agent-service.runtime", {
-        runtime: "codex",
+        runtime: "t3",
         thread: threadId,
         what: "t3.unload_failed",
         ...errorOf(error),
@@ -313,209 +485,210 @@ export function t3RuntimeOf(
     });
   };
 
-  function unavailable(r: Running, instanceId: "pi" | "codex") {
-    if (r.instances[instanceId] !== undefined) {
-      return;
-    }
-    return instanceId === "pi"
-      ? "Pi needs its CLI, Life extension and OpenRouter key"
-      : "Managed Codex unavailable";
-  }
-
-  const talk = async (
-    instanceId: "pi" | "codex",
-    ...[agent, ref, message, onUpdate, signal, isNew]: Parameters<
-      Runtime["talk"]
-    >
-  ) => {
-    // Both providers run full turns (his skills, instructions and servers): a read-only turn has no place on them
-    // yet. A proven refusal before the prompt: its claim rolls back and its work waits, never closed for it.
-    if (agent.power === "reads") {
-      throw new PrePromptCancelled(
-        "a read-only turn does not run on the embedded T3 yet"
-      );
-    }
-    if (ref && active.has(ref)) {
-      throw new SessionLive(`session ${ref} runs a turn`);
-    }
-    const r = await up();
-    if (ref) {
-      await unloading.get(ref);
-    }
-    if (signal?.aborted) {
-      throw new PrePromptCancelled("cancelled");
-    }
-    const threadId = ref && !isNew ? ref : deps.newId();
-    if (active.has(threadId)) {
-      throw new SessionLive(`session ${threadId} runs a turn`);
-    }
-    const isPi = instanceId === "pi";
-    if (
-      isPi &&
-      !agent.agentToolConnection.key.startsWith(TURN_CREDENTIAL_PREFIX)
-    ) {
-      throw new Error("Pi needs a managed turn");
-    }
-    const why = unavailable(r, instanceId);
-    if (why !== undefined) {
-      throw new Error(why);
-    }
-    const pi = isPi ? piTurnOf(agent.rules ?? "") : undefined;
-    const bill = isPi ? piBillOf(threadId) : undefined;
-    if (!isPi) {
-      deps.writeRules(r.codexHome, agent.rules ?? "");
-    }
-    // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
-    const isManaged = agent.agentToolConnection.key.startsWith(
-      TURN_CREDENTIAL_PREFIX
-    );
-    if (isManaged) {
-      armT3Tools(threadId, agent.id, agent.agentToolConnection.key, pi?.grant);
-    }
-    const model = pi ? pi.model : (agent.model ?? deps.defaultModel());
-    const messageId = deps.newId();
-    const text = agent.inForce
-      ? `${agent.inForce.trim()}\n\n${message}`
-      : message;
-    const modelSelection = {
-      instanceId,
-      model: isPi ? "life/" + model : model,
-      options: isPi
-        ? [{ id: "thinking", value: agent.effort ?? "low" }]
-        : agent.effort
-          ? [{ id: "reasoningEffort", value: agent.effort }]
-          : [],
-    };
-
-    const begun = Promise.withResolvers<void>();
-    const ended = Promise.withResolvers<RunEnd>();
-    // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
-    begun.promise.catch(observed("begun"));
-    const spending = deps.spendingStop(agent.agentToolConnection);
-    let stopLineAt: number | undefined;
-    let toolsStarted = 0;
-    let isEnded = false;
-    let unfollow: (() => void) | undefined;
-
-    const finish = (end: RunEnd) => {
-      if (isEnded) {
-        return;
-      }
-      isEnded = true;
-      unfollow?.();
-      active.delete(threadId);
-      disarmT3Tools(threadId);
-      begun.reject(
-        new Error(end.why ?? "the run ended before its model answered")
-      );
-      const done = unload(r.client, threadId).finally(() => {
-        if (unloading.get(threadId) === done) {
-          unloading.delete(threadId);
-        }
-      });
-      unloading.set(threadId, done);
-      const billedUsd = bill?.();
-      ended.resolve(
-        end.usage && bill ? { ...end, usage: { ...end.usage, billedUsd } } : end
-      );
-    };
-
-    const follower = runFollowerOf(messageId, {
-      begun: () => begun.resolve(),
-      ended: finish,
-      toolStarted: () => {
-        toolsStarted += 1;
-        if (
-          stopLineAt !== undefined &&
-          toolsStarted - stopLineAt > CALLS_PAST_STOP
-        ) {
-          stopRun(threadId).catch(observed("spending stop"));
-        }
-      },
-      update: (u: Update) => onUpdate(u),
-      used: (usage) => {
-        spending
-          .heard(
-            isPi
-              ? runningUsdOf("openrouter", model, usage)
-              : deps.usdOf(model, usage)
-          )
-          // Reports heard together share one answer: the line goes in once.
-          .then((line) => {
-            if (line !== undefined && stopLineAt === undefined && !isEnded) {
-              stopLineAt = toolsStarted;
-              return steerInto(threadId, line);
-            }
-            return false;
-          })
-          .catch(observed("spending line"));
-      },
-    });
-    active.set(threadId, {
-      agentId: agent.id,
-      cut: finish,
-      runId: () => follower.runId,
-    });
-
-    try {
-      if (threadId === ref) {
-        await r.client.dispatch({
-          attachments: [],
-          createdBy: "user",
-          creationSource: "server",
-          dispatchMode: { type: "start_immediately" },
-          messageId,
-          modelSelection,
-          text,
-          threadId,
-          type: "message.dispatch",
-        });
-      } else {
-        const projectId = projectIdOf(agent.folder);
-        if (!r.projects.has(projectId)) {
-          await r.client.createProject(
-            projectId,
-            basename(agent.folder) || "Life",
-            agent.folder
-          );
-          r.projects.add(projectId);
-        }
-        await r.client.launch({
-          generateTitle: false,
-          initialMessage: { attachments: [], messageId, text },
-          interactionMode: "default",
-          modelSelection,
-          projectId,
-          runtimeMode: "full-access",
-          threadId,
-          title: agent.title,
-          workspaceStrategy: { type: "root" },
-        });
-      }
-    } catch (error) {
-      active.delete(threadId);
-      disarmT3Tools(threadId);
-      isEnded = true;
-      bill?.();
-      // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
-      if (error instanceof T3CallFailed && error.kind === "refused") {
+  const talkOn =
+    (name: T3RuntimeName): Runtime["talk"] =>
+    async (agent, ref, message, onUpdate, signal, isNew) => {
+      // Each instance runs full turns (his skills, instructions and servers): a read-only turn has no place on them yet.
+      // A proven refusal before the prompt: its claim rolls back and its work waits, never closed for it.
+      if (agent.power === "reads") {
         throw new PrePromptCancelled(
-          `the embedded T3 server refused the turn: ${error.message}`
+          "a read-only turn does not run on the embedded T3 yet"
         );
       }
-      throw error;
-    }
-    unfollow = r.client.follow(threadId, (item) => follower.hear(item));
-    if (signal) {
-      const onAbort = () => stopRun(threadId).catch(observed("abort"));
-      signal.addEventListener("abort", onAbort, { once: true });
-      void ended.promise.finally(() =>
-        signal.removeEventListener("abort", onAbort)
+      if (ref && active.has(ref)) {
+        throw new SessionLive(`session ${ref} runs a turn`);
+      }
+      const isPi = name === "pi";
+      if (
+        isPi &&
+        !agent.agentToolConnection.key.startsWith(TURN_CREDENTIAL_PREFIX)
+      ) {
+        throw new Error("Pi needs a managed turn");
+      }
+      const r = await up();
+      if (r.prepared.providerInstances[INSTANCE[name].id] === undefined) {
+        throw new PrePromptCancelled(
+          r.prepared.blocked[name] ??
+            `${name} has no instance on the embedded T3`
+        );
+      }
+      if (ref) {
+        await unloading.get(ref);
+      }
+      if (signal?.aborted) {
+        throw new PrePromptCancelled("cancelled");
+      }
+      const threadId = ref && !isNew ? ref : deps.newId();
+      if (active.has(threadId)) {
+        throw new SessionLive(`session ${threadId} runs a turn`);
+      }
+      // Pi takes its rules and route in the turn's grant; Codex and Claude Code read a file in their home.
+      const pi = isPi ? piTurnOf(agent.rules ?? "") : undefined;
+      const bill = isPi ? piBillOf(threadId) : undefined;
+      const home = r.prepared.homes[name];
+      if (home !== undefined) {
+        deps.writeRules(name, home, agent.rules ?? "");
+      }
+      // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
+      const isManaged = agent.agentToolConnection.key.startsWith(
+        TURN_CREDENTIAL_PREFIX
       );
-    }
-    const run: Run = { begun: begun.promise, ended: ended.promise };
-    return { ...run, link: linkOf(threadId), ref: threadId };
-  };
+      if (isManaged) {
+        armT3Tools(
+          threadId,
+          agent.id,
+          agent.agentToolConnection.key,
+          pi?.grant
+        );
+      }
+      const model = pi ? pi.model : (agent.model ?? deps.defaultModel(name));
+      const messageId = deps.newId();
+      const text = agent.inForce
+        ? `${agent.inForce.trim()}\n\n${message}`
+        : message;
+      const effort = isPi ? (agent.effort ?? "low") : agent.effort;
+      const modelSelection = {
+        instanceId: INSTANCE[name].id,
+        model: isPi ? `life/${model}` : model,
+        options: effort ? [{ id: INSTANCE[name].effort, value: effort }] : [],
+      };
+
+      const begun = Promise.withResolvers<void>();
+      const ended = Promise.withResolvers<RunEnd>();
+      // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
+      begun.promise.catch(observed("begun"));
+      const spending = deps.spendingStop(agent.agentToolConnection);
+      let stopLineAt: number | undefined;
+      let toolsStarted = 0;
+      let isEnded = false;
+      let unfollow: (() => void) | undefined;
+
+      const finish = (end: RunEnd) => {
+        if (isEnded) {
+          return;
+        }
+        isEnded = true;
+        unfollow?.();
+        active.delete(threadId);
+        disarmT3Tools(threadId);
+        begun.reject(
+          new Error(end.why ?? "the run ended before its model answered")
+        );
+        const done = unload(r.client, threadId).finally(() => {
+          if (unloading.get(threadId) === done) {
+            unloading.delete(threadId);
+          }
+        });
+        unloading.set(threadId, done);
+        // Pi's provider charge, as its extension reported it.
+        const billedUsd = bill?.();
+        ended.resolve(
+          end.usage && bill
+            ? { ...end, usage: { ...end.usage, billedUsd } }
+            : end
+        );
+      };
+
+      const follower = runFollowerOf(messageId, {
+        begun: () => {
+          begun.resolve();
+          // Noted as the model answers too, so a run cut by a crash before its unload keeps its acts' turn.
+          noteNative(r.client, threadId).catch(observed("native note"));
+        },
+        ended: finish,
+        toolStarted: () => {
+          toolsStarted += 1;
+          if (
+            stopLineAt !== undefined &&
+            toolsStarted - stopLineAt > CALLS_PAST_STOP
+          ) {
+            stopRun(threadId).catch(observed("spending stop"));
+          }
+        },
+        update: (u: Update) => onUpdate(u),
+        used: (usage) => {
+          spending
+            .heard(
+              isPi
+                ? runningUsdOf("openrouter", model, usage)
+                : deps.usdOf(name, model, usage)
+            )
+            // Reports heard together share one answer: the line goes in once.
+            .then((line) => {
+              if (line !== undefined && stopLineAt === undefined && !isEnded) {
+                stopLineAt = toolsStarted;
+                return steerInto(threadId, line);
+              }
+              return false;
+            })
+            .catch(observed("spending line"));
+        },
+      });
+      active.set(threadId, {
+        agentId: agent.id,
+        cut: finish,
+        runId: () => follower.runId,
+      });
+
+      try {
+        if (threadId === ref) {
+          await r.client.dispatch({
+            attachments: [],
+            createdBy: "user",
+            creationSource: "server",
+            dispatchMode: { type: "start_immediately" },
+            messageId,
+            modelSelection,
+            text,
+            threadId,
+            type: "message.dispatch",
+          });
+        } else {
+          const projectId = projectIdOf(agent.folder);
+          if (!r.projects.has(projectId)) {
+            await r.client.createProject(
+              projectId,
+              basename(agent.folder) || "Life",
+              agent.folder
+            );
+            r.projects.add(projectId);
+          }
+          await r.client.launch({
+            generateTitle: false,
+            initialMessage: { attachments: [], messageId, text },
+            interactionMode: "default",
+            modelSelection,
+            projectId,
+            runtimeMode: "full-access",
+            threadId,
+            title: agent.title,
+            workspaceStrategy: { type: "root" },
+          });
+        }
+      } catch (error) {
+        active.delete(threadId);
+        disarmT3Tools(threadId);
+        isEnded = true;
+        bill?.();
+        // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
+        if (error instanceof T3CallFailed && error.kind === "refused") {
+          throw new PrePromptCancelled(
+            `the embedded T3 server refused the turn: ${error.message}`
+          );
+        }
+        throw error;
+      }
+      unfollow = r.client.follow(threadId, (item) => follower.hear(item));
+      if (signal) {
+        const onAbort = () => stopRun(threadId).catch(observed("abort"));
+        signal.addEventListener("abort", onAbort, { once: true });
+        void ended.promise.finally(() =>
+          signal.removeEventListener("abort", onAbort)
+        );
+      }
+      const run: Run = { begun: begun.promise, ended: ended.promise };
+      return { ...run, link: linkOf(threadId), ref: threadId };
+    };
 
   /** Gives the run on `threadId` `text` now: true once T3 took it, false when none runs or T3 refused; throws when unsure. */
   const steerInto = async (threadId: string, text: string) => {
@@ -545,10 +718,11 @@ export function t3RuntimeOf(
     }
   };
 
-  const runtimeOf = (instanceId: "codex" | "pi"): Runtime => ({
+  const runtime = (name: T3RuntimeName): Runtime => ({
     block: async () => {
       try {
-        return unavailable(await up(), instanceId);
+        const r = await up();
+        return r.prepared.blocked[name];
       } catch (error) {
         return `the embedded T3 server can't start: ${errorOf(error).error}`;
       }
@@ -560,9 +734,9 @@ export function t3RuntimeOf(
     readExchanges: () => Promise.resolve([]),
     // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
     send: (agent, ref, message) =>
-      talk(instanceId, agent, ref, message, () => undefined),
+      talkOn(name)(agent, ref, message, () => undefined),
     start: (agent, brief) =>
-      talk(instanceId, agent, null, brief, () => undefined, undefined, true),
+      talkOn(name)(agent, null, brief, () => undefined, undefined, true),
     state: async (ref) => {
       if (active.has(ref)) {
         return "running";
@@ -583,11 +757,11 @@ export function t3RuntimeOf(
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);
     },
-    talk: (...args) => talk(instanceId, ...args),
+    talk: talkOn(name),
   });
+
   return {
-    ...runtimeOf("codex"),
-    pi: runtimeOf("pi"),
+    runtime,
     viewerCredential: async () => {
       const r = await up();
       const c = await r.client.pairingCredential(
@@ -599,5 +773,11 @@ export function t3RuntimeOf(
   };
 }
 
-/** This process's shared T3 backend (`RUNTIMES`), started on its first need. */
-export const T3_RUNTIME = t3RuntimeOf();
+/** One runtime of a fresh set over `deps` (tests: one runtime alone). */
+export const t3RuntimeOf = (
+  deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS,
+  name: T3RuntimeName = "codex"
+) => t3RuntimesOf(deps).runtime(name);
+
+/** This process's embedded T3 runtimes (`RUNTIMES`), their server started on the first need. */
+export const T3_RUNTIMES = t3RuntimesOf();
