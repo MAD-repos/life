@@ -239,7 +239,7 @@ their credentials, a project's MCP servers (added, replaced or switched; an adde
 requests and issues, change refs, and publish a folder as a new GitHub repository with a remote (his data repo
 included, so never point it there). It cannot open a terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
 exchange or at renewal is refused (proof in #3516). A thread he starts or steers
-there runs on the same providers and under the same send guard as Life's own turns (unless he turns on another
+there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (unless he turns on another
 provider instance there himself, which runs without it until Life next launches T3), but outside Life's turn records
 and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the

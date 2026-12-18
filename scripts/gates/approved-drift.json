@@ -572,7 +572,7 @@
     ],
     "before": ["\"/^\\\\/(mcp|reads|guard|spending)\\\\/(agt_[0-9a-f]+)$/\""],
     "key": "const:DOOR_PATH",
-    "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged.; Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the old agent system nuked; the send guard decides in its hook alone, so its unused /guard route is gone; agents' processes are grouped under the one embedded T3 server; a move's new holder is told where it came from"
+    "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged. Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the send guard decides in its hook alone, so its unused /guard route is gone"
   },
   {
     "after": null,
@@ -965,7 +965,7 @@
     "after": ["sha256:bcf596a261eab0e6"],
     "before": ["sha256:8c3c2ce42044775d"],
     "key": "tool:change_registered_agent",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner ruling 18 Dec 2026: continue_on_mac retired, back through T3 later (#3502); Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the old agent system nuked; the send guard decides in its hook alone, so its unused /guard route is gone; agents' processes are grouped under the one embedded T3 server; a move's new holder is told where it came from"
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner ruling 18 Dec 2026: continue_on_mac retired, back through T3 later (#3502). Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the tool text says a move's new holder is told where it came from"
   },
   {
     "after": ["sha256:472b737b006b20cc"],
@@ -1011,7 +1011,7 @@
     "after": ["\"agent:\""],
     "before": ["\"/\\\\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\\\\b/\""],
     "key": "const:AGENT",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace.; Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the old agent system nuked; the send guard decides in its hook alone, so its unused /guard route is gone; agents' processes are grouped under the one embedded T3 server; a move's new holder is told where it came from"
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): agents' processes are grouped under the one embedded T3 server, no longer by a per-agent id"
   },
   {
     "after": [
@@ -2658,6 +2658,6 @@
     "after": ["sha256:45309526dea06660"],
     "before": ["sha256:b98a63e0b2a7ddfc"],
     "key": "tool:read_system_resource_samples",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the old agent system nuked; the send guard decides in its hook alone, so its unused /guard route is gone; agents' processes are grouped under the one embedded T3 server; a move's new holder is told where it came from"
+    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the tool text says agents' processes are grouped under the one embedded T3 server"
   }
 ]
