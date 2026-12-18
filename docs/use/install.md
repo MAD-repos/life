@@ -1,7 +1,11 @@
 # Install Life
 
-How-to: put Life on your Mac and your iPhone. Life is in a private pilot: you get it from the person who gave you
-Life. Building it yourself is at the end.
+How-to: set up Life on your computer and pair your iPhone. Use the download link from your pilot invitation.
+
+## On your Windows PC
+
+Follow the [Windows setup guide](windows.md) to install Life, sign in and show the pairing code.
+Then continue [on your iPhone](#on-your-iphone).
 
 ## On your Mac
 
@@ -14,7 +18,7 @@ Life. Building it yourself is at the end.
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and
 messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 
-Life does not copy your data to anyone. What leaves your Mac, and to whom, is listed in
+For details on what leaves your Mac and who receives it, see
 [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
 
 ## On your iPhone
@@ -24,9 +28,11 @@ You need an iPhone on iOS 27 or later.
 1. Install TestFlight, Apple's app for trying apps before they are released, from the App Store.
 2. Open the TestFlight link the person who gave you Life sent you, or the email invitation from TestFlight if they
    added you by your email instead. Press **Install** next to Life.
-3. Open Life. When Life's setup window on your Mac shows a QR code, scan it with the phone. The two now know each other.
+3. Open Life on your iPhone and scan the QR code on your computer. Keep Life open on both devices until pairing finishes.
 
 ## Update Life
+
+On Windows, follow the [manual update steps](windows.md#updates) for your pilot installer.
 
 On your Mac, open **L** in the menu bar and choose **Check for Updates…**. The number beside it is your installed
 version. If you see **Update available…**, choose it to bring the update forward. Follow the prompt when you’re ready
@@ -45,12 +51,14 @@ get future builds automatically.
 - Life asks to move itself to Applications: you opened it from the disk image. Press **Move to Applications**; if it can't, drag it there yourself and open it from Applications.
 - Google warns that Life isn't verified: choose **Advanced**, then **Go to Life**.
 - Life isn't in Full Disk Access' list: press **+** and choose Life in Applications.
-- The QR code does not scan: check that the Mac and the phone are online. A code lasts five minutes: press **Show a new code** in the setup window.
+- If the code does not scan, check that your computer and phone are online. Codes expire after five minutes. On Windows, choose **Pair an app…** in the tray. On Mac, press **Show a new code** in setup.
 - Anything else: write to the person who gave you Life, with what you saw on the screen.
 
 ## From source
 
-You need a Mac with Apple silicon on macOS 14 or later that stays on and awake at night, [Bun](https://bun.sh) 1.4,
+For a Windows build, see [Windows pilot builds](../releasing.md#windows-pilot-builds).
+
+For the Mac build, you need a Mac with Apple silicon on macOS 14 or later that stays on and awake at night, [Bun](https://bun.sh) 1.4,
 Xcode, and `rsvg-convert` (`brew install librsvg`).
 
 ```sh

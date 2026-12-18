@@ -3,12 +3,8 @@
 Explanation: what Life builds next, in order, and what is parked. No dates. Each item gets its own plan in
 `docs/plans/` when it starts.
 
-Life's core works for its one user: capture from every source, the days and facts, each person's page and where things
-stand, the matters with what got done and how each ended, how each person writes, a summary of each long
-conversation, who was talked about, the nightly report and the connector for any MCP client. The iPhone app is one
-thread with Life (Ask Life, its cards and pages); the agent service starts and wakes the owner's agents; a card's draft is sent
-on the owner's tap through iMessage, the bridges or Gmail; the Mac app's setup window and a Windows pilot build install it. The
-personal parts are add-ons, off until switched on. What comes next makes it a product for people other than its author.
+Life builds a memory from the sources the owner connects. The phone connects to the computer that stores
+that memory. See [the installation guides](use/install.md) for what each host can do today.
 
 ## Before the live app
 
@@ -29,16 +25,16 @@ In this order: each one makes the next one simpler.
 
 ## The pilot
 
-The first pilot users get a Mac and an iPhone on TestFlight. Tracked in
-[the go-live checklist](plans/2026-12-06-pilot-go-live-checklist.md); what still blocks it, in order:
+Windows and macOS are first-class hosts. Pair either [a Windows PC](use/windows.md) or
+[a Mac](use/install.md#on-your-mac) with [Life on iPhone](use/install.md#on-your-iphone).
+Track installation, provider sign-in, pairing and restart separately on each host in the
+[pilot checklist](plans/2026-12-06-pilot-go-live-checklist.md).
 
-- The iPhone app's App Store compliance bundle (privacy manifests, encryption flag, disclosures).
-- The pilot's setup and pairing bugs.
-- The first signed, notarized release (`v0.1.0`) and a fresh agent's security audit.
-- The TestFlight group, its invites and the first upload.
-- A clean install rehearsed end to end on a fresh Mac user and a clean iPhone.
+Active Windows work includes [local transcription](../plan/2026-12-18-windows-local-speech.md),
+[Ask Life with the embedded agent service](../plan/2026-12-18-windows-t3-pilot.md) and
+[signed distribution and updates](releasing.md#windows-pilot-builds). The pilot installer uses manual updates.
 
-After it: the web relay for the hosted connectors, the public App Store review, Windows signed.
+The hosted connector relay and public App Store review have separate release checks.
 
 ## Parked
 

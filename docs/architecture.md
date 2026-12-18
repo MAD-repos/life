@@ -2,7 +2,7 @@
 
 Explanation: how Life is built and why.
 
-Life is a memory of one person's life, built from their own sources and kept on their own Mac. This page explains its
+Life is a memory of one person's life, built from their own sources and kept on their own Mac or Windows PC. This page explains its
 shape and the reasons for it. Record formats are in `docs/SCHEMA.md`, sources in `docs/sources.md`, the agent and the
 connector in `docs/tasks.md`, how it runs in `docs/operations.md`.
 
@@ -390,6 +390,10 @@ Setup retains an explicitly opened page even when configured, until navigation o
 
 ## The Windows host
 
+Windows and macOS are first-class hosts. They share the memory, connector and setup catalog. Each host runs
+its own supervisor and presents the controls its operating system supports. See [Windows setup](use/windows.md)
+for the current pilot’s available integrations, speech options and update steps.
+
 `life.exe` (`apps/server/src/host/windows/`, built by `scripts/packaging/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
 is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
 same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
@@ -399,7 +403,7 @@ folder beside it (`core/paths.ts`), and everything it writes of its own — data
 setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other apps share, nor the `LifeApp` folder
 Velopack installed it in. Windows uses the same encrypted phone link as macOS when the native iroh module
 loads. Checking the module creates no identity. Only the pairing command requests a key. Builds without the
-module still need a reachable HTTPS origin. Updates are Velopack's without its SDK: `life.exe` reads the release's
+module still need a reachable HTTPS origin. In a build configured with a release feed, Velopack handles updates without its SDK. `life.exe` reads the release's
 `releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
 
 ## Pages
