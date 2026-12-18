@@ -76,7 +76,6 @@
     "client-calls-have-producers",
     "closed-matters-invalid-date",
     "closeness-due-same-as-raw-events",
-    "codex-subagent-tokens-count",
     "compat-scan-unlisted-legacy-fails",
     "connector-answer-says-names-card-version",
     "connector-budget-cursor-no-skip",
@@ -447,6 +446,7 @@
     "pre-anchor-restore": "Owner approved 15 Dec 2026: pre-release v0 pre-anchor restore retired for clean v8 epoch.",
     "answered-without-send-holds-nothing": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
     "chat-row-draft-shows-stored-suggestion": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
-    "desk-compaction-turn-no-drift": "Owner approved 17 Dec 2026 (\"go\" on P2 of plan/2026-12-17-ask-life-native-continuity.md): Life runs no compaction turn any more, the runtime compacts its own conversation."
+    "desk-compaction-turn-no-drift": "Owner approved 17 Dec 2026 (\"go\" on P2 of plan/2026-12-17-ask-life-native-continuity.md): Life runs no compaction turn any more, the runtime compacts its own conversation.",
+    "codex-subagent-tokens-count": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, regression cases: migrate, keep no legacy code): the Codex driver's helper-thread spending test left with the driver in #3508; re-held at the Life boundary in P1.3 (a T3 subagent's tokens count toward its turn's spending stop)."
   }
 }
