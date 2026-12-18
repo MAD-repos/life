@@ -71,6 +71,7 @@
   },
   "drafts": [
     {
+      "askAgainAt": null,
       "bubblesByOwner": [],
       "cardVersion": "0104321d383d0c65",
       "draft": {

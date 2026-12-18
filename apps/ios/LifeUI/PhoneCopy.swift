@@ -46,10 +46,6 @@ nonisolated public enum PhoneCopy {
     public static let replacesOlderDraft: String = "Replaces an older draft"
     /// In place of Send while Life redrafts a draft: never tappable.
     public static let updatingReply: String = "Updating reply…"
-    /// Under "I'll handle it": what it does.
-    public static let takeOverEffect: String = "Nothing is sent. Life stops drafting."
-    /// "No reply needed" in a draft's ••• menu, with what it does.
-    public static let noReplyNeededEffect: String = "Closes this. Nothing is sent."
     /// Under Later: when it comes back.
     public static func backAt(_ when: String) -> String { "Back \(when)" }
     /// A send its network didn't confirm: inspect only, never a second Send.

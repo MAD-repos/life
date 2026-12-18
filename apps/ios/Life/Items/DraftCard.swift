@@ -63,7 +63,9 @@ struct DraftCard: View {
 
     // MARK: The card's parts
 
-    private var answers: DraftAnswers { DraftAnswers(options: card.options) }
+    private var answers: DraftAnswers {
+        DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
+    }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
     private var sends: ChatSends? { card.chatTarget.map { life.messaging.sends($0) } }
@@ -140,9 +142,8 @@ struct DraftCard: View {
         return DraftAnswerBar(
             ref: card.ref, context: context, answers: answers, destination: destination, state: state,
             whyNotSend: whyNotSend(draft), isHeld: life.isOutOfReach && context == .chat, quickEdits: edits,
-            busyQuickEdit: busy,
-            canWaitForChange: card.matter != nil, now: life.now(),
-            pick: { pick($0) }, later: { later($0) }, change: change, quickEdit: { quickEdit($0) },
+            busyQuickEdit: busy, now: life.now(),
+            pick: { pick($0) }, later: { later() }, change: change, quickEdit: { quickEdit($0) },
             openChat: openChat, openCard: opensCard)
     }
 
@@ -261,14 +262,15 @@ struct DraftCard: View {
         }
     }
 
-    private func later(_ until: Date?) {
+    /// One-tap Later with no `until`: Life brings it back at its own `askAgainAt` (SHARED-RULES §11).
+    private func later() {
         tapped = OwnerRequestNotification.later
         answered?(OwnerRequestNotification.later)
         if let sends, context == .chat {
-            Task { _ = await sends.answerDraft(.sendsNothing(.later(card.ref, until: until)), ref: card.ref) }
+            Task { _ = await sends.answerDraft(.sendsNothing(.later(card.ref)), ref: card.ref) }
         } else {
             let target = life.pairedLife
-            Task { await life.later(card.ref, until: until, for: target) }
+            Task { await life.later(card.ref, for: target) }
         }
     }
 
@@ -344,6 +346,19 @@ extension DraftCard {
             case .page(let draft, _, _, _): draft.matter
             }
         }
+        /// Life's return time for a one-tap Later; nil: no Later.
+        var askAgainAt: Date? {
+            switch self {
+            case .request(let card): card.askAgainAt
+            case .page(let draft, _, _, _): draft.askAgainAt
+            }
+        }
+        var isDebt: Bool {
+            if case .request(let card) = self {
+                return card.needs?.contains { [.amount, .account].contains($0.kind) } == true
+            }
+            return false
+        }
         var laterUntil: Date? {
             switch self {
             case .request(let card): card.laterUntil
@@ -417,7 +432,7 @@ extension DraftCard {
                 LifeWire.ChatPage.DraftCard(
                     requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
                     options: card.options, matter: card.conversationMatter, title: card.title,
-                    handEditedAt: card.handEditedAt, wroteSince: card.wroteSince)
+                    handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt)
             }
         }
     }

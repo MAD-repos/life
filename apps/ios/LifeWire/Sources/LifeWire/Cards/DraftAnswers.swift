@@ -10,10 +10,16 @@ public struct DraftAnswers: Sendable, Equatable {
     public let closes: RequestForOwner.Option?
     /// The card's other one-tap answers that send nothing (today's "Don't send"), in its order.
     public let others: [RequestForOwner.Option]
-    /// Whether Later is offered: a draft always can be put off (its own put-off option or the wire's `later`).
-    public let hasLater: Bool
+    /// When a one-tap Later brings it back (its put-off option's `askAgainAt`, else the card's); nil: no Later, since
+    /// Life names the return time and the phone never picks one (SHARED-RULES §11).
+    public let laterAt: Date?
+    /// Whether Later is offered: only with Life's return time.
+    public var hasLater: Bool { laterAt != nil }
+    /// The card carries a debt or a payment ("The debt stays owed." under its Drop).
+    public let isDebt: Bool
+    private let askAgainAt: Date?
 
-    public init(options: [RequestForOwner.Option]) {
+    public init(options: [RequestForOwner.Option], askAgainAt: Date? = nil, isDebt: Bool = false) {
         // A put-off, by its role alone (`later` or `put-off`), whatever its id: the bar's own Later stands for it.
         let isPutOff: (RequestForOwner.Option) -> Bool = { $0.isPutOff }
         let send = options.first { $0.outgoing == true && $0.takes == nil }
@@ -22,8 +28,29 @@ public struct DraftAnswers: Sendable, Equatable {
         let closes = options.first { $0.role == .noReply && $0.outgoing != true && $0.id != takeOver?.id }
         let picked = Set([send?.id, takeOver?.id, closes?.id].compactMap(\.self))
         (self.send, self.takeOver, self.closes) = (send, takeOver, closes)
-        others = options.filter { !picked.contains($0.id) && !isPutOff($0) && $0.outgoing != true && $0.takes == nil }
-        hasLater = true
+        // "Not yet" waits for Life's return time like Later does: hidden until the wire names one.
+        let isUnbackedNotYet: (RequestForOwner.Option) -> Bool = {
+            $0.role == .notYet && ($0.askAgainAt ?? askAgainAt) == nil
+        }
+        others = options.filter {
+            !picked.contains($0.id) && !isPutOff($0) && !isUnbackedNotYet($0) && $0.outgoing != true && $0.takes == nil
+        }
+        laterAt = options.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
+        (self.askAgainAt, self.isDebt) = (askAgainAt, isDebt)
+    }
+
+    /// What an answer does, in one plain line from the wire alone (`option.closes`, its role, `askAgainAt`), the same
+    /// line the card shows (`RequestForOwner.effect`); nil when the wire says nothing, never guessed from its words.
+    public func effect(of option: RequestForOwner.Option, now: Date) -> String? {
+        RequestForOwner.effect(
+            of: option, isNoReply: option.id == closes?.id, isTakeOver: option.id == takeOver?.id,
+            isDrop: option.id != closes?.id && (option.icon == .drop || option.closes?.action == .drop), isDebt: isDebt,
+            askAgainAt: askAgainAt, now: now)
+    }
+
+    /// "Back <when>" under Later: Life's return time; nil with no Later.
+    public func laterEffect(now: Date) -> String? {
+        laterAt.map { "Back \($0.relativeDay(now: now, withTime: true))" }
     }
 
     /// The answer an option's tap gives, naming `cardVersion` on anything but a put-off.

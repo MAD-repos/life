@@ -60,6 +60,7 @@
   },
   "drafts": [
     {
+      "askAgainAt": null,
       "at": "2026-12-09T11:50:00.000Z",
       "bubblesByOwner": [],
       "cardVersion": "06903de92fbba834",

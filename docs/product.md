@@ -184,8 +184,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A draft is one card wherever it shows (`DraftCard`): the chat page (every draft of its chats, a person's page every
   network's), the card page and the matter page draw the same draft and answers, trimmed by place: the chat page and
   the card offer everything, the matter page Send, Later, I'll handle it and Edit. "Goes to <name> on <network>" sits
-  right above "Send to <name>"; Later says when it comes back ("Back tomorrow 9:00"); "I'll handle it" sends nothing
-  and Life stops drafting; ••• holds "No reply needed". While Life redrafts after someone wrote, "Updating reply…"
+  right above "Send to <name>"; Later is one tap, offered only when Life names when it
+  comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
+  card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". While Life redrafts after someone wrote, "Updating reply…"
   stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
   old words.
 - A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,

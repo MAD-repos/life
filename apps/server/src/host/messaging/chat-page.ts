@@ -9,6 +9,7 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
 import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
@@ -608,6 +609,8 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
         const { cardVersion, closures } =
           await readSubmittedRequestVersionAndClosures(card);
         return {
+          // When a one-tap Later brings it back, as its card says it (SHARED-RULES §11); null: the phone offers no Later.
+          askAgainAt: effectiveAskAgainAtOf(card.askAgainAt, card.deadline),
           at: card.at,
           // His own words, by bubble index; none until he edits it by hand.
           bubblesByOwner: card.bubblesByOwner ?? [],

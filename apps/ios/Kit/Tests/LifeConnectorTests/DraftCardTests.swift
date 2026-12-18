@@ -72,6 +72,43 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftAnswers(options: [closesOnly, send]).closes == nil)
 }
 
+/// Later is one tap with Life's time (#3557, SHARED-RULES §11): no `askAgainAt`, no Later and no "Not yet"; with it,
+/// "Back <when>" under Later. Each answer's line comes from the wire alone, the same line the card shows.
+@Test func theAnswerBarsLaterAndEffectsComeFromTheWire() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let back = now.addingTimeInterval(3600 * 20)
+    let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
+    let notYet = try option(#"{"id":"not-yet","label":"Not yet","role":"not-yet"}"#)
+    let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
+    let bare = DraftAnswers(options: [send, notYet, later])
+    #expect(!bare.hasLater && bare.laterEffect(now: now) == nil && bare.others.isEmpty)
+    let backed = DraftAnswers(options: [send, notYet, later], askAgainAt: back)
+    #expect(backed.hasLater && backed.others == [notYet])
+    #expect(backed.laterEffect(now: now) == "Back \(back.relativeDay(now: now, withTime: true))")
+    #expect(backed.effect(of: notYet, now: now) == "Life asks again \(back.relativeDay(now: now, withTime: true))")
+    // The put-off option's own time wins over the card's.
+    let own = try option(#"{"id":"later","label":"Later","role":"later","askAgainAt":"2027-01-15T09:00:00Z"}"#)
+    #expect(DraftAnswers(options: [send, own]).laterAt == own.askAgainAt)
+    // The chat page's draft carries the card's time, so its bar offers the same Later.
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.DraftCard.self,
+        from: Data(#"{"requestForOwner":"dec_1","cardVersion":"v","askAgainAt":"2027-01-15T09:00:00Z"}"#.utf8))
+    #expect(page.askAgainAt == own.askAgainAt && own.askAgainAt != nil)
+
+    let mine = try option(#"{"id":"mine","label":"I'll handle it","role":"take-over"}"#)
+    let none = try option(
+        #"{"id":"no-reply-3","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
+    )
+    let other = try option(#"{"id":"skip","label":"Skip"}"#)
+    let answers = DraftAnswers(options: [send, mine, none, other])
+    #expect(answers.effect(of: mine, now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(answers.effect(of: none, now: now) == "Closes this. Nothing is sent.")
+    // The wire says nothing: no line, never one guessed from its words.
+    #expect(answers.effect(of: other, now: now) == nil)
+    let unmarked = try option(#"{"id":"no-reply","label":"No reply needed"}"#)
+    #expect(DraftAnswers(options: [send, unmarked]).effect(of: unmarked, now: now) == nil)
+}
+
 @Test func theAnswerBarStateMachine() throws {
     let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
     // Open, then redrafting while they wrote again (Send waits), then under his Later.

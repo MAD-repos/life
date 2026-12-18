@@ -3,8 +3,8 @@ import LifeUI
 import SwiftUI
 
 /// A draft's answers, the same on every surface (plan 2026-12-18-unified-draft, decision 8): "Send to Jonas" filled and
-/// full width, then Later ("Back tomorrow 9:00" under it) beside "I'll handle it" ("Nothing is sent. Life stops
-/// drafting."), then the quick edits, "Change something…" and ••• ("No reply needed", the card's other answers, "Open
+/// full width, then one-tap Later (Life's "Back <when>" under it, only when Life names that time) beside "I'll handle
+/// it" (its effect from the wire), then the quick edits, "Change something…" and ••• ("No reply needed", the card's other answers, "Open
 /// the chat ↗"). Which answer is which is the option's role, never its words (`DraftAnswers`); where the bar stands is
 /// one state machine (`DraftBarState`). `context` trims it: the matter page keeps Send, Later and I'll handle it (its
 /// Edit is in the draft's header); the chat page and the card keep everything. Value inputs and closures only: the
@@ -23,11 +23,9 @@ struct DraftAnswerBar: View {
     /// The card's quick edits ("Shorter", "Warmer"), and the one Life is working on.
     var quickEdits: [String] = []
     var busyQuickEdit: String?
-    /// "When something changes" is a Later only a draft on a matter can wait for.
-    var canWaitForChange = false
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
-    let later: (Date?) -> Void
+    let later: () -> Void
     var change: (() -> Void)?
     var quickEdit: ((String) -> Void)?
     var openChat: (() -> Void)?
@@ -35,9 +33,6 @@ struct DraftAnswerBar: View {
     var openCard: (() -> Void)?
 
     @Environment(\.calendar) private var calendar
-    /// "Pick a time…" on Later: the date picker in place, and the time he is picking.
-    @State private var isPickingLater = false
-    @State private var laterPick = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -50,7 +45,6 @@ struct DraftAnswerBar: View {
                 }
                 send
                 secondRow
-                if isPickingLater { laterPicker }
                 if context != .matter { changes }
             case .later(let until):
                 if let until {
@@ -101,47 +95,28 @@ struct DraftAnswerBar: View {
     private var secondRow: some View {
         let handle: RequestForOwner.Option? = answers.takeOver ?? (context == .matter ? nil : answers.others.first)
         return HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-            laterControl
+            if answers.hasLater { laterControl }
             if let handle {
-                answerColumn(
-                    handle, effect: handle.id == answers.takeOver?.id ? PhoneCopy.takeOverEffect : nil)
+                answerColumn(handle, effect: answers.effect(of: handle, now: now))
             }
         }
     }
 
-    private var tomorrowMorning: LaterChoice? {
-        LaterChoice.choices(now: now, calendar: calendar, canWaitForChange: false)
-            .first { $0.label == "Tomorrow morning" }
-    }
-
-    /// A tap is Tomorrow morning; a hold opens every `LaterChoice` and "Pick a time…".
+    /// One tap, no menu and no time of his: Life brings it back at the time it names under the pill.
     private var laterControl: some View {
-        let isLaterBusy = busyOption == OwnerRequestNotification.later
-        return VStack(spacing: Metrics.Spacing.xs) {
-            Menu {
-                ForEach(
-                    LaterChoice.choices(now: now, calendar: calendar, canWaitForChange: canWaitForChange), id: \.label
-                ) { choice in
-                    Button(choice.label) { pickLater(choice) }
-                }
-                Button(UICopy.pickTime) { pickLater(nil) }
-            } label: {
+        VStack(spacing: Metrics.Spacing.xs) {
+            Button(action: later) {
                 HStack(spacing: Metrics.Spacing.s) {
-                    if isLaterBusy { Spinner(size: .small) }
+                    if busyOption == OwnerRequestNotification.later { Spinner(size: .small) }
                     Text(UICopy.later)
                 }
-                .font(.heading).foregroundStyle(Palette.fg)
-                .frame(maxWidth: .infinity, minHeight: PillStyle.Size.compact.rawValue)
-                .pillFill(Palette.tint)
-                .contentShape(.rect)
-            } primaryAction: {
-                pickLater(tomorrowMorning)
+                .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.pill(.quiet, size: .compact))
             .disabled(isHeld || isBusy)
             .accessibilityIdentifier(AID.askAnswer(ref, OwnerRequestNotification.later))
-            if let until = tomorrowMorning?.until {
-                Text(PhoneCopy.backAt(LaterWords.back(until, now: now, calendar: calendar)))
-                    .font(.meta).foregroundStyle(Palette.muted)
+            if let back = answers.laterEffect(now: now) {
+                Text(back).font(.meta).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity)
@@ -167,28 +142,6 @@ struct DraftAnswerBar: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func pickLater(_ choice: LaterChoice?) {
-        if let current = choice?.atTap(now: now, calendar: calendar) {
-            isPickingLater = false
-            later(current.until)
-        } else {
-            laterPick = now.addingTimeInterval(3600)
-            isPickingLater = true
-        }
-    }
-
-    private var laterPicker: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            DatePicker(UICopy.pickTime, selection: $laterPick, in: now...).labelsHidden()
-            Button(UICopy.later) {
-                isPickingLater = false
-                later(laterPick > now ? laterPick : nil)
-            }
-            .buttonStyle(.pill(.filled, size: .compact))
-        }
-        .appears(Motion.fade)
     }
 
     // MARK: Quick edits, "Change something…" and •••
@@ -225,12 +178,8 @@ struct DraftAnswerBar: View {
                 Button {
                     pick(option)
                 } label: {
-                    if option.id == answers.closes?.id {
-                        Text(option.label)
-                        Text(PhoneCopy.noReplyNeededEffect)
-                    } else {
-                        Text(option.label)
-                    }
+                    Text(option.label)
+                    if let effect = answers.effect(of: option, now: now) { Text(effect) }
                 }
             }
             if let openChat, context != .chat {

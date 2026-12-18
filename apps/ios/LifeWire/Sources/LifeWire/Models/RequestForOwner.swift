@@ -801,11 +801,21 @@ extension RequestForOwner {
     /// `askAgainAt`) plus the invariant debt notice. Returns `nil` when wire data is absent so missing slots stay
     /// hidden and nothing is guessed from option labels (SHARED-RULES §2, §4, §11).
     public func effect(for option: Option, now: Date = .now) -> String? {
-        let isDebt = needs?.contains { [.amount, .account].contains($0.kind) } == true
+        Self.effect(
+            of: option, isNoReply: isNoReplyNeeded(option), isTakeOver: draft != nil && option.isTakeOver,
+            isDrop: isDrop(option), isDebt: needs?.contains { [.amount, .account].contains($0.kind) } == true,
+            askAgainAt: askAgainAt, now: now)
+    }
+
+    /// The one consequence line of an option, from the wire alone: the card's and every draft bar's
+    /// (`DraftAnswers.effect`). `isNoReply`, `isTakeOver` and `isDrop` are the caller's reading of the option's role.
+    static func effect(
+        of option: Option, isNoReply: Bool, isTakeOver: Bool, isDrop: Bool, isDebt: Bool, askAgainAt: Date?, now: Date
+    ) -> String? {
         if let closure = option.closes {
-            return closureEffect(closure, isNoReply: isNoReplyNeeded(option), isDebt: isDebt)
+            return closureEffect(closure, isNoReply: isNoReply, isDebt: isDebt)
         }
-        if draft != nil, option.isTakeOver {
+        if isTakeOver {
             return "Nothing is sent. Life stops drafting."
         }
         if option.role == .notYet, let when = option.askAgainAt ?? askAgainAt {
@@ -814,7 +824,7 @@ extension RequestForOwner {
         if option.isPutOff, let when = option.askAgainAt ?? askAgainAt {
             return "Back \(when.relativeDay(now: now, withTime: true))"
         }
-        if isDrop(option), isDebt {
+        if isDrop, isDebt {
             return "The debt stays owed."
         }
         return nil
@@ -826,7 +836,7 @@ extension RequestForOwner {
         return returnAt.map { "Back \($0.relativeDay(now: now, withTime: true))" }
     }
 
-    private func closureEffect(_ closure: Option.Closure, isNoReply: Bool, isDebt: Bool) -> String? {
+    private static func closureEffect(_ closure: Option.Closure, isNoReply: Bool, isDebt: Bool) -> String? {
         let todoCount = closure.todoItems.count
         let todoSuffix = todoCount == 0 ? "" : todoCount == 1 ? " and its to-do" : " and its \(todoCount) to-dos"
         let matterName = closure.matter?.name.wordsOrNil

@@ -635,9 +635,10 @@ import Wire
             let change: (() -> Void)? = context == .card ? tap : nil
             let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
             return DraftAnswerBar(
-                ref: "dec_catalog", context: context, answers: DraftAnswers(options: draftOptions),
+                ref: "dec_catalog", context: context,
+                answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
                 destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, whyNotSend: nil,
-                isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: { _ in tap() },
+                isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: tap,
                 change: change, openChat: tap)
         }
 
@@ -648,7 +649,7 @@ import Wire
         static let draftOptions: [RequestForOwner.Option] = {
             let json =
                 #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
-                + #"{"id":"no-reply","label":"No reply needed","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
+                + #"{"id":"no-reply","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
             do {
                 return try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
             } catch {
