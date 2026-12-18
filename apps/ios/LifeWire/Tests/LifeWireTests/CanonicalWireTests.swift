@@ -6,8 +6,8 @@ import Wire
 struct CanonicalWireTests {
     @Test func optionMeaningComesFromRoleAndNeverItsIdentifier() throws {
         for (role, putOff) in [
-            ("later", true), ("put-off", true), ("start", false), ("decline", false), ("organization", false),
-            ("send", false),
+            ("later", true), ("put-off", true), ("not-yet", false), ("start", false), ("decline", false),
+            ("organization", false), ("send", false),
         ] {
             let text = #"{"id":"unrelated-id","label":"An unrelated label","role":"\#(role)"}"#
             let option = try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(text.utf8))
@@ -53,5 +53,56 @@ extension CanonicalWireTests {
         #expect(naming.organizationOption?.id == "opaque-create-9")
         let ordinary = try card("agent question", options: #"[{"id":"organization","label":"An ordinary choice"}]"#)
         #expect(ordinary.organizationOption == nil)
+    }
+
+    @Test func closureAndReturnTimeDecodeAndBindToNotYetAnswer() throws {
+        let json = """
+            {
+              "ref": "move:matter_1/entry_1",
+              "cardVersion": "abcdef0123456789",
+              "group": "your move",
+              "title": "Pay Banque Nova arrears",
+              "question": "Pay Banque Nova arrears",
+              "asker": "Life",
+              "askAgainAt": "2026-12-18T16:00:00Z",
+              "options": [
+                {
+                  "id": "done",
+                  "label": "Mark step done",
+                  "ends": "step",
+                  "closes": {
+                    "action": "done",
+                    "matter": { "id": "matter_1", "name": "Banque Nova arrears" },
+                    "matterOutcome": "closes_matter",
+                    "remainingSteps": 0,
+                    "steps": [{ "kind": "todo_item", "ref": "entry_1", "text": "Pay Banque Nova arrears" }],
+                    "todoItems": [{ "ref": "entry_1", "text": "Pay Banque Nova arrears" }]
+                  }
+                },
+                {
+                  "id": "not-yet",
+                  "label": "Not yet",
+                  "role": "not-yet",
+                  "askAgainAt": "2026-12-18T16:00:00Z"
+                }
+              ],
+              "clips": [],
+              "likelyPeople": [],
+              "links": []
+            }
+            """
+        let decoded = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+        #expect(decoded.askAgainAt != nil)
+        let done = try #require(decoded.options.first { $0.id == "done" })
+        #expect(done.closes?.action == .done)
+        #expect(done.closes?.matterOutcome == .closesMatter)
+        #expect(done.closes?.todoItems.count == 1)
+        let notYet = try #require(decoded.options.first { $0.id == "not-yet" })
+        #expect(notYet.role == .notYet)
+        #expect(!notYet.isPutOff)
+        let answer = try #require(decoded.answer(notYet))
+        #expect(answer.cardVersion == "abcdef0123456789")
+        #expect(answer.options == ["not-yet"])
+        #expect(answer.until == nil)
     }
 }

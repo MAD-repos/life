@@ -76,6 +76,8 @@ import {
 
 /** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
 export interface MatterView extends MatterReading {
+  /** Model-chosen return time for when Life should ask again on this matter, when set. */
+  askAgainAt?: string | null;
   /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
   closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
@@ -355,6 +357,7 @@ function synthesizeStep(
 ): MatterStepNow {
   const at = source?.at ?? m.lastEventAt;
   return {
+    ...(step?.askAgainAt === undefined ? {} : { askAgainAt: step.askAgainAt }),
     at,
     by: source?.by,
     channel: source?.channel,
@@ -379,10 +382,14 @@ function resolveSteps(
   const byRef = new Map<string, MatterStepNow>();
   const stored = new Map(m.steps.map((s) => [stepRefOf(s), s]));
   for (const s of resolved?.steps ?? []) {
+    const step = stored.get(s.ref);
     byRef.set(s.ref, {
       ...s,
+      ...(step?.askAgainAt === undefined
+        ? {}
+        : { askAgainAt: step.askAgainAt }),
       // Its own stored ending (the observer's), else the matter's.
-      ending: s.ending ?? stepEndingFromMatter(m, stored.get(s.ref)),
+      ending: s.ending ?? stepEndingFromMatter(m, step),
     });
   }
   const sources = sourcesOfMatter(m);
@@ -455,6 +462,7 @@ function projectMatter(
     m.lastEventAt;
   return {
     areas: uniq([...(m.areas ?? []), ...(resolved?.areas ?? [])]),
+    ...(m.askAgainAt === undefined ? {} : { askAgainAt: m.askAgainAt }),
     ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
     ...(isClosingMatter(m) && m.closingRefs?.length
       ? { endingRecords: m.closingRefs.map((r) => r.ref) }

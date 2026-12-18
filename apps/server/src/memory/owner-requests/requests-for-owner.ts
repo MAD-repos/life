@@ -25,8 +25,28 @@ import type {
  * `person` (`person:<id>`), someone known as `person` or a new person's `name` (a voice's, or someone he adds to his
  * directory), his words as `note`; null: nothing.
  */
+/** What tapping a closing option (`ends`, `your move` done/drop, `ending` outdated) closes in Life, computed from the same closure logic as `answer-result.ts` and bound into `cardVersion`. */
+export interface AnswerClosure {
+  /** Whether the tap marks the closed items done or drops them (removing linked to-dos instead of ticking them). */
+  action: "done" | "drop";
+  /** The matter affected, when on a matter; null for a lone owner step. */
+  matter: { id: string; name: string } | null;
+  /** Whether the whole matter closes, stays open with other open steps, or no matter is involved. */
+  matterOutcome: "closes_matter" | "keeps_matter_open" | "no_matter";
+  /** Open steps remaining on the matter after this closure (0 when `closes_matter` or `no_matter`). */
+  remainingSteps: number;
+  /** The open steps that will be closed (in ref order). */
+  steps: { kind: string; ref: string; text: string }[];
+  /** Linked to-do items (`kind === "todo_item"`) that will be ticked (`done`) or removed (`drop`). */
+  todoItems: { ref: string; text: string }[];
+}
+
 export interface OwnerAnswerOption {
   adds?: true;
+  /** Persisted return time for `not-yet` / `later` options when known (strictly before any future deadline; never a fixed fallback). */
+  askAgainAt?: string;
+  /** Pre-tap closure effect computed from live open steps and bound into `cardVersion`. */
+  closes?: AnswerClosure;
   ends?: "matter" | "step";
   /** Its answer icon, as `answerIconOf` works it out on the way out (`requestsForOwnerOf`); on Life's own cards, Life's pick where no mark decides it. */
   icon?: AnswerIcon;
@@ -77,8 +97,14 @@ export const LIFE_OWNER_REQUESTS = {
   ending: {
     context: "A later step seems to show it done.",
     options: [
-      { icon: "done", id: "outdated", label: "Yes, done", takes: null },
-      { icon: "later", id: "false", label: "Not yet", takes: null },
+      {
+        ends: "matter",
+        icon: "done",
+        id: "outdated",
+        label: "Yes, done",
+        takes: null,
+      },
+      { id: "false", label: "Not yet", takes: null },
     ],
     title: "Close what is done",
   },
@@ -179,7 +205,7 @@ export const LIFE_OWNER_REQUESTS = {
     options: [
       { ends: "step", id: "done", label: "Mark step done", takes: null },
       { icon: "agent", id: "start", label: "Hand over", takes: null },
-      { icon: "later", id: "not-now", label: "Not now", takes: null },
+      { id: "not-yet", label: "Not yet", takes: null },
       { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
     ],
     title: "Action needed from you",
@@ -214,6 +240,8 @@ export interface RequestForOwner {
   about: string[];
   /** The registered agent that asked a request (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `agent_service`; null for every other check. */
   agent?: string | null;
+  /** Persisted return time when Life should ask again on Later or Not yet (strictly before any future deadline; null/absent when none is stored). */
+  askAgainAt?: string | null;
   /** Who asks: `life` for Life's own guesses, else the agent's pairing or `agent_service`. */
   asker: string;
   /** When it was asked; null for Life's guesses (worked out when read). */

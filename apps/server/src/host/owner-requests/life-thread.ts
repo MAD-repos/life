@@ -492,7 +492,7 @@ export async function readLifeConversation(
   const laterUntil = readLaterUntil(now);
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
     const isOpen = open.has(d.id);
-    const later = laterUntil(d.id);
+    const later = laterUntil(d.id, d.deadline);
     return {
       at: d.at,
       isOpen,
@@ -543,7 +543,7 @@ export async function readLifeConversation(
     : openingOf(
         allOpen,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
-        (c) => !laterUntil(c.ref),
+        (c) => !laterUntil(c.ref, c.deadline),
         (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
@@ -633,7 +633,7 @@ const lifeRequestThreadItemOf = (
   laterUntil: ReturnType<typeof readLaterUntil>,
   looks: Awaited<ReturnType<typeof matterLooks>>
 ) => {
-  const later = laterUntil(c.ref);
+  const later = laterUntil(c.ref, c.deadline);
   return {
     at,
     isOpen: true,

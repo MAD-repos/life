@@ -22,7 +22,6 @@ import {
 } from "../../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
-import { agentQuestionVersionOf } from "../../../memory/owner-requests/submitted-request-summary";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
@@ -31,6 +30,7 @@ import {
   ConnectorDraft,
   withDraftFilesOf,
 } from "../../owner-requests/draft-files";
+import { readSubmittedRequestVersion } from "../../owner-requests/read-submitted-request-version";
 
 /** His typed card as his phone's composer sends it (`submit_request_for_owner`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
 export const TypedPart = z
@@ -182,7 +182,7 @@ async function submitOwnerComposedMessage(
   // What his phone shows of it: the draft as Life stored it (the chat's name, the files as read) and its `cardVersion`.
   const created = readAll().get(id);
   return {
-    cardVersion: created ? agentQuestionVersionOf(created) : "",
+    cardVersion: created ? await readSubmittedRequestVersion(created) : "",
     ref: id,
     shown: created?.draft ?? null,
   };

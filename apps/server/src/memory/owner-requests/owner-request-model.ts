@@ -35,6 +35,7 @@ import { dayNow, localDate } from "../time/zone-store";
 import { withDraftConfirms } from "./draft-ask";
 import type { Fix, MonthBudget } from "./fix-owner-requests";
 import { fixesNow } from "./fix-owner-requests";
+import { effectiveAskAgainAtOf } from "./later-time";
 import type {
   Ctx,
   MatterId,
@@ -42,13 +43,14 @@ import type {
   RequestInputs,
 } from "./owner-request-context";
 import {
-  closingStepsLookupOf,
   ctxOf,
   keptBy,
   NO_SAID,
+  optionClosuresLookupOf,
   ranked,
   ridesOn,
   ridingOf,
+  versionClosuresOf,
 } from "./owner-request-context";
 import type { BaseProjection } from "./owner-request-poll-slices";
 import {
@@ -127,15 +129,18 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
         (s) => s.ref === closingRef
       );
       const quote = closingSource?.quote ?? titleOfMatter(m);
+      const deadline = m.deadline ?? null;
+      const askAgainAt = effectiveAskAgainAtOf(m.askAgainAt, deadline, clock());
       return [
         {
           check: {
             about: [],
+            ...(askAgainAt === null ? {} : { askAgainAt }),
             asker: LIFE_ASKER,
             at: closingSource?.at ?? m.lastEventAt,
             clips: [],
             context: LIFE_OWNER_REQUESTS.ending.context,
-            deadline: null,
+            deadline,
             draft: null,
             goal: null,
             group: "ending" as const,
@@ -390,10 +395,8 @@ export const requestsForOwnerOf = (
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
   const byId = new Map(inputs.matters.map((m) => [m.id, m]));
-  const closingStepsOf = closingStepsLookupOf(
-    inputs.matters,
-    inputs.ownerSteps
-  );
+  const closuresOf = optionClosuresLookupOf(inputs.matters, inputs.ownerSteps);
+  const now = clock();
   const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
   const found = inboxOrderOf(
@@ -411,17 +414,47 @@ export const requestsForOwnerOf = (
         );
         const resolvedMatter =
           cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
-        const closingSteps = closingStepsOf({
+        const optionClosures = closuresOf({
           group: check.group,
-          matter: pick ?? resolvedMatter?.id,
+          matter:
+            check.group === "agent question"
+              ? pick
+              : (pick ?? resolvedMatter?.id),
           options: check.options,
           subject: check.subject,
         });
-        const shown = shownCardOf({ ...check, context });
+        const askAgainAt = effectiveAskAgainAtOf(
+          check.askAgainAt,
+          check.deadline,
+          now
+        );
+        const baseShown = shownCardOf({ ...check, context });
+        const shownOptions: typeof baseShown.options = [];
+        for (const o of baseShown.options) {
+          const closes = optionClosures?.get(o.id);
+          const optionAskAgainAt =
+            askAgainAt !== null && (o.role === "not-yet" || o.role === "later")
+              ? askAgainAt
+              : undefined;
+          shownOptions.push({
+            ...o,
+            ...(closes === undefined ? {} : { closes }),
+            ...(optionAskAgainAt === undefined
+              ? {}
+              : { askAgainAt: optionAskAgainAt }),
+          });
+        }
+        const shown = {
+          ...baseShown,
+          ...(askAgainAt === null ? {} : { askAgainAt }),
+          options: shownOptions,
+        };
+        const closures = versionClosuresOf(optionClosures);
         return rankedRequestOf(shown, {
           cardVersion: cardVersionOf(shown, {
             ...versionAct,
-            ...(closingSteps === undefined ? {} : { closingSteps }),
+            ...(askAgainAt === null ? {} : { askAgainAt }),
+            ...(closures === undefined ? {} : { closures }),
           }),
           day,
           matter: resolvedMatter,
@@ -519,6 +552,36 @@ const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
   return shouldRefresh;
 };
 
+/** Currently-future `askAgainAt` timestamps across open matters, steps, and submitted requests so the inbox cache key rotates once the earliest shown `askAgainAt` passes. */
+const activeAskAgainKeyOf = (
+  storedMatters: readonly BaseProjection["storedMatters"][number][],
+  requestsForOwner: readonly SubmittedRequestForOwner[],
+  now: Date
+) => {
+  const nowMs = now.getTime();
+  const active = new Set<string>();
+  const add = (at: string | null | undefined) => {
+    if (at !== null && at !== undefined && at !== "") {
+      const ms = Date.parse(at);
+      if (Number.isFinite(ms) && ms > nowMs) {
+        active.add(at);
+      }
+    }
+  };
+  for (const m of storedMatters) {
+    add(m.askAgainAt);
+    for (const s of m.steps) {
+      if (s.ending === undefined) {
+        add(s.askAgainAt);
+      }
+    }
+  }
+  for (const d of requestsForOwner) {
+    add(d.askAgainAt);
+  }
+  return [...active].sort((a, b) => a.localeCompare(b)).join(",");
+};
+
 const ownerRequestsKeyOf = (
   held: HeldRead | null,
   requestsForOwner: readonly SubmittedRequestForOwner[],
@@ -536,6 +599,7 @@ const ownerRequestsKeyOf = (
       d.id,
       d.revision?.at ?? "",
       d.draft?.text ?? "",
+      d.askAgainAt ?? "",
     ]),
     held && [held.stamp, holders],
   ]);
@@ -578,9 +642,16 @@ export async function ownerRequestsAndKeyNow(
   const { full, matters } = views;
   const cache = voices ? full : matters;
   const base = await readBaseScoped(today, shouldRefresh);
-  const waiting = waitingIdsOf(base.storedMatters, clock());
-  const waitingKey = [...waiting].sort().join(",");
-  const baseKey = waitingKey ? `${key}#${waitingKey}` : key;
+  const nowAt = clock();
+  const waiting = waitingIdsOf(base.storedMatters, nowAt);
+  const waitingKey = [...waiting].sort((a, b) => a.localeCompare(b)).join(",");
+  const askAgainKey = activeAskAgainKeyOf(
+    base.storedMatters,
+    requestsForOwner,
+    nowAt
+  );
+  const dynamicSuffix = [waitingKey, askAgainKey].filter(Boolean).join("|");
+  const baseKey = dynamicSuffix ? `${key}#${dynamicSuffix}` : key;
   const viewKey = voices ? JSON.stringify([baseKey, voices]) : baseKey;
   let list = cache.get(viewKey);
   if (!list) {

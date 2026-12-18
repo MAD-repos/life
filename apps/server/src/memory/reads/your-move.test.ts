@@ -80,7 +80,7 @@ const moves = (over: Partial<RequestInputs> = {}) =>
   );
 const idsOf = (c?: RequestForOwner) => c?.options.map((o) => o.id);
 
-test("a dormant matter whose open step is his shows one your move card: his step, Done, Hand over, Not now, Drop", () => {
+test("a dormant matter whose open step is his shows one your move card: his step, Done, Hand over, Not yet, Drop", () => {
   const [card, ...more] = moves();
   expect(more).toEqual([]);
   expect(card).toMatchObject({
@@ -98,8 +98,16 @@ test("a dormant matter whose open step is his shows one your move card: his step
   });
   // Regression case your-move-pastes-third-person-step (4 Dec 2026): memory's next step, which names him in the third person, was pasted under his step.
   expect(card?.context).not.toContain("Next step");
+  const expectedClosure = {
+    matter: { id: MATTER.id, name: MATTER.name },
+    matterOutcome: "keeps_matter_open" as const,
+    remainingSteps: 1,
+    steps: [{ kind: OWN.kind, ref: OWN.ref, text: OWN.text }],
+    todoItems: [],
+  };
   expect(card?.options.map(({ role, ...o }) => o)).toEqual([
     {
+      closes: { action: "done", ...expectedClosure },
       ends: "step",
       icon: "done",
       id: "done",
@@ -107,11 +115,18 @@ test("a dormant matter whose open step is his shows one your move card: his step
       takes: null,
     },
     { icon: "agent", id: "start", label: "Hand over", takes: null },
-    { icon: "later", id: "not-now", label: "Not now", takes: null },
-    { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
+    { id: "not-yet", label: "Not yet", takes: null },
+    {
+      closes: { action: "drop", ...expectedClosure },
+      ends: "step",
+      icon: "drop",
+      id: "drop",
+      label: "Drop",
+      takes: null,
+    },
   ]);
   const roles = card?.options.map((o) => o.role ?? "none");
-  expect(roles).toEqual(["none", "start", "later", "none"]);
+  expect(roles).toEqual(["none", "start", "not-yet", "none"]);
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };
   expect(
@@ -209,16 +224,16 @@ test("an active agent working on it holds it; an agent waiting on him shows his 
       { ...MATTER, nextStep: { ...MATTER.nextStep, kind: "wait_owner" } },
     ],
   });
-  expect(waits.map(idsOf)).toEqual([["done", "not-now", "drop"]]);
+  expect(waits.map(idsOf)).toEqual([["done", "not-yet", "drop"]]);
   // A stopped agent's open assignment can't work on it: his move shows, with no Start (it is still held).
   expect(
     moves({ heldByAgents: [holdOn(MATTER.id, { status: "stopped" })] }).map(
       idsOf
     )
-  ).toEqual([["done", "not-now", "drop"]]);
+  ).toEqual([["done", "not-yet", "drop"]]);
   const closed = [holdOn(MATTER.id, { closedAt: "2026-10-22T00:00:00Z" })];
   expect(moves({ heldByAgents: closed }).map(idsOf)).toEqual([
-    ["done", "start", "not-now", "drop"],
+    ["done", "start", "not-yet", "drop"],
   ]);
   const automaticAssignment = {
     isForAutomaticAssignment: (id: string) => id === MATTER.id,
@@ -232,11 +247,11 @@ test("an active agent working on it holds it; an agent waiting on him shows his 
       matters: [{ ...MATTER, status: "moving" as const }],
     },
   ]) {
-    expect(moves(over).map(idsOf)).toEqual([["done", "not-now", "drop"]]);
+    expect(moves(over).map(idsOf)).toEqual([["done", "not-yet", "drop"]]);
   }
   // Automatic assignment never takes a dormant matter: it keeps its Start.
   expect(moves(automaticAssignment).map(idsOf)).toEqual([
-    ["done", "start", "not-now", "drop"],
+    ["done", "start", "not-yet", "drop"],
   ]);
 });
 
@@ -409,7 +424,7 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   const request = card as RequestForOwner;
   expect(isInboxRequestForOwner(request)).toBe(false);
   expect(requestsOnMatterOf([request], MATTER.id)).toHaveLength(1);
-  expect(idsOf(card)).toEqual(["done", "not-now", "drop"]);
+  expect(idsOf(card)).toEqual(["done", "not-yet", "drop"]);
   // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
 });
@@ -447,7 +462,7 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
   expect(openingPartOf(quiet as RequestForOwner)).toBe("done");
   expect(openingPartOf(loud as RequestForOwner)).toBe("now");
-  expect(idsOf(quiet)).toEqual(["done", "not-now", "drop"]);
+  expect(idsOf(quiet)).toEqual(["done", "not-yet", "drop"]);
   // After every other card, however long it waited.
   const order = inboxOrderOf(
     [
@@ -683,7 +698,7 @@ describe("direct payments", () => {
     const [card] = cards("Pay the shop 650 baht.");
     expect(card?.group).toBe("your move");
     expect(card?.needs?.[0]?.line).toBe("650 THB");
-    expect(idsOf(card)).toStrictEqual(["done", "not-now", "drop"]);
+    expect(idsOf(card)).toStrictEqual(["done", "not-yet", "drop"]);
     expect(cards("Pay the shop.", true)[0]?.group).toBe("your move");
     expect(cards("Check the bill.")[0]?.group).toBe("new matter");
   });

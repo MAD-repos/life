@@ -33,9 +33,48 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case unknown
         }
 
+        /// What tapping a closing option closes in Life (`AnswerClosure`, `memory/owner-requests/requests-for-owner.ts`),
+        /// computed before the tap and bound into `cardVersion`.
+        public struct Closure: Decodable, Sendable, Equatable {
+            public enum Action: String, UnknownTolerant, Sendable {
+                case done, drop
+                case unknown
+            }
+            public enum MatterOutcome: String, UnknownTolerant, Sendable {
+                case closesMatter = "closes_matter"
+                case keepsMatterOpen = "keeps_matter_open"
+                case noMatter = "no_matter"
+                case unknown
+            }
+            public struct Matter: Decodable, Sendable, Equatable {
+                public let id: String
+                public let name: String
+            }
+            public struct Step: Decodable, Sendable, Equatable {
+                public let kind: String
+                public let ref: String
+                public let text: String
+            }
+            public struct TodoItem: Decodable, Sendable, Equatable {
+                public let ref: String
+                public let text: String
+            }
+
+            public let action: Action
+            public let matter: Matter?
+            public let matterOutcome: MatterOutcome
+            public let remainingSteps: Int
+            public let steps: [Step]
+            public let todoItems: [TodoItem]
+        }
+
         public let id: String
         /// His button's words.
         public let label: String
+        /// Persisted return time for `not-yet` / `later` options when known (strictly before any future deadline).
+        public let askAgainAt: Date?
+        /// Pre-tap closure effect bound into `cardVersion`, when this option closes a step or matter.
+        public let closes: Closure?
         /// Choosing it sends, pays, books, deletes or changes something.
         public let outgoing: Bool?
         /// His pick of it alone writes the card's `event` need into his calendar, once (`adds`, "Add to calendar").
@@ -70,6 +109,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 
         public enum Role: String, UnknownTolerant, Sendable {
             case later, start, decline, organization, send
+            case notYet = "not-yet"
             case putOff = "put-off"
             case unknown
         }
@@ -280,6 +320,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// asking through its own pairing, or from a Life that predates it.
     public let agent: String?
     public let at: Date?
+    /// Persisted return time when Life should ask again on Later or Not yet (strictly before any future deadline).
+    public let askAgainAt: Date?
     public let deadline: Date?
     public let onSilence: String?
     /// Why it asks, in Markdown (the context sheet), with `life:` links to Life's own things (`lifeLinks`).

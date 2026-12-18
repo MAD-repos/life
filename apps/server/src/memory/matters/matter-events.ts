@@ -287,6 +287,7 @@ const APPLY: {
     steps: [
       ...m.steps,
       {
+        ...(e.askAgainAt && { askAgainAt: e.askAgainAt }),
         id: e.id,
         owes: e.owes,
         refs: e.refs,

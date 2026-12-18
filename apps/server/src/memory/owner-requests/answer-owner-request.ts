@@ -16,6 +16,7 @@ import { OWNER } from "../identity/read-truth";
 import { isHomeLaterOf } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
+import { readMatterById } from "../matters/matter-index-reads";
 import { matterOfSteps } from "../matters/matter-steps";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { readMatterBook } from "../matters/matters";
@@ -40,9 +41,12 @@ import {
   laterMatterOf,
   laterUntilOf,
   readCardLaters,
+  stepNotYetKeyOf,
 } from "./defer-owner-request";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import {
+  earliestFutureDeadlineMsOf,
+  effectiveAskAgainAtOf,
   laterInstructionOf,
   laterOf,
   laterOnOf,
@@ -62,7 +66,7 @@ import type {
 // agent service, the to-do list and his directory.
 
 export interface OwnerAnswer {
-  /** The `cardVersion` the client read (required on acting answers and `edit`; omitted on `later` / `your move` `not-now`). */
+  /** The `cardVersion` the client read (required on acting answers including `not-yet` and `edit`; omitted on `later`). */
   cardVersion?: string;
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
   name?: string;
@@ -72,7 +76,7 @@ export interface OwnerAnswer {
   options: string[];
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;
-  /** His Later's own time (ISO, in the future): the check and its matter wait until then, never Life's pick. */
+  /** His Later or Not yet return time (ISO, in the future, strictly before any known future deadline). */
   until?: string;
 }
 
@@ -99,6 +103,9 @@ export type AddOrganizationPerson = (
 /** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark step done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
+/** Ends by his word an ending card's closing matter and any open linked to-dos (`endByHisWord`); gives the lines written. */
+export type EndEnding = () => Promise<unknown[]>;
+
 /**
  * His "At my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end):
  * the line it wrote, `messages-check` once the live test started, or Life's `done-seen` `not_found` (with its words) when
@@ -121,6 +128,7 @@ interface WriterExtras {
   addOrganizationPerson?: AddOrganizationPerson;
   changeSetting?: ChangeSettingByCard;
   checkMessagesAutomation?: CheckMessagesAutomation;
+  endEnding?: EndEnding;
   endYourMove?: EndYourMove;
   onStep?: OnStep;
   startAgent?: StartAgent;
@@ -335,7 +343,7 @@ async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
   return found;
 }
 
-/** His Later, an answer every check takes (Later with no menu: his yes of 25 Nov 2026); a your move card's `not-now` is it too. */
+/** His Later, an answer every check takes (Later with no menu: his yes of 25 Nov 2026). */
 export const LATER = "later";
 
 /** The first instant of next month where he is: a fix ask he kept is asked again then, if still due. */
@@ -349,25 +357,60 @@ const monthEndOf = (now = clock()) => {
   return dayStart(next, zone).toISOString();
 };
 
-/**
- * His Later on check `c`: one `deferred` correction by its ref, plus its `Matter` if any held the same way. A
- * Later with a time of its own (his time of day, home, or the check's deadline) snoozes the matter until Life's time
- * (`laterOf`); one with none defers it (plan step 3, "Not now"): no lapse brings it back, only new evidence, and the
- * check waits for the matter's private recheck instead of tomorrow 9:00.
- */
-/** Refuses his own Later time unless it is to come and goes with `later` or `not-now` alone. */
-const checkUntilOf = ({ options, until }: OwnerAnswer) => {
+/** Whether an answer option accepts a return time (`until`): `later` on any card, `not-yet` on `your move`, or `false` ("Not yet") on `ending`. */
+const takesUntilOf = (
+  options: readonly string[],
+  group: RequestForOwnerGroup
+) =>
+  options.length === 1 &&
+  (options[0] === LATER ||
+    (group === "your move" && options[0] === "not-yet") ||
+    (group === "ending" && options[0] === "false"));
+
+/** Earliest future deadline for `check` at `now`: includes each open step's `due` on an `ending` card's matter so a matter-wide "Not yet" never outlasts an earlier step deadline. */
+function effectiveDeadlineOf(
+  check: Pick<RequestForOwner, "deadline" | "group" | "matter" | "ref">,
+  now: Date
+): string | null {
+  const candidates: (string | null | undefined)[] = [check.deadline];
+  if (check.group === "ending") {
+    const matterId =
+      check.matter?.id ??
+      (check.ref.startsWith("matter_") ? check.ref : undefined);
+    const m = matterId === undefined ? undefined : readMatterById(matterId);
+    if (m !== undefined && m !== null) {
+      candidates.push(m.deadline);
+      for (const step of m.steps) {
+        if (step.ending === undefined) {
+          candidates.push(step.due);
+        }
+      }
+    }
+  }
+  const earliestMs = earliestFutureDeadlineMsOf(candidates, now.getTime());
+  return earliestMs === undefined ? null : new Date(earliestMs).toISOString();
+}
+
+/** Refuses his own return time unless it is in the future, strictly before any known future deadline, and goes with `later` or `not-yet` alone. */
+const checkUntilOf = (
+  { options, until }: OwnerAnswer,
+  check: Pick<RequestForOwner, "deadline" | "group" | "matter" | "ref">
+) => {
   if (!until) {
     return;
   }
-  if (
-    options.length !== 1 ||
-    !["later", "not-now"].includes(options[0] ?? "")
-  ) {
-    throw notDone("`until` goes with `later` or `not-now` alone.");
+  if (!takesUntilOf(options, check.group)) {
+    throw notDone("`until` goes with `later` or `not-yet` alone.");
   }
-  if (Date.parse(until) <= clock().getTime()) {
+  const now = clock();
+  const nowMs = now.getTime();
+  const untilMs = Date.parse(until);
+  if (untilMs <= nowMs) {
     throw notDone("`until` is not in the future.");
+  }
+  const deadline = effectiveDeadlineOf(check, now);
+  if (deadline !== null && untilMs >= Date.parse(deadline)) {
+    throw notDone("`until` must be before the deadline.");
   }
 };
 
@@ -389,13 +432,23 @@ function deferInLog(
   return { until, written: deferred?.now ?? snoozed?.now };
 }
 
+/**
+ * His Later on check `c`: one `deferred` correction by its ref, plus its `Matter` if any held the same way. A
+ * Later with a time of its own (his `until`, the card's persisted `askAgainAt`, his `later` instruction, home, or the
+ * check's deadline) snoozes until that time (never after a known future deadline); one with none defers the matter.
+ */
 const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
+  const now = clock();
   const on = laterOnOf(c);
-  const instruction = laterInstructionOf(on);
+  const persisted = effectiveAskAgainAtOf(c.askAgainAt, c.deadline, now);
+  const instruction = laterInstructionOf(on, now);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
-  const isDated = Boolean(
-    a.until || isHome || (instruction && laterTimeOf(instruction)) || c.deadline
-  );
+  const isDated =
+    (a.until !== undefined && a.until !== "") ||
+    persisted !== null ||
+    isHome ||
+    (instruction !== undefined && laterTimeOf(instruction) !== undefined) ||
+    (c.deadline ?? "") !== "";
   const matterId = on.matter?.id;
   const { until, written } = deferInLog(
     matterId,
@@ -403,8 +456,9 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
     a.note,
     (d) =>
       a.until ??
+      persisted ??
       (d?.now && nextLookOfMatter(d.now)) ??
-      laterOf(on, clock(), instruction)
+      laterOf(on, now, instruction)
   );
   // A matter's own card (`move:<id>/…`, `matter_<id>`) keeps its Later in the matter log alone (unless waiting for home).
   if (written && isMatterCardRef(c.ref) && !(isHome && !a.until)) {
@@ -425,24 +479,75 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
 };
 
 /**
- * His Undo of his Later on check `ref`: the hold lifted now, the matter it held (`laterMatterOf`) snoozed until now
- * (which its fold reads as lifted), and a lifting `deferred` line when a card Later holds it; none while nothing holds it.
+ * His "Not yet" on a `your move` or `ending` check: keeps the step and matter open with its due date untouched (never
+ * writes a matter `defer` or `snooze` control), and persists the exact return time `until` (his `until`, else the
+ * card's persisted `askAgainAt`, else bounded strictly before any known future deadline).
+ */
+const notYetOf = (c: RequestForOwner, a: OwnerAnswer) => {
+  const now = clock();
+  const deadline = effectiveDeadlineOf(c, now);
+  const on = { ...laterOnOf(c), deadline };
+  const persisted = effectiveAskAgainAtOf(c.askAgainAt, deadline, now);
+  const until = a.until ?? persisted ?? laterOf(on, now, undefined);
+  const matterId =
+    c.matter?.id ?? (c.ref.startsWith("matter_") ? c.ref : undefined);
+  return correct(
+    [
+      {
+        kind: "step-not-yet",
+        ...(matterId === undefined ? {} : { matter: matterId }),
+        ref: c.ref,
+        ...((c.subject ?? "") !== "" ? { step: c.subject ?? undefined } : {}),
+        until,
+      },
+    ],
+    a
+  );
+};
+
+/**
+ * His Undo of his Later or "Not yet" on check `ref`: the hold lifted now, the matter a Later held (`laterMatterOf`)
+ * snoozed until now (which its fold reads as lifted), and a lifting `step-not-yet` / `deferred` line when one holds it;
+ * none while nothing holds it.
  */
 export async function liftLaterOf(ref: string) {
   if (!laterUntilOf(ref)) {
     return;
   }
   const at = clock().toISOString();
-  const matterId = laterMatterOf(ref);
-  const lifted = matterId
-    ? recordMatterControl(matterId, { kind: "snooze", until: at })
-    : undefined;
-  if (readCardLaters().deferred.has(laterKeyOf(ref))) {
-    return await correct([{ kind: "deferred", ref, until: at }], {
-      options: [],
-    });
+  const cards = readCardLaters();
+  const written: unknown[] = [];
+  const notYetKey = stepNotYetKeyOf(ref);
+  if (cards.stepNotYet.has(notYetKey)) {
+    written.push(
+      ...(await correct([{ kind: "step-not-yet", ref, until: at }], {
+        options: [],
+      }))
+    );
   }
-  return lifted?.now ? [lifted.now] : [];
+  const matterId = laterMatterOf(ref);
+  if (ref.startsWith("move:") && matterId && cards.stepNotYet.has(matterId)) {
+    written.push(
+      ...(await correct([{ kind: "step-not-yet", ref: matterId, until: at }], {
+        options: [],
+      }))
+    );
+  }
+  if (cards.deferred.has(laterKeyOf(ref))) {
+    written.push(
+      ...(await correct([{ kind: "deferred", ref, until: at }], {
+        options: [],
+      }))
+    );
+  }
+  const lifted =
+    matterId && (written.length === 0 || cards.deferred.has(laterKeyOf(ref)))
+      ? recordMatterControl(matterId, { kind: "snooze", until: at })
+      : undefined;
+  if (lifted?.now) {
+    written.push(lifted.now);
+  }
+  return written;
 }
 
 /** His answer to an ending check: written on its matter (`write`), the one kind of ending check left. */
@@ -501,13 +606,20 @@ const WRITERS: {
       ),
   },
   ending: {
-    false: async (c) => [endingOf(c.ref, reopenMatter)],
-    outdated: async (c) => [
-      endingOf(
-        c.ref,
-        (id) => recordMatterControl(id, { kind: "handled" })?.now
-      ),
-    ],
+    false: async (c, a) => {
+      const reopened = endingOf(c.ref, reopenMatter);
+      const held = await notYetOf(c, a);
+      return [reopened, ...held];
+    },
+    outdated: async (c, _a, x) =>
+      x.endEnding
+        ? await x.endEnding()
+        : [
+            endingOf(
+              c.ref,
+              (id) => recordMatterControl(id, { kind: "handled" })?.now
+            ),
+          ],
   },
   // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
   // time; At my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
@@ -646,10 +758,11 @@ const WRITERS: {
     "this-is": (c, a, { voice }) => answerVoice(voice, (v) => thisIs(v, c, a)),
   },
   // Done, Drop and Hand over act through host (`endYourMove`, `startAgent`), only as the card offers them now.
+  // "Not yet" keeps the step open with its due date unchanged and persists the return time (`notYetOf`).
   "your move": {
     done: (_c, _a, x) => endYourMoveOf(x),
     drop: (_c, _a, x) => endYourMoveOf(x),
-    "not-now": deferOf,
+    "not-yet": notYetOf,
     start: async (c, a, x) => {
       if (!(x.startAgent && c.options.some((o) => o.id === "start"))) {
         throw notDone(
@@ -681,6 +794,7 @@ export async function answerRequestForOwner(
     changeSetting,
     checkMessagesAutomation,
     end,
+    endEnding,
     endYourMove,
     freshen,
     isSignedIn,
@@ -700,7 +814,6 @@ export async function answerRequestForOwner(
   } = {}
 ) {
   const { ref } = check;
-  checkUntilOf(a);
   // Before Later, which keeps his note as a deferral's words: a sign-in card takes none, so no password lands there.
   if (
     a.note !== undefined &&
@@ -710,6 +823,7 @@ export async function answerRequestForOwner(
     throw notDone("a sign-in card takes no words: pick one of its options.");
   }
   if (a.options.length === 1 && a.options[0] === LATER) {
+    checkUntilOf(a, check);
     const done = await deferOf(check, a);
     onStep?.("recorded");
     return {
@@ -722,6 +836,11 @@ export async function answerRequestForOwner(
     };
   }
   const isActing = !isLaterOptions(a.options, check.group);
+  if (isActing && a.cardVersion !== check.cardVersion) {
+    throw cardMoved(STALE_WORDS);
+  }
+  // Checked after `cardVersion` so an answer tapped after a shown `askAgainAt` passed returns `card_moved` (re-show) instead of a past-time error.
+  checkUntilOf(a, check);
   if (check.group === "agent question") {
     return {
       answer: a,
@@ -746,9 +865,6 @@ export async function answerRequestForOwner(
       ref,
     };
   }
-  if (isActing && a.cardVersion !== check.cardVersion) {
-    throw cardMoved(STALE_WORDS);
-  }
   const writers: Partial<Record<string, Writer>> =
     WRITERS[check.group as Exclude<RequestForOwnerGroup, "agent question">];
   const [option = "", ...more] = a.options;
@@ -763,6 +879,7 @@ export async function answerRequestForOwner(
       addOrganizationPerson,
       changeSetting,
       checkMessagesAutomation,
+      endEnding,
       endYourMove,
       onStep,
       startAgent,

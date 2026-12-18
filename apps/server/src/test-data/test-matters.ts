@@ -40,6 +40,7 @@ import type {
 import { MatterEvent } from "../records/matter-event";
 
 export interface MatterStepSeed {
+  askAgainAt?: string;
   due?: string;
   ending?: MatterEnding;
   kind?: MatterStepKind;
@@ -52,6 +53,7 @@ export interface MatterStepSeed {
 /** Tests only: declarative event-native fixture describing one matter's events in `matter-log.jsonl`. */
 export interface MatterSeed {
   areas?: string[];
+  askAgainAt?: string | null;
   at?: string;
   body?: string;
   closed?: {
@@ -107,6 +109,7 @@ function appendStepEvents(
   for (const s of seed.steps ?? []) {
     const stepId = newId("mev");
     push({
+      ...(s.askAgainAt ? { askAgainAt: s.askAgainAt } : {}),
       ...(s.due ? { due: s.due } : {}),
       id: stepId,
       kind: "step",
@@ -176,6 +179,7 @@ function appendOpened(
   push: PushEvent
 ) {
   push({
+    ...(seed.askAgainAt === undefined ? {} : { askAgainAt: seed.askAgainAt }),
     ...(seed.body ? { body: seed.body } : {}),
     by: seed.origin === "inferred" ? "model" : "owner",
     deadline: seed.deadline ?? null,

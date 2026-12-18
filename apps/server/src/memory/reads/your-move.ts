@@ -17,6 +17,7 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
+import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
 import { literalOf } from "../owner-requests/owner-request-quotes";
 import {
   saidOfLine,
@@ -183,6 +184,7 @@ export const readPlaces = () =>
 
 type Step = Pick<
   MatterStepNow,
+  | "askAgainAt"
   | "at"
   | "by"
   | "channel"
@@ -209,6 +211,7 @@ export interface YourMoveInputs extends MoveGate {
     MatterView,
     "goal" | "id" | "lifecycle" | "name" | "nextStep" | "status"
   > & {
+    askAgainAt?: string | null;
     important?: boolean;
     /** Its open steps (`MatterView.openSteps`); none: no card. */
     openSteps?: Step[];
@@ -259,13 +262,18 @@ export function yourMovesOf(c: YourMoveInputs) {
   );
 }
 
-/** The last instant of the local day his step is due (`dueOf`), as a deadline; none when it has no due day. */
-const deadlineOf = (due?: string) =>
-  due
-    ? new Date(
-        dayStart(daysBefore(due, -1), zoneNow()).getTime() - 1
-      ).toISOString()
-    : null;
+/** The deadline instant for `due`: exact ISO instant if given, else the last instant of the local day his step is due (`dueOf`); none when it has no due day. */
+const deadlineOf = (due?: string) => {
+  if (due === undefined || due === "") {
+    return null;
+  }
+  if (due.includes("T")) {
+    return due;
+  }
+  return new Date(
+    dayStart(daysBefore(due, -1), zoneNow()).getTime() - 1
+  ).toISOString();
+};
 
 /** What the card says beside its step: what the matter also waits on, and when it was last mentioned. Never the matter's next step: its title is his step, and memory's next step names him in the third person (his word, 4 Dec 2026). */
 function contextOf(
@@ -361,11 +369,18 @@ export function ownerStepRequestsOf(
       !noStart.has(v.id) &&
       !isOwnerPayment(c, v) &&
       !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
+    const deadline = deadlineOf(due);
+    const askAgainAt = effectiveAskAgainAtOf(
+      step.askAgainAt ?? v.askAgainAt,
+      deadline,
+      clock()
+    );
     const check: Omit<
       RequestForOwner,
       "cardVersion" | "confirm" | "lifeLinks" | "matter"
     > = {
       about: [],
+      ...(askAgainAt === null ? {} : { askAgainAt }),
       asker: LIFE_ASKER,
       at: null,
       clips: [],
@@ -379,7 +394,7 @@ export function ownerStepRequestsOf(
           isHeld
         )
       ),
-      deadline: deadlineOf(due),
+      deadline,
       draft: null,
       goal: v.goal?.text ?? v.name,
       group: "your move",

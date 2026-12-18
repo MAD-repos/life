@@ -60,7 +60,7 @@ export type Cut = z.infer<typeof Cut>;
  * next step, importance, icon and projects itself): kept parse-only so historical `corrections.jsonl` lines still read,
  * ignored by every reader, refused by writers (`RETIRED_MATTER_CORRECTION_KINDS`).
  * `deferred` is his Later on any check, by its `ref`: until `until` (an instant Life picked, or a
- * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `not-at-organization` is
+ * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `step-not-yet` is his "Not yet" on a `your move` or `ending` check: keeps the step and matter open with its due date unchanged (never a deferral or snooze on the matter log) and persists the exact `until` when Life asks again. `not-at-organization` is
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
  * `move-ended` is what his Mark step done or Drop on a your move card (`ref`) closed: its `steps`, their to-do `items`, and the
  * accepted end event id (`matterEventId`; historical matterRev is never Undo authority); his Undo takes back exactly that (`moveEndToUndoOf`), never read as an ending.
@@ -190,6 +190,20 @@ export const Correction = z
         /** The matter his Later held (`laterOnOf`, at his answer): his Undo lifts it, wherever it was folded since. */
         matter: z.string().min(1).optional(),
         ref: z.string().min(1),
+        until: isoDateTime,
+      })
+      .strict(),
+    z
+      .object({
+        ...Correcting,
+        kind: z.literal("step-not-yet"),
+        /** The matter holding the step, kept open (never deferred or snoozed). */
+        matter: z.string().min(1).optional(),
+        /** The card ref (`move:<matter>/<step>` or `matter_<id>`). */
+        ref: z.string().min(1),
+        /** The step ref kept open, with its due date unchanged. */
+        step: z.string().min(1).optional(),
+        /** Persisted return time for when Life asks again (never after a known future deadline). */
         until: isoDateTime,
       })
       .strict(),

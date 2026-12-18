@@ -37,14 +37,14 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let recordedAs: String?
         /// An `ends` answer's end of its step or matter: `error`, Life's reason when it did not end as asked. No end: absent.
         public let ended: Ended?
-        /// "Not now" on a your move card: the local day (`YYYY-MM-DD`) it is back in his inbox. Any other answer: absent.
+        /// "Not yet" or Later on a card: the instant or local day (`YYYY-MM-DD`) it is back in his inbox. Any other answer: absent.
         public let until: String?
         /// An `adds` answer's calendar event: its id, or the error it failed with. No event written: absent.
         public let added: Outcome?
         /// A `runs` answer's Apify run: its id, or the error it failed with. No run started: absent.
         public let ran: Outcome?
 
-        /// What "Not now" says back: "Snoozed until Tue 24 Nov." (a new step on its matter can bring it back sooner).
+        /// What "Not yet" / Later says back: "Snoozed until Tue 24 Nov." (a new step on its matter can bring it back sooner).
         public func snoozed(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
             until.flatMap { SaidWords.parse($0, timeZone: timeZone) }.map {
                 "Snoozed until \(SaidWords.day($0.date, locale: locale, timeZone: timeZone))."

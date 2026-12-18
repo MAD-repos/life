@@ -145,9 +145,38 @@ test("answer-stale-revision: unchanged card read at two times gives one cardVers
   expect(cardVersionOf(first, { budgetMonthly: 50 })).not.toBe(
     cardVersionOf(first, { budgetMonthly: 100 })
   );
-  expect(cardVersionOf(first, { closingSteps: ["obs_1"] })).not.toBe(
-    cardVersionOf(first, { closingSteps: ["obs_1", "obs_2"] })
+  const emptyTodos: string[] = [];
+  const baseClosure = {
+    action: "done" as const,
+    matterId: "matter_1",
+    matterOutcome: "keeps_matter_open" as const,
+    optionId: "done",
+    stepRefs: ["obs_1"],
+    todoItemRefs: emptyTodos,
+  };
+  expect(cardVersionOf(first, { closures: [baseClosure] })).not.toBe(
+    cardVersionOf(first, {
+      closures: [{ ...baseClosure, stepRefs: ["obs_1", "obs_2"] }],
+    })
   );
+  expect(cardVersionOf(first, { closures: [baseClosure] })).not.toBe(
+    cardVersionOf(first, {
+      closures: [{ ...baseClosure, matterOutcome: "closes_matter" }],
+    })
+  );
+  expect(cardVersionOf(first, { closures: [baseClosure] })).not.toBe(
+    cardVersionOf(first, {
+      closures: [{ ...baseClosure, todoItemRefs: ["entry_1"] }],
+    })
+  );
+  expect(cardVersionOf(first, { closures: [baseClosure] })).not.toBe(
+    cardVersionOf(first, {
+      closures: [{ ...baseClosure, matterId: "matter_2" }],
+    })
+  );
+  expect(
+    cardVersionOf(first, { askAgainAt: "2026-11-18T16:00:00.000Z" })
+  ).not.toBe(cardVersionOf(first, { askAgainAt: "2026-11-18T17:00:00.000Z" }));
   expect(
     cardVersionOf(first, { doneSeen: { eventId: "pay_1", state: "maybe" } })
   ).not.toBe(
@@ -158,7 +187,7 @@ test("answer-stale-revision: unchanged card read at two times gives one cardVers
   );
 });
 
-test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWNER_REQUEST and zero side effects; later/not-now pass; fix:budget raise succeeds cleanly", async () => {
+test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWNER_REQUEST and zero side effects; later passes while not-yet requires cardVersion; fix:budget raise succeeds cleanly", async () => {
   setSystemTime(NOW);
   setSettings({ budget: { monthlyUsd: 50 } });
 
@@ -241,13 +270,13 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWN
   );
   expect(deferred.done).toHaveLength(1);
 
-  // 3. your move `not-now` passes without cardVersion; `done` refuses without matching cardVersion.
+  // 3. your move `not-yet` and `done` both refuse without matching cardVersion; matching `not-yet` writes `step-not-yet`.
   const moveBase = baseOwnerRequest({
     group: "your move",
     kind: "your move",
     options: [
       { ends: "step", id: "done", label: "Mark step done", takes: null },
-      { id: "not-now", label: "Not now", takes: null },
+      { id: "not-yet", label: "Not yet", takes: null },
     ],
     ref: "move:matter_1/obs_1",
     subject: "obs_1",
@@ -255,7 +284,18 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWN
   });
   const moveCard: RequestForOwner = {
     ...moveBase,
-    cardVersion: cardVersionOf(moveBase, { closingSteps: ["obs_1"] }),
+    cardVersion: cardVersionOf(moveBase, {
+      closures: [
+        {
+          action: "done",
+          matterId: "matter_1",
+          matterOutcome: "closes_matter",
+          optionId: "done",
+          stepRefs: ["obs_1"],
+          todoItemRefs: [],
+        },
+      ],
+    }),
   };
   let endedCalled = false;
   await expect(
@@ -273,12 +313,17 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWN
   ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(endedCalled).toBe(false);
 
-  const notNow = await answerRequestForOwner(
+  await expect(
+    answerRequestForOwner(moveCard, { options: ["not-yet"] }, "connector")
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
+
+  const notYet = await answerRequestForOwner(
     moveCard,
-    { options: ["not-now"] },
+    { cardVersion: moveCard.cardVersion, options: ["not-yet"] },
     "connector"
   );
-  expect(notNow.done).toHaveLength(1);
+  expect(notYet.done).toHaveLength(1);
+  expect(notYet.done[0]).toMatchObject({ kind: "step-not-yet" });
 
   // 4. new matter — stale version does not start an agent.
   const newMatterBase = baseOwnerRequest({

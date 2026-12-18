@@ -940,10 +940,10 @@
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:bf744e0efee45f91"],
+    "after": ["sha256:9e29b6e05f479711"],
     "before": ["sha256:fb5db671a1c8b417"],
     "key": "const:LIFE_OWNER_REQUESTS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap"
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter"
   },
   {
     "after": [
@@ -2480,5 +2480,11 @@
     "before": ["sha256:39904bb1a61128a2"],
     "key": "const:GOOGLE_TERMS",
     "ruling": "Owner ruling 18 Dec 2026 (in chat, approving #3525's wording): Google's privacy line names what Life asks for, read and send Gmail, read Contacts, manage Calendar and Tasks, each send approved by him."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `until` goes with `later` or `not-now` alone.",
+    "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now in favor of not-yet; refusal now names `later` or `not-yet`."
   }
 ]

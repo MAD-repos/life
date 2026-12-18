@@ -122,6 +122,8 @@ const digest16 = z.string().regex(/^[0-9a-f]{16}$/);
  * each `revised`; absent on lines before them.
  */
 const READING = {
+  /** Model-chosen return time for when Life should ask again on this matter (strictly before any future deadline). */
+  askAgainAt: isoDateTime.nullable().optional(),
   /** The matter's durable working Markdown document (replaces assignment notebooks and nightly matter situations). */
   body: z.string().trim().min(1).max(20_000).optional(),
   deadline: isoDateTime.nullable().optional(),
@@ -222,6 +224,8 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({
       ...head,
+      /** Model-chosen return time for when Life should ask again on this step (strictly before any future deadline). */
+      askAgainAt: isoDateTime.optional(),
       due: isoDate.optional(),
       kind: z.literal("step"),
       owes: z.enum(["owner", "life"]),
@@ -388,6 +392,7 @@ export type MatterEvent = z.infer<typeof MatterEvent>;
 
 /** One step as folded: its `step` event's id, who owes it, and how it ended. */
 export interface MatterNowStep {
+  askAgainAt?: string;
   due?: string;
   /** Who ended it: his ending beats Life's, never the reverse. */
   endedBy?: MatterClosureProof;
@@ -406,6 +411,7 @@ type Opening = Extract<MatterEvent, { kind: "opened" }>;
 export interface MatterNow
   extends Pick<Opening, "people" | "primary" | "projects"> {
   areas?: string[];
+  askAgainAt?: string | null;
   /** Current working Markdown document (hidden and marked `bodySuppressed` if any of its sources is deleted). */
   body?: string;
   bodyAt?: string;

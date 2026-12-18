@@ -120,7 +120,7 @@ const call = (
   const result = answerWithResult(
     ref,
     {
-      ...(options.length === 1 && options[0] === "not-now"
+      ...(options.length === 1 && options[0] === "later"
         ? {}
         : { cardVersion: "0000000000000000" }),
       options,
@@ -745,7 +745,7 @@ it("a voice card's tap: refused with no write once its group grew, accepted when
 
 // A your move card is titled by its step (his word, 4 Dec 2026, replacing mark-done-closes-matter of 30 Nov): his Mark as
 // done or Drop is about that step; the matter's next step of his is asked next.
-it("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
+it("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not yet press is its own answer, the same press retried writes once", async () => {
   const step = (ref: string, text: string) => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",
@@ -779,18 +779,18 @@ it("your move: Mark step done ends its step alone; Drop ends another's the same 
     { id: "matter_000000000008", lifecycle: "open", steps: [clear, sell] },
   ]);
   try {
-    const nn = "deferred";
+    const ny = "step-not-yet";
     await call(move.ref, ["done"], "tap-done").result;
     await call(drop.ref, ["drop"], "tap-drop").result;
-    await call(move.ref, ["not-now"], "tap-1").result;
-    await call(move.ref, ["not-now"], "tap-1").result;
-    await call(move.ref, ["not-now"], "tap-2").result;
+    await call(move.ref, ["not-yet"], "tap-1").result;
+    await call(move.ref, ["not-yet"], "tap-1").result;
+    await call(move.ref, ["not-yet"], "tap-2").result;
     const lines = readCorrections().map((c) =>
       c.kind === "outdated" ? [...c.observations, c.outcome] : c.kind
     );
     const a = [paint.ref, undefined];
     const b = [sell.ref, "dropped"];
-    expect(lines).toEqual([a, "move-ended", b, "move-ended", nn, nn]);
+    expect(lines).toEqual([a, "move-ended", b, "move-ended", ny, ny]);
   } finally {
     restoreBook();
   }
