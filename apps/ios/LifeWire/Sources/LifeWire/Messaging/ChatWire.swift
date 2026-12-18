@@ -611,11 +611,13 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let edits: [String]
         /// His change being answered (`answer_request_for_owner` `revise`); nil when none, or unreadable.
         public let revision: RequestForOwner.Revision?
+        /// Life's own rule for whether his change can go to its asker (an agent's draft); false when not said.
+        public let isRevisable: Bool
 
         public var id: String { requestForOwner }
 
         /// Whether he can ask Life to redo its draft (`revise`): an agent's draft, not his typed card, not while redone.
-        public var canRevise: Bool { draft != nil && !typed && revision?.state != .redoing }
+        public var canRevise: Bool { isRevisable && draft != nil && revision?.state != .redoing }
 
         /// His newest change first: `sent`, his words still on their way, then Life's `revision`; nil when none.
         public func change(sent: String?) -> RequestForOwner.DraftChange? {
@@ -626,7 +628,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         private enum CodingKeys: String, CodingKey {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
                 notSent, options, remainderOf, typed, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, wroteSince,
-                edits, revision
+                edits, revision, isRevisable
         }
 
         public init(from decoder: any Decoder) throws {
@@ -654,6 +656,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             // Optional and tolerant: a shape this build doesn't know is none, never a failed page.
             edits = Self.tolerant { try c.decodeIfPresent([String].self, forKey: .edits) } ?? []
             revision = Self.tolerant { try c.decodeIfPresent(RequestForOwner.Revision.self, forKey: .revision) }
+            isRevisable = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRevisable) } ?? false
         }
 
         /// A value this build can't read is none.
@@ -665,7 +668,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             requestForOwner: String, cardVersion: String, draft: RequestForOwner.Draft?,
             options: [RequestForOwner.Option], matter: String? = nil, title: String? = nil,
             handEditedAt: String? = nil, wroteSince: RequestForOwner.WroteSince? = nil, typed: Bool = false,
-            askAgainAt: Date? = nil, edits: [String] = [], revision: RequestForOwner.Revision? = nil
+            askAgainAt: Date? = nil, edits: [String] = [], revision: RequestForOwner.Revision? = nil,
+            isRevisable: Bool = false
         ) {
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title
@@ -675,7 +679,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
                 nil, nil, nil, nil, false, nil, nil
             )
             (bubblesByOwner, laterUntil, self.askAgainAt) = ([], nil, askAgainAt)
-            (self.edits, self.revision) = (edits, revision)
+            (self.edits, self.revision, self.isRevisable) = (edits, revision, isRevisable)
         }
 
         /// Whether Send waits while Life redrafts it: someone wrote since, and it is not his own typed card.

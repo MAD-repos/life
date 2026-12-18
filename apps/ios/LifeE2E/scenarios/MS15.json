@@ -1,5 +1,5 @@
 {
-  "name": "A quick edit tapped on Ben's chat page answers the draft's own card with revise, never Ask Life; the page shows it redoing, then the revised draft",
+  "name": "A draft changed from Ben's chat page through its own card: after a Send that didn't go, a quick edit is a revise (never Ask Life, never shown sending); then Change something… on the revised draft keeps it in view and revises it on the version he saw",
   "origins": {
     "a": "ABC234"
   },
@@ -26,9 +26,22 @@
   "answers": [
     {
       "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_not_sent.json"
+    },
+    {
+      "ref": "dec_000000000001",
       "options": [],
       "revise": "Shorter",
       "advance": true,
+      "then": "wire/life/answer_request_for_owner_revising.json"
+    },
+    {
+      "ref": "dec_000000000002",
+      "options": [],
+      "revise": "Mention Friday",
       "then": "wire/life/answer_request_for_owner_revising.json"
     }
   ],

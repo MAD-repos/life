@@ -150,8 +150,19 @@ struct ChatComposer: View {
                 !sends.answeringDrafts.contains(submission.edit.ref)
             else { return }
             // His edit stands while its card is on the page at the version he opened.
-            let matches: Bool = page.draftCard(submission.edit.ref)?.cardVersion == submission.edit.cardVersion
-            guard !matches else { return }
+            let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
+            guard shown?.cardVersion != submission.edit.cardVersion else { return }
+            // What to change stays his while the draft he sees moves: it names the version now on screen.
+            if !submission.edit.isByHand, let shown, shown.canRevise {
+                let edit = submission.edit
+                life.cards.beginDraftEdit(
+                    .init(
+                        ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
+                        cardVersion: shown.cardVersion),
+                    in: target)
+                life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
+                return
+            }
             life.cards.cancelDraftEdit(in: target)
             if submission.edit.isByHand, submission.hasHandEditChanges {
                 life.composers[target].giveBack(
@@ -489,17 +500,21 @@ struct ChatComposer: View {
     }
 
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask
-    /// Life; out of reach or refused, his words open here again.
+    /// Life. Not taken (out of reach, refused, the card edited since), his words open here again on the card as the page
+    /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, nothing is left to change.
     private func changeDraft(_ submission: DraftEditSubmission) {
         life.cards.cancelDraftEdit(in: target)
         Task {
-            guard let end = await sends.change(submission) else { return }
-            switch end {
-            case .outOfReach, .notAsked:
-                life.cards.beginDraftEdit(submission.edit, in: target)
-                life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
-            case .answered: break
-            }
+            guard let end = await sends.change(submission), !end.isTaken,
+                let shown = page.draftCard(submission.edit.ref)
+            else { return }
+            let edit = submission.edit
+            life.cards.beginDraftEdit(
+                .init(
+                    ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
+                    cardVersion: shown.cardVersion),
+                in: target)
+            life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
         }
     }
 

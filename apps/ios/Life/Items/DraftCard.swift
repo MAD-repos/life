@@ -44,10 +44,11 @@ struct DraftCard: View {
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
     init(
         pageDraft: LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget,
-        active: ChatSends.ActiveDraftSend?
+        active: ChatSends.ActiveDraftSend?, isAnswerable: Bool = true
     ) {
         card = .page(pageDraft, chat: chat, target: target, active: active)
         context = .chat
+        self.isAnswerable = isAnswerable
     }
 
     var body: some View {
@@ -148,7 +149,8 @@ struct DraftCard: View {
         let canChange: Bool = context != .matter && card.canRevise
         let change: (() -> Void)? = canChange ? { beginChange() } : nil
         let opensCard: (() -> Void)? = context == .chat ? { openCard() } : nil
-        let edits: [String] = context != .matter ? quickEdits : []
+        // On the chat page a chip is a `revise` too: only where Life takes one.
+        let edits: [String] = context == .matter || (context == .chat && !card.canRevise) ? [] : quickEdits
         let busy: String? = isQuickEditWorking ? quickEditing : nil
         return DraftAnswerBar(
             ref: card.ref, context: context, answers: answers, destination: destination, state: state,
@@ -310,20 +312,22 @@ struct DraftCard: View {
         life.cards.beginDraftEdit(
             .init(
                 ref: card.ref, title: card.title, matter: card.matter, kind: .byWords,
-                cardVersion: isChat ? card.cardVersion : nil),
+                cardVersion: card.cardVersion),
             in: isChat ? card.chatTarget : nil)
     }
 
     /// A quick edit: on the chat page the card's own `revise` with its words (never Ask Life), else Ask Life's turn.
     private func quickEdit(_ label: String) {
+        // A new answer on this card: an earlier tap here (a failed Send) no longer says where it stands.
+        tapped = nil
         quickEditing = label
         usedQuickEdits.insert(label)
         if let sends, context == .chat {
-            let ref = card.ref
+            let (ref, cardVersion) = (card.ref, card.cardVersion)
             Task {
-                if case .answered(_, .failed) = await sends.reviseDraft(ref, words: label) {
-                    usedQuickEdits.remove(label)
-                }
+                // Gone only once Life took it; out of reach or refused, the chip stays to try again.
+                let end = await sends.reviseDraft(ref, words: label, cardVersion: cardVersion)
+                if !end.isTaken { usedQuickEdits.remove(label) }
             }
             return
         }
@@ -476,7 +480,8 @@ extension DraftCard {
                     requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
                     options: card.options, matter: card.conversationMatter, title: card.title,
                     handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt,
-                    edits: card.edits ?? [], revision: card.revision)
+                    edits: card.edits ?? [], revision: card.revision,
+                    isRevisable: card.draft != nil && !card.isLifesOwn)
             }
         }
     }
