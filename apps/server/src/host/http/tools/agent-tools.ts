@@ -114,8 +114,7 @@ const BLOCK_KINDS = Object.keys(BLOCKS)
   .join(", ");
 
 /**
- * His word about his registered agents, as an ask of the agent service; through the agent tool server, never on the main session itself, nor
- * opening an agent on his Mac (his app's alone). Kept as the main session's act only when the agent service did or took it: an
+ * His word about his registered agents, as an ask of the agent service; through the agent tool server, never on the main session itself. Kept as the main session's act only when the agent service did or took it: an
  * unconfirmed change is said in words alone.
  */
 export const CHANGE_REGISTERED_AGENT = sharedWrite({
@@ -127,9 +126,6 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
   run: async ({ said, ...change }, caller) => {
     if (caller.agent !== undefined && change.agent === caller.agent) {
       throw notDone("the main session never changes itself.");
-    }
-    if (!caller.canContinueOnMac && change.action === "continue_on_mac") {
-      throw notDone("only his app opens an agent on his Mac.");
     }
     const words = caller.hisWords(said);
     const ref = caller.askLifeRefOf("change_registered_agent", {
@@ -152,10 +148,10 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
     return done;
   },
   says: [
-    "His ask of the agent service: start on a matter (`step`; his words its brief), start a new agent (his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `hand_over`, `continue_on_mac` (his app only). The agent service acts within seconds; returns what it did or why not.",
+    "His ask of the agent service: start on a matter (`step`; his words its brief), start a new agent (his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `hand_over`. The agent service acts within seconds; returns what it did or why not.",
     [
       "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; his words, verbatim, reach the agent as its brief), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `effort`, else the agent service's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
-      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter` or the agent's `switch`); `continue_on_mac` (his app only). Through the agent tool server, never on the main session itself. Recorded as his ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not.",
+      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as his ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not.",
     ].join(" "),
   ],
 });
@@ -169,11 +165,11 @@ export const AGENT_TOOLS = [
     says: [
       "What his agents are doing (JSON): every agent the agent service keeps (active, stopped, ended in the last 7 days): its work, status, runtime and model, what it waits for, last turn, link, spending, what wakes it, and its `health`; `refused`, his changes the agent service refused in the last day; `agentService` and `helper`, whether the agent service runs. What waits on him: `read_pending_owner_requests`.",
       [
-        "What his agents are doing (JSON): every registered agent the agent service keeps (active, stopped, and those ended in the last 7 days): what it works on (its matter, or a project), status (running, waiting, stopped, ended), its runtime and model, what it waits for and until when, its last turn, its notes' first line, its link (opens its session) and what shows amber; `sessionOpenIn` (`claude_app`, `claude_code`, `terminal`: pi continued on his Mac), `sessionOpenSince` and `queued` (what waits for it, oldest first, at most 10, in words) while its",
-        "session is open outside the agent service, so its wakes wait until that lets go; `spending`, its current session's: `since`, `tokens`, `estimatedListPriceCost` (an amount at list price, basis `estimatedListPriceCost`, never metered), `meteredUsageCost` (on pi: what OpenRouter charged, basis `meteredUsageCost`), `hasCompleteCostData` and `provider` (claude, codex, openrouter: an agent on pi). `wakesOn`: what will wake it, exhaustively (each message or call it listens for, by person, chat, app or words; a payment; his answer to its open card;",
+        "What his agents are doing (JSON): every registered agent the agent service keeps (active, stopped, and those ended in the last 7 days): what it works on (its matter, or a project), status (running, waiting, stopped, ended), its runtime and model, what it waits for and until when, its last turn, its notes' first line, its link (opens its session) and what shows amber;",
+        "`spending`, its current session's: `since`, `tokens`, `estimatedListPriceCost` (an amount at list price, basis `estimatedListPriceCost`, never metered), `meteredUsageCost` (on pi: what OpenRouter charged, basis `meteredUsageCost`), `hasCompleteCostData` and `provider` (claude, codex, openrouter: an agent on pi). `wakesOn`: what will wake it, exhaustively (each message or call it listens for, by person, chat, app or words; a payment; his answer to its open card;",
         "anything near its matter), `statusSince`, and `switch` (its latest runtime switch while under way or within an hour of settling: `ask`, `to`, `phase` `starting`/`waiting`/`done`/`failed`, `reason`, `at`). `refused`: his changes (`change_registered_agent`) the agent service refused in the last day, and why.",
-        "`health` on each agent and on the answer (the agent service's own): `verdict` `fine`, `attention` or `broken`, and `why`, plain lines, broken first: its runtime can't run, it never started, failed turns, held open outside the agent service with its wakes waiting, not listening (events unheard), listed in his Claude app but not in its Life Agents group; for",
-        "the agent service: off, its helper down, the main session missing, the Life plugin off. `agentService` says whether the agent service is on and readable, `helper` whether it runs. What waits on him: `read_pending_owner_requests`.",
+        "`health` on each agent and on the answer (the agent service's own): `verdict` `fine`, `attention` or `broken`, and `why`, plain lines, broken first: its runtime can't run, it never started, failed turns, not listening (events unheard); for",
+        "the agent service: off, its helper down, the main session missing. `agentService` says whether the agent service is on and readable, `helper` whether it runs. What waits on him: `read_pending_owner_requests`.",
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],

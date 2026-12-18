@@ -1,4 +1,3 @@
-import { lastEndOnSession } from "../../agent-service-reads/agent-reads";
 import type {
   AgentRow,
   AssignmentRow,
@@ -37,16 +36,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
-import {
-  hasPendingContinue,
-  openSessions,
-  takeBackIfLeft,
-} from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -175,29 +168,12 @@ async function isRefusedOnItsMatter(
 }
 
 /**
- * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`):
- * a spend-only turn of what its file holds after the session's last row, an agent service turn's or an earlier spend's, so nothing
- * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
- */
-function recordSpentOnMac(agentService: AgentService, a: AgentRow) {
-  const read = runtimeFor(agentService, a.runtime)?.readSpentSince;
-  if (!(a.session && read)) {
-    return;
-  }
-  const since = lastEndOnSession(agentService.db, a.id, a.session) ?? "";
-  recordSpendTurn(agentService.db, a, read(a.session, since));
-}
-
-/**
  * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
  * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
  */
 async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   const { db } = agentService;
-  if (hasPendingContinue(db, a.id)) {
-    return false;
-  }
   const runtime = runtimeFor(agentService, a.runtime);
   // null: the runtime can't say; the send then tells.
   const state =
@@ -205,17 +181,8 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       ? await runtime.state(a.session).catch(() => null)
       : "gone";
   if (state === "running") {
-    // A due wake on a session open outside the agent service (his app, a terminal) waits until it lets go: said once per opening.
-    const key = `${a.id} ${a.session}`;
-    if (!openSessions.has(key)) {
-      openSessions.add(key);
-      log("agent-service.session_open", { agent: a.id, runtime: a.runtime });
-    }
-    await takeBackIfLeft(a);
+    // A due wake on a session another process holds waits until it lets go.
     return false;
-  }
-  if (openSessions.delete(`${a.id} ${a.session}`)) {
-    recordSpentOnMac(agentService, a);
   }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.

@@ -26,7 +26,7 @@ import { markTurnBegun } from "./settle-agent-turn";
 // across restart, versioned card re-answers behind the public event ID, question lifetime across failed unbegun turns,
 // spend-approval wait binding, and wedged begun-turn recovery. Made-up fixtures only.
 
-test("a new session whose process is gone before its run ended is listed in his app, and its turn settles with real usage", async () => {
+test("a new session whose process is gone before its run ended settles its turn with real usage", async () => {
   const { agentService } = setup();
   const exited = Promise.withResolvers<void>();
   const done = Promise.withResolvers<{
@@ -53,17 +53,10 @@ test("a new session whose process is gone before its run ended is listed in his 
       },
     });
   });
-  const listGate = Promise.withResolvers<void>();
-  let listStarted = false;
-
   const rt = sessionRuntime(
     {
       block: () => Promise.resolve(undefined),
       link: (ref) => `test://${ref}`,
-      listInApp: async () => {
-        listStarted = true;
-        await listGate.promise;
-      },
       readExchanges: () => Promise.resolve([]),
       readSessionState: () => Promise.resolve("idle"),
     },
@@ -92,9 +85,6 @@ test("a new session whose process is gone before its run ended is listed in his 
   expect(turn?.begun_at).not.toBeNull();
   // Process exit drives the 2-hop run.ended chain.
   exited.resolve();
-  await flush();
-  expect(listStarted).toBe(true);
-  listGate.resolve();
   await flush();
   expect(await rt.state("sess_list_race")).toBe("idle");
   expect(turnOf(agentService.db, turn?.id ?? 0)?.outcome).toBe("default_wait");

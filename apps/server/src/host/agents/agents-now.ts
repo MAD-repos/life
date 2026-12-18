@@ -12,7 +12,6 @@ import {
 import type {
   AgentRow,
   AssignmentRow,
-  EventRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -23,7 +22,6 @@ import {
   filtersOf,
   MAX_ACTIVE,
   modelOf,
-  queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   isWaitingSwitch,
@@ -35,29 +33,6 @@ import {
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import type { AgentRole } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { isOwnLife } from "../../core/platform";
-import { capabilitiesOf } from "../../core/runtimes";
-import { isUsingOwnerClaudeLogin } from "../../core/settings";
-import {
-  CONVERSATION_RECORDED,
-  PAYMENT_BOOKED,
-  STAY_ARRIVED,
-} from "../../events/event-channels";
-import {
-  ASK_TOLD,
-  CALL_ENDED,
-  DRAFT_CONTESTED,
-  DRAFT_KEPT,
-  MAIN_QUESTION,
-  MATTER_HANDED_BACK,
-  MESSAGE_RECEIVED,
-  OWNER_REQUEST_ANSWERED,
-  OWNER_REQUEST_LAPSED,
-  OWNER_REQUEST_REVISION_ASKED,
-  OWNER_REQUEST_WITHDRAWN,
-  REPLY_REACTED,
-  WORK_REPORTED,
-} from "../../events/events";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
@@ -65,16 +40,8 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import type { WaitFilter } from "../../records/registered-agent";
 import type { ProjectedAgentStatus } from "../../wire/agent-status";
-import { MATTER_WOKE } from "../matters/matter-waits";
 import type { Health, HealthFacts } from "./agent-health";
 import { agentHealthOf } from "./agent-health";
-import { readClaudeAppListing } from "./claude-app-listing";
-import type { OpenSessionRecord, SessionOpenIn } from "./open-session-records";
-import {
-  OPEN_IN_WORDS,
-  readOpenSessionRecords,
-  sessionOpenInOf,
-} from "./open-session-records";
 
 // A registered agent as read now (`AgentNow`), from the agent service's store: what it works on, where it stands, what it waits
 // for, its last turn and what shows amber; for every reader of agents (the connector, the report, the status). Bounded
@@ -159,15 +126,9 @@ export interface AgentNow {
   notStarted: string | null;
   /** How it ended, when it did. */
   outcome: string | null;
-  /** While its session is open outside the agent service: what waits for it there, oldest first, at most `QUEUED_SHOWN`, in words (`queuedWordsOf`). */
-  queued?: string[];
   /** Its standing role (`main`), or null for any worker. */
   role: AgentRole | null;
   runtime: string;
-  /** Where its session is open outside the agent service while it waits (his Claude app, Claude Code elsewhere): its wakes wait until that lets go (`isSessionOpen`); null when it is not. */
-  sessionOpenIn: SessionOpenIn | null;
-  /** Since when that process has held it open. */
-  sessionOpenSince: string | null;
   status: ProjectedAgentStatus;
   /** When its current status began: its open turn's start (running), its last turn's end (waiting), its end (ended, handed over), its stop (stopped); null for a stopped agent stopped before its stop time was stored, or one with no turn yet. */
   statusSince: string | null;
@@ -217,47 +178,6 @@ function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
 
 const headOf = (s: string): string => s.split("\n")[0]?.slice(0, 160) ?? "";
 
-/** How many queued events an open session's read says (`AgentNow.queued`). */
-const QUEUED_SHOWN = 10;
-/** A queued event's name in his words, beside its chat when it has one. */
-const QUEUED_WORDS: Record<string, string> = {
-  [ASK_TOLD]: "what you said for it",
-  [CALL_ENDED]: "a call that ended",
-  [CONVERSATION_RECORDED]: "a recorded conversation",
-  [OWNER_REQUEST_ANSWERED]: "your answer to its card",
-  [OWNER_REQUEST_LAPSED]: "its card, lapsed",
-  [OWNER_REQUEST_REVISION_ASKED]: "your change to its card",
-  [OWNER_REQUEST_WITHDRAWN]: "its card, withdrawn",
-  [DRAFT_CONTESTED]: "a draft held back",
-  [DRAFT_KEPT]: "a draft kept",
-  [MAIN_QUESTION]: "a question from the main session",
-  [MATTER_HANDED_BACK]: "its matter, handed back",
-  [MATTER_WOKE]: "news on its matter",
-  [MESSAGE_RECEIVED]: "a message",
-  [PAYMENT_BOOKED]: "a payment",
-  [REPLY_REACTED]: "your reaction to its reply",
-  [WORK_REPORTED]: "another agent's result",
-  [STAY_ARRIVED]: "your arrival somewhere",
-};
-
-/** What waits for an agent whose session is open on his Mac (`AgentNow.queued`): its queued events `events`, oldest first, each in words, with the chat's name and app its payload carries. Pure. */
-export const queuedWordsOf = (
-  events: Pick<EventRow, "name" | "payload">[]
-): string[] =>
-  events.slice(0, QUEUED_SHOWN).map((e) => {
-    const p = JSON.parse(e.payload) as { chatName?: string; source?: string };
-    const words = QUEUED_WORDS[e.name] ?? e.name;
-    const where = [
-      typeof p.chatName === "string" &&
-        p.chatName.length > 0 &&
-        `in ${p.chatName}`,
-      typeof p.source === "string" && p.source.length > 0 && `(${p.source})`,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    return where ? `${words} ${where}` : words;
-  });
-
 /** What shows amber for `a` on its assignment `s` (`AgentNow.amber`): nothing unless it is active. */
 function amberOf(
   a: AgentRow,
@@ -265,13 +185,11 @@ function amberOf(
   last: TurnRow | undefined,
   open: TurnRow | null,
   dropped: number,
-  now: number,
-  openIn: SessionOpenIn | null
+  now: number
 ): string[] {
   const f = flagsOf(agentWaitOf(a, s), open, dropped, now);
   return a.status === "active"
     ? [
-        ...(openIn ? [`session open in ${OPEN_IN_WORDS[openIn]}`] : []),
         ...(f.defaultWait ? ["default wait"] : []),
         ...(f.late ? ["deadline late"] : []),
         ...(f.silent ? ["turn silent over an hour"] : []),
@@ -304,13 +222,11 @@ function subjectPartOf(
     isForWakes,
     last,
     now,
-    openIn,
     status,
   }: {
     isForWakes: boolean;
     last: TurnRow | undefined;
     now: number;
-    openIn: SessionOpenIn | null;
     status: AgentNow["status"];
   }
 ) {
@@ -343,7 +259,7 @@ function subjectPartOf(
     ? readMatterById(readMergedInto()(s.matter_id))
     : undefined;
   return {
-    amber: amberOf(a, s, last, open, dropped, now, openIn),
+    amber: amberOf(a, s, last, open, dropped, now),
     assignment: s.id,
     chatsSeen:
       isForWakes && status === "waiting" ? seenChatsOf(db, s, filters) : {},
@@ -353,21 +269,16 @@ function subjectPartOf(
     matterId: s.matter_id,
     notes: storedMatter ? headOf(renderMatterDocument(storedMatter)) : "",
     notStarted: s.why_not_started,
-    ...(openIn ? { queued: queuedWordsOf(queuedEvents(db, s.id)) } : {}),
     wait: waitOf(a, s),
   };
 }
 
-/** What every agent's read takes from beyond its rows, read once per call: Claude's live session records, why each runtime can't run (`runtime_block`), and how his Claude app lists sessions. */
+/** What every agent's read takes from beyond its rows, read once per call: why each runtime can't run (`runtime_block`). */
 interface Around {
-  app: ReturnType<typeof readClaudeAppListing>;
   blocks: ReturnType<typeof runtimeBlocksOf>;
-  records: Map<string, OpenSessionRecord>;
 }
-const readAround = (db: Database, isForWakes: boolean): Around => ({
-  app: isForWakes && isUsingOwnerClaudeLogin() ? readClaudeAppListing() : null,
+const readAround = (db: Database): Around => ({
   blocks: runtimeBlocksOf(db),
-  records: readOpenSessionRecords(),
 });
 
 /** Agent `a`'s health (`agentHealthOf`) from its read so far and what the call read around it. */
@@ -376,28 +287,18 @@ function healthOf(
   a: AgentRow,
   around: Around,
   now: number,
-  f: Pick<HealthFacts, "amber" | "notStarted" | "sessionOpenIn" | "status"> & {
-    record: OpenSessionRecord | undefined;
-  }
+  f: Pick<HealthFacts, "amber" | "notStarted" | "status">
 ) {
-  const isListed =
-    capabilitiesOf(a.runtime)?.canListInHisClaudeApp &&
-    typeof a.session === "string" &&
-    a.session.length > 0 &&
-    isOwnLife() &&
-    isUsingOwnerClaudeLogin();
   const home = runtimeFallbackOf(db, a.id);
   const homeBlock = home && around.blocks[home];
   const isActive = f.status === "running" || f.status === "waiting";
   return agentHealthOf(
     {
       ...f,
-      app: isListed ? (around.app?.(a.session ?? "") ?? null) : null,
       failedInARow: failedInARowOf(db, a.id),
       fellBack: homeBlock ? `${home} can't run (${homeBlock})` : null,
       runtime: a.runtime,
       runtimeBlock: around.blocks[a.runtime],
-      sessionOpenSince: f.record?.since ?? null,
       waitingSince: isActive ? waitingSinceOf(db, a.id) : undefined,
     },
     now
@@ -439,23 +340,14 @@ function nowOf(
   around: Around,
   on?: AssignmentRow
 ): AgentRead {
-  const { records } = around;
   const last = latestTurnOfAgent(db, a.id);
   const waiting = last && !last.ended_at ? "running" : "waiting";
   const status = a.status === "active" ? waiting : a.status;
-  // Open elsewhere only while it waits: a turn of the agent service's own runs it.
-  const record =
-    status === "waiting" &&
-    typeof a.session === "string" &&
-    a.session.length > 0
-      ? records.get(a.session)
-      : undefined;
-  const openIn = record ? sessionOpenInOf(record) : null;
   const subject = subjectPartOf(
     db,
     a,
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
-    { isForWakes, last, now, openIn, status }
+    { isForWakes, last, now, status }
   );
   const runtimeSwitch = switchOf(db, a.id, now);
   return {
@@ -463,8 +355,6 @@ function nowOf(
     health: healthOf(db, a, around, now, {
       amber: subject.amber,
       notStarted: subject.notStarted,
-      record: openIn ? record : undefined,
-      sessionOpenIn: openIn,
       status,
     }),
     ...modelOf(a),
@@ -481,8 +371,6 @@ function nowOf(
     outcome: a.outcome,
     role: a.role,
     runtime: a.runtime,
-    sessionOpenIn: openIn,
-    sessionOpenSince: openIn ? (record?.since ?? null) : null,
     status,
     statusSince: statusSinceOf(a, status, last),
     ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
@@ -501,7 +389,7 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
     ...stoppedAgents(db, MAX_ACTIVE),
     ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
   ];
-  const around = readAround(db, isForWakes);
+  const around = readAround(db);
   return rows.map((a) => nowOf(db, a, now, isForWakes, around));
 }
 
@@ -517,7 +405,7 @@ export function agentsOnMatter(
 ) {
   const rows = agentRowsOnMatter(db, matter);
   const seen = new Set<string>();
-  const around = readAround(db, isForWakes);
+  const around = readAround(db);
   return rows
     .filter((r) => !seen.has(r.id) && seen.add(r.id))
     .slice(0, MAX_ACTIVE + PAST_SHOWN)

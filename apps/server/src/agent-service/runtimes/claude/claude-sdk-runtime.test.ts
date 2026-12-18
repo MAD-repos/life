@@ -16,8 +16,6 @@ import type {
 import { RULES_HEADING } from "../../../core/life-names";
 import { AGENT_ACTS } from "../../../core/paths";
 import { readSettings, setSettings } from "../../../core/settings";
-import { readIsLifePluginOn } from "../../../host/agents/claude-app-listing";
-import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import {
   TEST_LAUNCH_WITHIN_MS,
@@ -42,7 +40,7 @@ import {
   windowOfSession,
 } from "./claude-result-hook";
 import { claudeSdkRuntime } from "./claude-sdk-runtime";
-import { continueInClaudeApp, transcriptOf } from "./claude-sessions";
+import { transcriptOf } from "./claude-sessions";
 
 const agent: Agent = {
   power: "full",
@@ -124,17 +122,6 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
       );
       statusAs({ email: "Sam@Example.com", loggedIn: true });
       expect(await readClaudeBlock(program)).toBeUndefined();
-      // A live record of the agent service's login is read beside his default login's.
-      mkdirSync(join(configDir, "sessions"));
-      writeFileSync(
-        join(configDir, "sessions", `${process.pid}.json`),
-        JSON.stringify({ pid: process.pid, sessionId: "sess-9" })
-      );
-      expect(readOpenSessionRecords().get("sess-9")?.pid).toBe(process.pid);
-      // His Claude app reads only the default login's sessions.
-      await expect(continueInClaudeApp(agent, "sess-9")).rejects.toThrow(
-        "another Claude account"
-      );
       const opts = await readClaudeQueryOptions(agent, {
         isOwn: true,
         program,
@@ -151,7 +138,7 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
   TEST_RUNTIME_TIMEOUT_MS
 );
 
-test("claude-login-app-link: on the agent service's own Claude login his app sees none of its sessions: no link, no opening, the plugin read from that login", async () => {
+test("claude-login-app-link: on the agent service's own Claude login his app sees none of its sessions: no link", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-login-link-"));
   writeFileSync(
     join(dir, "settings.json"),
@@ -175,10 +162,6 @@ test("claude-login-app-link: on the agent service's own Claude login his app see
     const run = await rt.start(agent, "brief");
     await run.ended;
     expect(run.link).toBe("");
-    await expect(continueInClaudeApp(agent, run.ref)).rejects.toThrow(
-      "another Claude account"
-    );
-    expect(readIsLifePluginOn()).toBe(true);
   } finally {
     setSettings({ agentService: agentService ?? null });
   }

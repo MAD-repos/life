@@ -263,7 +263,6 @@ class DeskFamilyInventory(unittest.TestCase):
             "apps/ios/LifeWire/Sources/LifeWire/Cards/RequestThreadItem.swift": (
                 "  private enum CodingKeys: String, CodingKey { case ref, decision, isOpen }\n"
             ),
-            "apps/claude-plugin/hooks/life.ts": '  return { decision: "allow" };\n',
             "apps/server/src/host/agents/action-log.ts": '  const v = read.state === "ok" ? read.value : null;\n',
             "apps/server/src/other/uncertain.ts": (
                 "  const doorsCount = check(doors);\n"
@@ -290,7 +289,6 @@ class DeskFamilyInventory(unittest.TestCase):
         # Provider / unrelated items excluded from active
         unrelated_domain = {(p, tok, why) for p, _, _, tok, why, _ in res["classified"]["unrelated_domain"]}
         self.assertIn(("scripts/doors/merge-pr.ts", "doors", "merge-door-scripts"), unrelated_domain)
-        self.assertIn(("apps/claude-plugin/hooks/life.ts", "decision", "claude-hook-verdict"), unrelated_domain)
         unrelated_words = {(p, tok, why) for p, _, _, tok, why, _ in res["classified"]["unrelated_word"]}
         self.assertIn(("apps/server/src/host/agents/action-log.ts", 'state === "ok"', "non-network-reach-ok"), unrelated_words)
         # Contextual uncertain hits remain visible for investigation

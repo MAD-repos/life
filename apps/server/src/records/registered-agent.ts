@@ -211,7 +211,7 @@ export type TurnOutcome =
  * start one (on a matter's `steps`, its anchors, which go to the worker that takes the matter, `selectWorkerOf`; with
  * none, a new worker), stop, resume, re-point (onto a matter's `steps`), rename (`name`), change its
  * model, move (`hand_over`: a matter's `steps` to a new agent on a `runtime` or to the `agent` he names; or an `agent`
- * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The agent service applies it once (`agent-service/moves/agent-changes.ts`, a move in `agent-service/moves/agent-moves.ts`).
+ * to a `runtime`). The agent service applies it once (`agent-service/moves/agent-changes.ts`, a move in `agent-service/moves/agent-moves.ts`).
  */
 export const AgentChange = z
   .object({
@@ -223,7 +223,6 @@ export const AgentChange = z
       "rename",
       "change_model",
       "hand_over",
-      "continue_on_mac",
     ]),
     agent: z
       .string()

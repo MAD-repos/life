@@ -23,8 +23,6 @@
       "outcome": null,
       "role": null,
       "runtime": "claude",
-      "sessionOpenIn": null,
-      "sessionOpenSince": null,
       "status": "running",
       "statusSince": "2026-10-13T09:00:00.000Z",
       "title": "Get Gran's watch mended",
@@ -72,8 +70,6 @@
       "outcome": null,
       "role": null,
       "runtime": "claude",
-      "sessionOpenIn": null,
-      "sessionOpenSince": null,
       "status": "waiting",
       "statusSince": "2026-10-14T09:00:00.000Z",
       "title": "Get Gran's watch mended",
@@ -163,5 +159,5 @@
     "why": ["No main session: Ask Life can't answer."]
   },
   "helper": "running",
-  "version": "1fea46a6ffa407c2"
+  "version": "9529337e53b88d6b"
 }

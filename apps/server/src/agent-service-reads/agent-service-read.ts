@@ -115,11 +115,10 @@ export const MAIN_ASK = "main_ask";
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 
-/** A spend-only turn's causes: his own run of a session on his Mac (`recordSpendTurn`), and Life's compactions of the main session, recorded until 17 Dec 2026. */
+/** A spend-only turn's cause: Life's compactions of the main session, recorded until 17 Dec 2026. */
 export const COMPACTION = "compaction";
-export const CONTINUED_ON_MAC = "continued_on_mac";
 /** A turn row's condition for "a turn the agent service ran": every row but a spend-only turn, which only spending reads. */
-export const AGENT_SERVICE_RUN = `cause not in ('${COMPACTION}', '${CONTINUED_ON_MAC}')`;
+export const AGENT_SERVICE_RUN = `cause not in ('${COMPACTION}')`;
 
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";

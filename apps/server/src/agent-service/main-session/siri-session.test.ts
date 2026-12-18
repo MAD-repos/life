@@ -22,7 +22,6 @@ import {
 } from "../../wire/main-session-wire";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { sessionAgentFor } from "../assignments/session-agent";
-import { continueOnMac } from "../moves/continue-on-mac";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import type { RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -272,7 +271,7 @@ describe("the Siri session's limits", () => {
     expect(await statusAt("mcp", key)).toBe(401);
   });
 
-  it("is no worker, takes no one's words and never opens on his Mac", async () => {
+  it("is no worker and takes no one's words", async () => {
     await (await handed("Hi?", "k1")).says("Hi.");
     const { db } = t.agentService;
     const a = siriAgent();
@@ -284,9 +283,6 @@ describe("the Siri session's limits", () => {
         "Do it"
       )
     ).toMatchObject({ error: expect.stringContaining("Not done") });
-    expect(await continueOnMac(t.agentService, a.id)).toEqual({
-      error: "the Siri session only answers Siri",
-    });
   });
 });
 

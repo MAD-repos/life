@@ -17,7 +17,7 @@ import { submitRequestAtConnector } from "./submit-request-for-owner";
  * current or recent asks, requiring a match for a literal save); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
  * as the main session's answer (nothing elsewhere); `submitRequestForOwner`, a request submitted on behalf of this caller (`submit_request_for_owner`);
  * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
- * `canContinueOnMac`, it may open an agent on his Mac (his app's alone); `needsTapConfirm`, a revoke waits on his
+ * `needsTapConfirm`, a revoke waits on his
  * "Are you sure?" tap (the connector's); `byOf`, who a chat mark is by (an app, or his words); `askedVia`, how a to-do
  * change was asked (a chat at the connector, or Ask Life).
  */
@@ -30,7 +30,6 @@ export interface WriteCaller extends Caller {
     detail: Record<string, unknown>
   ) => string | undefined;
   byOf: (said: string | undefined) => ChatMarksBy;
-  canContinueOnMac: boolean;
   hisWords: (said: string | undefined, mode?: "act" | "quote") => string;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
@@ -184,7 +183,6 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   byOf: () => ({
     clientId: call.reader.kind === "app" ? call.reader.clientId : "",
   }),
-  canContinueOnMac: true,
   hisWords: (said) => said ?? "",
   isSpoken: () => false,
   needsTapConfirm: true,

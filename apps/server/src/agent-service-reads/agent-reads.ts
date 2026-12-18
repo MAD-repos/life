@@ -158,14 +158,6 @@ export const sessionOpeningOf = (
     )
     .get(agent, session) ?? undefined;
 
-/** When the last turn row of agent `id` on session `session` ended, a spend-only turn's too; none before one. */
-export const lastEndOnSession = (db: Database, id: string, session: string) =>
-  db
-    .query<{ at: string | null }, [string, string]>(
-      "select max(ended_at) as at from turn where agent_id = ? and session = ?"
-    )
-    .get(id, session)?.at ?? undefined;
-
 /** Agent `id`'s last turn, open or not. */
 export const latestTurnOfAgent = (db: Database, id: string) =>
   db
@@ -370,15 +362,6 @@ export const firstThreadEntryOfTurn = (
     )
     .get(turn);
 
-export const agentSessionReferences = (
-  db: Database
-): { agentId: string; ref: string }[] =>
-  db
-    .query<{ agentId: string; ref: string }, []>(
-      "select agent_id as agentId, ref from session union select id, session from agent where session is not null"
-    )
-    .all();
-
 export const unsettledInactiveAgentTurns = (
   db: Database
 ): { cause: string; id: number }[] =>
@@ -387,21 +370,6 @@ export const unsettledInactiveAgentTurns = (
       "select t.id, t.cause from turn t join agent a on a.id = t.agent_id where t.ended_at is null and t.outcome is not null and a.status <> 'active'"
     )
     .all();
-
-/** Reads two named cursors from `cursor` in one indexed lookup. */
-export const readCursorPair = (
-  db: Database,
-  first: string,
-  second: string
-): Map<string, string> =>
-  new Map(
-    db
-      .query<{ name: string; value: string }, [string, string]>(
-        "select name, value from cursor where name in (?, ?)"
-      )
-      .all(first, second)
-      .map((row): [string, string] => [row.name, row.value])
-  );
 
 export const recoverableAgentTurns = (
   db: Database,

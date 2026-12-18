@@ -121,24 +121,6 @@ Capability: Delegation
 - **WHEN** the owner attempts to take a closed matter
 - **THEN** Life will leave it closed.
 
-### Requirement: LIFE-J059 Continue an agent session on the computer and release it
-
-Life SHALL coordinate a supported agent session between Life and the computer.
-
-Capability: Delegation
-
-[Implementation and checks](evidence.md#life-j059)
-
-#### Scenario: Limit · The owner requests continuation while its turn is running
-
-- **WHEN** the owner requests continuation while its turn is running
-- **THEN** Life will refuse the handoff without opening a second session.
-
-#### Scenario: The session is open on the computer
-
-- **WHEN** the session is open on the computer
-- **THEN** Life will hold its wakes and allow them to resume when released.
-
 ### Requirement: LIFE-J050 Resume work on a reply, a visit or a payment
 
 Life SHALL resume waiting work only for an eligible event.

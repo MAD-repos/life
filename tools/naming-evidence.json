@@ -42,12 +42,6 @@
     },
     "sha256": "93acba08e35f5f56daac3f0ff7de5c71c9921d2ef06a583c9b3403d361c50751"
   },
-  "apps/server/src/agent-service/registered-agent-tools/life-plugin.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "197f49b6bfa9f4904db4f6bb44dd66aa20be28f811337ad1a18a86ba7c95d032"
-  },
   "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": {
     "contracts": {
       "n4-decision-payload": "stable-event-or-idempotency-key"

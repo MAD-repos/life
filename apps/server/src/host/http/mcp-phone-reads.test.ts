@@ -61,8 +61,6 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     outcome: null,
     role: null,
     runtime: "claude",
-    sessionOpenIn: null,
-    sessionOpenSince: null,
     status: "running" as const,
     statusSince: "2026-10-13T09:00:00.000Z",
     title: "Get Gran's watch mended",

@@ -204,28 +204,6 @@ private struct AnyAgents: Decodable {
     #expect(try agent("running").rowLine(locale: english, timeZone: utc) == "Working")
 }
 
-@Test func aWaitingAgentWhoseSessionIsOpenInHisAppSaysSoOnItsRow() throws {
-    let json = """
-        {"id":"a","title":"t","status":"waiting","runtime":"claude","link":null,"notes":"","outcome":null,
-         "notStarted":null,"project":null,"matter":null,"wait":null,"statusSince":null,"wakesOn":[],
-         "amber":["session open in your Claude app"],"sessionOpenIn":"claude_app",
-         "sessionOpenSince":"2026-11-22T09:12:00.000Z"}
-        """
-    let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
-    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open in your Claude app since 09:12")
-}
-
-@Test func aWaitingAgentContinuedInTerminalSaysItIsOpenOnHisComputer() throws {
-    let json = """
-        {"id":"a","title":"t","status":"waiting","runtime":"pi","link":null,"notes":"","outcome":null,
-         "notStarted":null,"project":null,"matter":null,"wait":null,"statusSince":null,"wakesOn":[],
-         "amber":["session open in Terminal on your Mac"],"sessionOpenIn":"terminal",
-         "sessionOpenSince":"2026-11-22T14:05:00.000Z"}
-        """
-    let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
-    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your computer since 14:05")
-}
-
 @Test func aNarrowedLineSaysItsAccountAndChatKindUnderIt() throws {
     let mail = try clause(#"[{"kind":"message","calls":false,"account":"work@example.com","words":"invoice"}]"#)
     #expect(mail.aside == "To work@example.com")

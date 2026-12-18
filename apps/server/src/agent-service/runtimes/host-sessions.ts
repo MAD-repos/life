@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
@@ -7,7 +7,6 @@ import { log } from "../../core/log";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { HAS_LOGIN_SHELL } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { TERMINAL_ENTRYPOINT } from "../../host/agents/open-session-records";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
@@ -136,27 +135,4 @@ export async function isRunByAnother(args: string[], own?: Set<number>) {
     throw new Error(`pgrep: ${stderr}`);
   }
   return stdout.split("\n").some((pid) => pid.trim() && !mine.has(Number(pid)));
-}
-
-/** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */
-const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;
-
-/**
- * Whether open-session record `r`'s pid still runs its runtime holder, so a record outliving its process (its pid
- * reused) never ends another: Life's Terminal launcher by its script in the command line, Claude by its program's own
- * name (`comm`), never words anywhere in a command line. One `ps` read.
- */
-export async function isSessionHolder(r: { entrypoint: string; pid: number }) {
-  const isTerminal = r.entrypoint === TERMINAL_ENTRYPOINT;
-  const { stdout } = await exec([
-    "ps",
-    "-o",
-    isTerminal ? "command=" : "comm=",
-    "-p",
-    String(r.pid),
-  ]);
-  const line = stdout.trim();
-  return isTerminal
-    ? TERMINAL_LAUNCHER.test(line)
-    : basename(line) === "claude";
 }

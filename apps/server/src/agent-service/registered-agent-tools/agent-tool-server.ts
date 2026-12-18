@@ -4,7 +4,6 @@ import {
   parseGuardBody,
   parseSpend,
 } from "../../../../claude-plugin/agent-tool-wire";
-import { agentSessionReferences } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -48,7 +47,6 @@ import {
   revokeTurnCredential,
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
-  writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
@@ -56,8 +54,7 @@ import { isReadsOnlyAgent } from "./registered-agent-tool";
 
 // The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(agentServiceKey, its id)` (`session-tool-credentials.ts`):
-// derived, given to the sessions the agent service starts in the runtime's environment, and to the Life plugin, for a session of
-// the agent he opens himself, in that session's session credential file (`writeSessionToolCredentialFile`). Its other path is the main session's
+// derived, given to the sessions the agent service starts in the runtime's environment. Its other path is the main session's
 // (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key. It is the one MCP bridge of the
 // sessions the agent service starts: their agent tool server and the connector's reads (`READS_SERVER`), on every runtime alike.
 
@@ -371,16 +368,8 @@ async function servedOnce(
   return new Response(body, res);
 }
 
-/** Writes the session credential file of every session the agent service recorded (`writeSessionToolCredentialFile`): those it started before they existed too. */
-export function writeSessionToolCredentials(agentService: AgentService) {
-  for (const s of agentSessionReferences(agentService.db)) {
-    writeSessionToolCredentialFile(s.agentId, s.ref);
-  }
-}
-
-/** Serves the agent tool server on loopback (`AGENT_TOOL_PORT`), its sessions' agent tool server files written first (`writeSessionToolCredentials`). */
+/** Serves the agent tool server on loopback (`AGENT_TOOL_PORT`). */
 export function startAgentToolServer(agentService: AgentService) {
-  writeSessionToolCredentials(agentService);
   Bun.serve({
     development: false,
     fetch: agentToolRequestHandler(agentService),

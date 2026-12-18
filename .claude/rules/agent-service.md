@@ -112,8 +112,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - An agent wakes on a Matter on his Start, arrival, or watch match; unattended dispatch checks the `SECURITY.md` known-person / owner-authored trust boundary (`isMatterAuthorizedForUnattendedWork`, `memory/matters/matter-subject.ts`) and configured spending limits. Periodic automatic assignment is retired.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never assigned automatically, offered or interrupted about, and its agent wakes only on
-  his own words or answer, handed them alone; the rest waits. Only his hand-back returns it: never idle time or
-  `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
+  his own words or answer, handed them alone; the rest waits. Only his hand-back returns it, never idle time. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `agent-service/wakes/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refusalOf`, the agent tool server's one read-only rule), and his ask for a change (`forward_owner_ask_to_agent` `redraft`) withdraws the matter's
   pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
@@ -144,7 +143,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the agent tool server's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `pi/` (Codex agents return on the embedded T3, `plan/2026-12-18-t3-cutover.md`). `agent-service/moves/` is where an
-  agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
+  agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The agent service's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
@@ -218,9 +217,8 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 
 - Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `claude-sessions.ts`). One
   session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
-- Each fresh Claude session is listed in his app's sidebar once (`listInApp`); the import starts no process.
-- It comes to the front only on his "Continue on your Mac" (`agent-service/moves/continue-on-mac.ts`), guard loaded.
-- A holder quiet 10 minutes when a wake is due (the main session: always) is ended (`takeBackIfLeft`).
+- Taking over an agent's session on his Mac (Continue on your Mac, the Claude app's sidebar listing, the plugin's
+  manual-session hooks) is retired (his ruling of 18 Dec 2026); it returns through T3 (#3502).
 
 ## Hearing a conversation
 

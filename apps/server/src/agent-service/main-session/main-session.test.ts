@@ -426,15 +426,6 @@ test("on his words the main session acts through its agent tool server: each act
           said: "then stop it",
         }
       );
-      results.mac = await callRegisteredAgentTool(
-        id,
-        "change_registered_agent",
-        {
-          action: "continue_on_mac",
-          agent: other,
-          said: "then stop it",
-        }
-      );
       await act("change_registered_agent", {
         action: "stop",
         agent: other,
@@ -466,7 +457,6 @@ test("on his words the main session acts through its agent tool server: each act
   }
   expect(results.notHis).toContain("Not done");
   expect(results.self).toContain("never changes itself");
-  expect(results.mac).toContain("only his app");
   expect(results.noSaid).not.toContain("Not done");
   expect(results.withdraw).not.toContain("Not done");
   expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(

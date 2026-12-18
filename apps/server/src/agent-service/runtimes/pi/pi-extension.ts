@@ -292,7 +292,7 @@ export const withInForceOf = (
 /** The line between Life's record and pi's summary of the talk, in a compaction's summary. */
 const TALK_LINE = "What the session did, summarized:";
 
-/** Reads `url` as text, the plugin's fetch (`session-tools.ts`). */
+/** Reads `url` as text, as the agent tool server's wire expects (`Fetch`). */
 const fetchText = async (
   url: string,
   init?: { body?: string; headers?: Record<string, string>; method?: string }

@@ -152,8 +152,8 @@
           "id": "delegate",
           "title": "Delegate and stay in control",
           "summary": "Agents · event waits · paid runs · takeover · activity history",
-          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can approve a capped Apify run, and ask Life directly to fix a memory mistake or draft a feedback email. Taking over holds automatic events until you hand work back. Mac continuation depends on the runtime.",
-          "journeys": ["J049", "J050", "J037", "J006", "J059", "J051"],
+          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can approve a capped Apify run, and ask Life directly to fix a memory mistake or draft a feedback email. Taking over holds automatic events until you hand work back.",
+          "journeys": ["J049", "J050", "J037", "J006", "J051"],
           "related": ["budget", "rules"]
         }
       ]
@@ -215,7 +215,6 @@
       "apps/server/src/memory/units/unit-writer.test.ts",
       "apps/server/src/memory/people/voice-guesses.test.ts",
       "apps/server/src/memory/owner-requests/send-crash.test.ts",
-      "apps/server/src/agent-service/moves/mac-session-handoff.test.ts",
       "apps/server/src/agent-service/main-session/main-session-steer.test.ts"
     ]
   }

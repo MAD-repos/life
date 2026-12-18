@@ -575,14 +575,12 @@
     "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged."
   },
   {
-    "after": [
-      "\"Life can't read this registered agent's session credentials: Life's send guard refuses every shell and MCP call until it can.\""
-    ],
+    "after": null,
     "before": [
       "\"Life's door for this registered agent's session can't be read: Life's send guard refuses every shell and MCP call until it can.\""
     ],
     "key": "const:DOWN",
-    "ruling": "Owner-approved naming plan D02. Name the missing session credentials. The send guard still refuses every shell and MCP call."
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   },
   {
     "after": null,
@@ -734,10 +732,10 @@
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   },
   {
-    "after": ["sha256:746add0ea4a9f6b2"],
+    "after": ["sha256:e1c23f2d89daa3ff"],
     "before": ["sha256:99b306061db37fb5"],
     "key": "const:RUNTIME_CAPABILITIES",
-    "ruling": "Owner decision on 12 Dec 2026. Keep Codex selected and show the block in Life even before the first session. Only a fresh Claude agent can fall back to pi."
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   },
   {
     "after": [
@@ -964,10 +962,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:60321e695170d432"],
+    "after": ["sha256:6703745c63299094"],
     "before": ["sha256:8c3c2ce42044775d"],
     "key": "tool:change_registered_agent",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner ruling 18 Dec 2026: continue_on_mac retired, back through T3 later (#3502)"
   },
   {
     "after": ["sha256:472b737b006b20cc"],
@@ -1818,10 +1816,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:066a423f8bd8b5ea"],
+    "after": ["sha256:2e979edde73d00e3"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   },
   {
     "after": ["sha256:5626f8be85d7702f"],
@@ -2104,5 +2102,85 @@
     "before": ["\"/<session-flags>/\""],
     "key": "const:SESSION_FLAGS",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, Decision and P0.3): delete the old agent drivers, agents return on embedded T3. #3508 deleted the Codex driver (runtimes/codex/) with this value; no other caller."
+  },
+  {
+    "after": null,
+    "before": ["\"Life Agents\""],
+    "key": "const:AGENTS_SECTION",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"Busy. Try in a moment\""],
+    "key": "const:BUSY",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\"cliSessionId\\\":\\\"([^\\\"]+)\\\"/\""],
+    "key": "const:CLI_ID",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"/^code:/\""],
+    "key": "const:CODE_PREFIX",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"continued_on_mac\""],
+    "key": "const:CONTINUED_ON_MAC",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["1024"],
+    "key": "const:HEAD_BYTES",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"claude_app\":\"your Claude app\",\"claude_code\":\"Claude Code\",\"terminal\":\"Terminal on your Mac\"}"
+    ],
+    "key": "const:OPEN_IN_WORDS",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["10"],
+    "key": "const:QUEUED_SHOWN",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"/^[\\\\w-]{1,100}$/\""],
+    "key": "const:SESSION_ID",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"life-terminal\""],
+    "key": "const:TERMINAL_ENTRYPOINT",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\\/pi-terminal\\\\.[jt]s(?: |$)/\""],
+    "key": "const:TERMINAL_LAUNCHER",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["10000"],
+    "key": "const:TERMINAL_WITHIN_MS",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his app opens an agent on his Mac.",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
   }
 ]

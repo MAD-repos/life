@@ -143,17 +143,6 @@ export interface Agent {
   title: string;
 }
 
-/** Non-blocking Mac open still waiting for its launcher record (`continue_on_mac`), confirmed on a later tick or after restart. */
-export interface PendingContinueOnMac {
-  readonly ackFile?: string;
-  readonly isSessionOpen?: () => boolean;
-  readonly launchFile?: string;
-  readonly onTimeout?: () => Promise<void> | void;
-  readonly recordsDir?: string;
-  readonly scriptFile?: string;
-  readonly timeoutMs: number;
-}
-
 export interface Runtime {
   /** Why the program can't run now (not installed, not answering); none when it can: the same meaning as `SendPath.block`. */
   block: () => Promise<string | undefined>;
@@ -162,15 +151,6 @@ export interface Runtime {
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
-  /**
-   * Opens session `ref` on his Mac for him to continue there (his word, `continue_on_mac`), returning either immediately
-   * once opened or a pending handle (`PendingContinueOnMac`) settled on later ticks so the agent service never blocks;
-   * while open there, `state` says `running` and the agent service holds its wakes. None: this runtime can't yet.
-   */
-  continueOnMac?: (
-    agent: Agent,
-    ref: string
-  ) => Promise<PendingContinueOnMac | undefined> | Promise<void>;
   /** Warms the runtime without prompting. Codex warms only the process until the turn is claimed. */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**

@@ -43,8 +43,6 @@ export function fakeRuntime() {
     },
     /** Why the runtime can't run, as `Runtime.block`; none: it can. */
     blocked: undefined as string | undefined,
-    /** The sessions opened on his Mac (`continueOnMac`), in order: each then runs until the test closes it. */
-    continued: [] as string[],
     /** Runs inside `send` before it answers: a turn that calls the agent tool server before its runtime's CLI returns. */
     duringSend: undefined as (() => Promise<void>) | undefined,
     /** Runs inside `steer` before it answers: a steer on its way. */
@@ -96,14 +94,6 @@ export function fakeRuntime() {
         if (sessions.get(ref)?.running && hearers.has(ref)) {
           fake.exit(ref, false, { why: "cancelled" });
         }
-        return Promise.resolve();
-      },
-      continueOnMac(_agent, ref) {
-        const s = sessions.get(ref);
-        if (s) {
-          s.running = true;
-        }
-        fake.continued.push(ref);
         return Promise.resolve();
       },
       keep(_agent, ref) {

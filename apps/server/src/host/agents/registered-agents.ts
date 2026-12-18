@@ -18,7 +18,6 @@ import { liveMatterWorks } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
-import { capabilitiesOf } from "../../core/runtimes";
 import type { SourceName } from "../../core/source-name";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
@@ -56,7 +55,6 @@ import { agentServiceHealthOf, STANDING_ROLES } from "./agent-health";
 import { healthRowsOf, peopleRowsOf } from "./agent-service-health";
 import type { AgentNow, AgentRead } from "./agents-now";
 import { agentsNow, agentsOnMatter } from "./agents-now";
-import { readIsLifePluginOn } from "./claude-app-listing";
 
 // "What are my agents doing?": every registered agent as read now, as one typed answer (`readRegisteredAgents`) that
 // the connector (`read_registered_agents`), the nightly report and his apps (through the connector) share; and the Agents
@@ -295,7 +293,7 @@ export type RegisteredAgent = Omit<
 export interface RegisteredAgents {
   agentService: AgentServiceRead<unknown>["state"];
   agents: RegisteredAgent[];
-  /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session standing, the Life plugin. */
+  /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session standing. */
   health: Health;
   helper: "running" | "not running";
   /** Why its store could not be read. */
@@ -360,13 +358,6 @@ export async function readRegisteredAgents(
     health: agentServiceHealthOf({
       agentService: "ok",
       helper,
-      isPluginOn: agents.some(
-        (a) =>
-          capabilitiesOf(a.runtime)?.canListInHisClaudeApp &&
-          a.status !== "ended"
-      )
-        ? readIsLifePluginOn()
-        : undefined,
       missingRoles: STANDING_ROLES.filter(
         (r) =>
           !agents.some(

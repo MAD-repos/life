@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../../../core/clock";
-import { hasLeftOf } from "../../../host/agents/open-session-records";
 import type { PiTerminalLaunch } from "./pi-terminal";
 import { terminalRecordOf } from "./pi-terminal";
 
@@ -46,52 +45,6 @@ test("the launcher deletes its launch file, records the session while it runs, a
   launcher.kill("SIGHUP");
   await launcher.exited;
   expect(existsSync(record)).toBe(false);
-});
-
-test("pi-terminal-busy-taken-back: a pi run busy past 10 minutes with no session write is never taken back; its end is", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-pi-status-"));
-  const statusFile = join(dir, "1.status");
-  const launch = {
-    entrypoint: "life-terminal",
-    file: join(dir, "none.jsonl"),
-    ref: "11111111-0000-4000-8000-000000000002",
-  };
-  const startedAt = Date.parse("2026-12-01T10:00:00Z");
-  const now = startedAt + 30 * MIN;
-  const read = (r: ReturnType<typeof terminalRecordOf>) => ({
-    entrypoint: r.entrypoint,
-    pid: r.pid,
-    sessionId: r.sessionId,
-    since: null,
-    status: r.status,
-    statusAt: r.statusUpdatedAt,
-  });
-  // No status yet: idle since its start, so quiet 30 minutes is left.
-  expect(
-    hasLeftOf(read(terminalRecordOf(launch, 1, startedAt, statusFile)), now)
-  ).toBe(true);
-  // Its run started a minute in and still works: busy, never left.
-  writeFileSync(
-    statusFile,
-    JSON.stringify({ at: startedAt + MIN, status: "busy" })
-  );
-  const busy = terminalRecordOf(launch, 1, startedAt, statusFile);
-  expect(busy.status).toBe("busy");
-  expect(hasLeftOf(read(busy), now)).toBe(false);
-  // Its run ended 25 minutes in: quiet from then, left 10 minutes on.
-  writeFileSync(
-    statusFile,
-    JSON.stringify({ at: startedAt + 25 * MIN, status: "idle" })
-  );
-  expect(
-    hasLeftOf(read(terminalRecordOf(launch, 1, startedAt, statusFile)), now)
-  ).toBe(false);
-  expect(
-    hasLeftOf(
-      read(terminalRecordOf(launch, 1, startedAt, statusFile)),
-      now + 10 * MIN
-    )
-  ).toBe(true);
 });
 
 test("terminal-stale-status-ignored: a busy status a crashed run left is deleted at launch and never read as this run's", async () => {

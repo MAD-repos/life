@@ -52,7 +52,7 @@ export const SECRETS = {
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
   /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/owner-requests/one-password-vault.ts`): never exported or backed up. */
   onePassword: join(LIFE_STATE_DIR, "1password.json"),
-  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
+  /** No longer written (pi's Terminal launch, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds one. */
   piTerminalLaunch: join(
     LIFE_STATE_DIR,
     "agent-service",
@@ -77,14 +77,14 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** Per-launch Terminal payloads for pi `continue_on_mac` (`agent-service/runtimes/pi/pi-runtime.ts`): deleted by the launcher on read or on timeout. */
+  /** No longer written (pi's Terminal launches, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds them. */
   piTerminalLaunches: join(
     LIFE_STATE_DIR,
     "agent-service",
     "pi",
     "terminal-launches"
   ),
-  /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
+  /** No longer written (the Life plugin's session credential files, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds them. */
   sessionToolCredentials: join(
     LIFE_STATE_DIR,
     "agent-service",

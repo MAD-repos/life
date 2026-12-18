@@ -37,9 +37,6 @@ const SOURCE_OWNERS = ["sources/", "memory/units/sources.ts"];
 // - `decisionName:` a decision still called a check in `host/` (LIFE-255); `swift:` the phone's old Ask types.
 // File/rule/name counts are exact: lower or remove a cap when its violation disappears, never raise one.
 const CAPS: Record<string, Record<string, number>> = {
-  "apps/claude-plugin/hooks/session-tools.ts": {
-    "async:guardRefusalOf": 1,
-  },
   "apps/server/src/core/hash.ts": {
     "async:sha256Of": 1,
   },
