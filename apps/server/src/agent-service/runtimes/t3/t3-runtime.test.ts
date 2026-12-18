@@ -77,7 +77,7 @@ function fakeT3(
       Promise.resolve({
         codexHome: "/nowhere",
         mcpServers: {},
-        providerInstances: {},
+        providerInstances: { codex: {} },
       }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
     start: () =>

@@ -140,7 +140,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
-  the runtime fallback) and its one runtime, `codex` on the embedded T3 (`runtimes/t3/`: the client, the run follower, the
+  the runtime fallback) and its runtimes, `codex` and `pi` on the embedded T3 (`runtimes/t3/`: the client, the run follower, the
   tool bridge and its claims, Life's Codex home; Life's Claude, pi and own Codex drivers are deleted, the owner's ruling of
   18 Dec 2026, "still in building phase -> no legacy", `plan/2026-12-18-t3-cutover.md`). It runs his asks of the main
   session; a worker's turn and a `reads` turn fail before the prompt until the cutover brings them. On his own Life the

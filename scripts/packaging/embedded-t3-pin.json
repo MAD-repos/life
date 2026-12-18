@@ -34,7 +34,13 @@
     "name": "pnpm",
     "version": "12.26.0"
   },
-  "patches": [],
+  "patches": [
+    {
+      "file": "0001-pi-session-servers.patch",
+      "purpose": "Pass resolved session servers to Life's Pi extension.",
+      "sha256": "bfd6399c4204d136fa980972b175993b25ece9351fa72f011662c017e831cf74"
+    }
+  ],
   "production": {
     "commit": "180b54c5c5e6feb4aa983a6cee352e86e5b36bd1",
     "lockfileSha256": "1509eb48026406ed56af27fc7b662632ad7eb52d46495158e3832808a33b4d09",
