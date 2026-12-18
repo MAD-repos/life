@@ -105,6 +105,8 @@ export const RawRef = z
     by: text(400).optional(),
     channel: text(120).optional(),
     quote: text(300).optional(),
+    /** Model-labeled payment receipt/confirmation on a raw message cited as `paidBy`. */
+    receipt: z.literal(true).optional(),
     ref: text(400).transform((r) => r.replace(LIFE_LINK, "")),
   })
   .strict();
@@ -130,10 +132,14 @@ const READING = {
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
   impact: MatterImpact.optional(),
+  /** Whether this matter tracks a payment/bill/debt obligation whose completion requires `paidBy` proof. */
+  isPayment: z.boolean().optional(),
   materialChange: MaterialChange.optional(),
   matterKey: text(200).optional(),
   /** When the night's sweep next looks at it, privately (`dueAtOf`): its recheck, never a reason to tell him. */
   nextLook: isoDateTime.nullable().optional(),
+  /** Verified payment proof ref (booked outgoing payment or model-labeled raw receipt, distinct from the demand). */
+  paidBy: text(400).nullable().optional(),
   policyHash: digest16.optional(),
   title: text(160).optional(),
 };
@@ -229,6 +235,8 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       due: z.union([isoDateTime, isoDate]).optional(),
       kind: z.literal("step"),
       owes: z.enum(["owner", "life"]),
+      /** Verified payment proof ref when this step records a payment (e.g. a partial payment). */
+      paidBy: text(400).optional(),
       refs,
       /** What it is (a to-do, a promise, a to-do item…); absent on lines before E2b-1, read as a to-do. */
       stepKind: MatterStepKind.optional(),
@@ -263,6 +271,8 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       ...head,
       ending: MatterEnding,
       kind: z.literal("step_ended"),
+      /** Verified payment proof ref when ending a payment step as done. */
+      paidBy: text(400).optional(),
       refs,
       step: MatterEventId,
     })
@@ -291,6 +301,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       ask: z.literal(true).optional(),
       kind: z.literal("closing"),
       nextLook: isoDateTime.nullable().optional(),
+      paidBy: text(400).optional(),
       refs,
     })
     .strict(),
@@ -299,6 +310,8 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       ...head,
       ending: MatterEnding,
       kind: z.literal("closed"),
+      /** Verified payment proof ref (required when closing a payment matter as done). */
+      paidBy: text(400).optional(),
       refs,
       /** Why code closed it, when its proof alone doesn't say: `junked` (mail moved to junk/trash) or `quiet` (7d silent step-less matter). */
       why: z.enum(["junked", "quiet"]).optional(),
@@ -401,6 +414,7 @@ export interface MatterNowStep {
   /** What it is; absent on an older step (defaults to a to-do). */
   kind?: MatterStepKind;
   owes: "owner" | "life";
+  paidBy?: string;
   refs: RawRef[];
   /** Its words; absent when inherited from its ref's record. */
   text?: string;
@@ -421,6 +435,7 @@ export interface MatterNow
   closed?: {
     at: string;
     ending: MatterEnding;
+    paidBy?: string;
     proof: MatterClosureProof;
     refs: RawRef[];
     why?: "junked" | "quiet";
@@ -444,6 +459,7 @@ export interface MatterNow
   heldSince?: string;
   id: string;
   impact?: MatterImpact;
+  isPayment?: boolean;
   /** Its newest accepted event's instant. */
   lastEventAt: string;
   lifecycle: MatterLifecycle;
@@ -456,6 +472,7 @@ export interface MatterNow
   origin: z.infer<typeof MatterOrigin>;
   /** Independent owner corrections/notes on the matter: never overwritten by model prose or wiped by prose suppression. */
   ownerNotes?: { at: string; id: string; text: string }[];
+  paidBy?: string | null;
   policyHash?: string;
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];

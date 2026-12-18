@@ -23,6 +23,7 @@
       "goal": "North Coast Bailiffs 450 EUR demand is paid",
       "id": "matter_0000000000b8",
       "impact": "high",
+      "isPayment": true,
       "lastEventAt": "2026-12-18T11:30:00.000Z",
       "lifecycle": "open",
       "materialChange": "none",

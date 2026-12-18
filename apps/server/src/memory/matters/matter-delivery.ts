@@ -217,6 +217,18 @@ export const shouldInterrupt = (
   );
 };
 
+/** Effective `snoozedUntil` for `m`, lifting a home-Later snooze once the owner has arrived home. */
+export function effectiveSnoozedUntilOf(
+  m: Pick<MatterNow, "id" | "snoozedUntil">,
+  lifted?: ReadonlyMap<string, string>
+): string | undefined {
+  if (m.snoozedUntil === undefined) {
+    return undefined;
+  }
+  const map = lifted ?? readLiftedHomeSnoozes(readMergedInto());
+  return map.get(m.id) === m.snoozedUntil ? undefined : m.snoozedUntil;
+}
+
 /** Open/closing attention facts with their delivery marks, only echoes of truly hidden closures made private. */
 export function readGateMatters(
   d: Deletions = deletionsNow(),
@@ -241,12 +253,10 @@ export function readGateMatters(
       : new Map<string, string>();
   return storedMatters.map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
-    const isHomeSnoozeLifted =
-      resolved.snoozedUntil !== undefined &&
-      liftedHomeSnoozes.get(resolved.id) === resolved.snoozedUntil;
+    const snoozedUntil = effectiveSnoozedUntilOf(resolved, liftedHomeSnoozes);
     const { snoozedUntil: _lifted, ...withoutSnooze } = resolved;
     const m: GateMatter = {
-      ...(isHomeSnoozeLifted ? withoutSnooze : resolved),
+      ...(snoozedUntil === undefined ? withoutSnooze : resolved),
       delivered:
         marks === undefined ? baselineMarkOf(stored, now) : marks[stored.id],
     };

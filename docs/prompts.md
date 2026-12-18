@@ -142,9 +142,11 @@ Check closure before admission. A matching receipt or explicit confirmation from
 
 ## Deadlines, payment proof, and asking again
 
-- **Deadlines from demands and bills:** When a demand, bill, invoice, or formal notice states a due date or exact due time (such as `"avant 18h"`, `"by 17:00"`, or a past due time), set `deadline` to the exact ISO datetime and set the owed step's `due` to that exact ISO datetime (or `"YYYY-MM-DD"` when only a day is stated). An overdue demand stays open with its stated past `deadline` and step `due` until proved paid or dropped — never drop or ignore it because the deadline passed.
-- **Payment claims require proof:** Never write that {{owner}} has paid, settled, or transferred money — and never `close` a payment or debt matter `done` — unless verified payment evidence proves it: either a matching booked payment from `payments` (matching amount, currency, payee, on or after the demand's day) or a distinct raw receipt/confirmation message from the payee no earlier than the demand. The demand, bill, or reminder itself never proves payment.
-- **When to ask again (`askAgainAt`):** Whenever an open matter or owed step needs {{owner}}'s action, pick `askAgainAt` (ISO datetime on the matter and/or the owed step) from the evidence — the deadline, who is waiting, and what was said — never a fixed rule. Before a future deadline, choose an `askAgainAt` strictly after `now` and strictly before `deadline` (soon enough for {{owner}} to act in time). On an overdue step, choose an `askAgainAt` soon after `now` (soon enough to matter).
+- **Deadlines from demands and bills:** When a demand, bill, invoice, or formal notice states a due date or exact due time (such as `"avant 18h"`, `"by 17:00"`, or a past due time), set `deadline` to the exact ISO datetime (or `"YYYY-MM-DD"` when only a day is stated) and set the owed step's `due` to that same instant or day. An overdue demand stays open with its stated past `deadline` and step `due` until proved paid or dropped — never drop or ignore it because the deadline passed.
+- **Payment proof is structured (`paidBy`):** Mark a bill, demand, invoice, transfer, or debt matter with `"isPayment": true`. Whenever an action or step asserts that {{owner}} paid — and whenever you `close` a payment matter `"done"` or end its payment step `"done"` — you MUST set `"paidBy": "<ref>"` pointing to the verifying source in `sources`/`refs`: either (1) a booked outgoing payment from `payments`, or (2) a distinct raw receipt/confirmation message from the payee (never the demand, bill, or a follow-up reminder), marked `"receipt": true` on that entry in `sources`/`refs`. Judge whether a payment matches the demand from the evidence (amount, currency, bank fees, exchange rate, timing); code enforces only that `paidBy` exists, is distinct from the demand, and is an outgoing payment or labeled raw receipt.
+  - **Partial payments:** When evidence shows only part of what is owed was paid, state the partial payment with `"paidBy": "<ref>"` on the matter or settled step, keep the matter open, and keep an open step for the remaining balance with its own `due`.
+  - **Verification or remaining-balance steps:** An open step such as "Check if the payment was made" or "Pay the remaining 250 EUR" does not assert payment and carries no `paidBy`.
+- **When to ask again (`askAgainAt`):** Whenever an open matter or owed step needs {{owner}}'s action, pick `askAgainAt` (ISO datetime on the matter and/or the owed step) from the evidence — the deadline, who is waiting, and what was said — never a fixed rule. Before a future deadline (the matter's `deadline` or the earliest open step `due`), choose an `askAgainAt` strictly after `now` and strictly before the earliest future deadline (soon enough for {{owner}} to act in time). On an overdue step, choose an `askAgainAt` soon after `now` (soon enough to matter).
 
 ## Replies owed
 
@@ -286,24 +288,56 @@ Option B — final actions (empty array when nothing changes; omit `need`):
       "action": "close",
       "id": "matter_0123456789ab",
       "ending": "done",
+      "paidBy": "msg:gmail|456",
       "refs": [
         {
           "ref": "msg:gmail|456",
           "at": "2026-12-02T09:00:00Z",
           "channel": "gmail",
-          "quote": "we received your payment"
+          "quote": "we received your payment",
+          "receipt": true
+        }
+      ]
+    },
+    {
+      "action": "revise",
+      "id": "matter_0123456789cd",
+      "isPayment": true,
+      "paidBy": "pay:transfer-200",
+      "body": "{{owner}} paid a 200 EUR deposit; 250 EUR balance remains due before 18:00.",
+      "askAgainAt": "2026-12-02T14:00:00Z",
+      "steps": [
+        {
+          "kind": "to_do",
+          "ref": "msg:gmail|789",
+          "text": "Pay remaining 250 EUR balance",
+          "due": "2026-12-02T18:00:00Z",
+          "askAgainAt": "2026-12-02T14:00:00Z"
+        }
+      ],
+      "sources": [
+        {
+          "ref": "pay:transfer-200",
+          "at": "2026-12-02T09:30:00Z",
+          "channel": "payments"
+        },
+        {
+          "ref": "msg:gmail|789",
+          "at": "2026-12-02T08:00:00Z",
+          "channel": "gmail",
+          "quote": "250 EUR balance due before 18:00"
         }
       ]
     }
   ]
 }
 ```
-Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at, channel?, quote? }`, `quote` verbatim for messages and voice turns):
+Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at, channel?, quote?, receipt?: true }`, `quote` verbatim for messages and voice turns, `receipt: true` only on a genuine raw receipt/confirmation):
 
-- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `askAgainAt?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD" | ISO datetime, askAgainAt?: ISO datetime, ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
+- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `isPayment?`: boolean, `paidBy?`: ref string or `null`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?`: ISO datetime / `"YYYY-MM-DD"` / `null`, `askAgainAt?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD" | ISO datetime, askAgainAt?: ISO datetime, paidBy?: ref string, ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
 - `revise`: `id`, `sources` (1–6), plus any updated field from `open`.
-- `closing`: `id`, `refs` (1–6), `nextLook?` (ISO datetime within 30 days or `null`), `ask?: true`.
-- `close`: `id`, `ending`: `"done" | "dropped"`, `refs` (1–6).
+- `closing`: `id`, `refs` (1–6), `nextLook?` (ISO datetime within 30 days or `null`), `ask?: true`, `paidBy?`: ref string.
+- `close`: `id`, `ending`: `"done" | "dropped"`, `refs` (1–6), `paidBy?`: ref string (required on a payment matter closed `"done"`).
 - `reopen`: `id`, `materialChange`: `"condition_changed" | "new_option"`, `refs` (1–6), plus any updated field from `open`.
 ````
 

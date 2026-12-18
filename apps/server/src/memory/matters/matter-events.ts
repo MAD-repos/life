@@ -183,6 +183,7 @@ const APPLY: {
     closed: {
       at: e.at,
       ending: e.ending,
+      ...(e.paidBy !== undefined && { paidBy: e.paidBy }),
       proof: e.by,
       refs: e.refs,
       ...(e.why && { why: e.why }),
@@ -290,6 +291,7 @@ const APPLY: {
         ...(e.askAgainAt && { askAgainAt: e.askAgainAt }),
         id: e.id,
         owes: e.owes,
+        ...(e.paidBy !== undefined && { paidBy: e.paidBy }),
         refs: e.refs,
         text: e.text,
         ...(e.due && { due: e.due }),
@@ -302,7 +304,14 @@ const APPLY: {
       {
         ...m,
         steps: m.steps.map((s) =>
-          s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
+          s.id === e.step
+            ? {
+                ...s,
+                endedBy: e.by,
+                ending: e.ending,
+                ...(e.paidBy !== undefined && { paidBy: e.paidBy }),
+              }
+            : s
         ),
       },
       Object.fromEntries(

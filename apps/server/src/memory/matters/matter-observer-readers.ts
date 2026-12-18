@@ -28,6 +28,7 @@ export interface ShownStep {
   askAgainAt?: string;
   due?: string;
   kind: MatterStepKind;
+  paidBy?: string;
   ref: string;
   text: string;
 }

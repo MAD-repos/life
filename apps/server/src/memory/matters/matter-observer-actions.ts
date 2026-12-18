@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY, daysBefore, iso, MIN } from "../../core/clock";
+import { DAY, iso, MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { isAnswerWord, NextStep } from "../../records/matter";
@@ -17,21 +17,18 @@ import {
   sourcesOfMatter,
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
-import { isToPayee, parseAmount, payeeNamesOf } from "../asks/needs";
-import type { ExpectedPayment } from "../asks/payment-match";
-import {
-  isPaymentClaimText,
-  isPaymentReceiptText,
-  matchesBookedPayment,
-  paymentPayeeOf,
-} from "../asks/payment-match";
+import { isOutgoingBookedPayment } from "../asks/payment-match";
 import {
   isSameOpeningOf,
   replyPeopleOf,
   replyRejectionOf,
 } from "../replies/reply-matter";
-import { dayStart, zoneNow } from "../time/zone-store";
+import {
+  deadlineInstantMsOf,
+  earliestFutureDeadlineMsOf,
+} from "../time/deadlines";
 import type { MatterBatchItem } from "./matter-candidates";
+import { effectiveSnoozedUntilOf } from "./matter-delivery";
 import { isOwedByHim } from "./matter-due";
 import {
   isEligibleForMatterReview,
@@ -107,53 +104,67 @@ const withFormFixed = (raw: unknown): unknown => {
     ...(steps === undefined
       ? {}
       : { steps: cutField(steps, "text", MOST_LINE) }),
-    ...(isObject(watch) ? { watch: withWatchFixed(watch) } : {}),
+    ...(isObject(watch)
+      ? { watch: withWatchFixed(watch, firstSourceAtOf(sources ?? refs)) }
+      : {}),
   };
 };
 
-const withWatchFixed = ({
-  since: _,
-  ...watch
-}: Record<string, unknown>): Record<string, unknown> =>
-  "expects" in watch
-    ? { ...watch, expects: cut(watch.expects, MOST_LINE) }
-    : watch;
+const firstSourceAtOf = (list: unknown): string | undefined => {
+  if (!Array.isArray(list)) {
+    return undefined;
+  }
+  const first = list[0];
+  return isObject(first) && typeof first.at === "string" ? first.at : undefined;
+};
+
+const withWatchFixed = (
+  { since: _, ...watch }: Record<string, unknown>,
+  refAt?: string
+): Record<string, unknown> => {
+  const fixedExpects =
+    "expects" in watch
+      ? { ...watch, expects: cut(watch.expects, MOST_LINE) }
+      : watch;
+  if (
+    typeof fixedExpects.until === "string" &&
+    isoDate.safeParse(fixedExpects.until).success
+  ) {
+    const ms = deadlineInstantMsOf(fixedExpects.until, { at: refAt });
+    if (ms !== undefined) {
+      return { ...fixedExpects, until: new Date(ms).toISOString() };
+    }
+  }
+  return fixedExpects;
+};
 
 const ObserverStep = z.strictObject({
   askAgainAt: isoDateTime.optional(),
   due: z.union([isoDateTime, isoDate]).optional(),
   ending: MatterEnding.optional(),
   kind: MatterStepKind,
+  paidBy: str(400).optional(),
   ref: str(200),
   text: str(200).optional(),
 });
-
-/** A matter deadline from the observer: ISO datetime as given, or a whole date normalized to the end of the owner's local day. */
-const observerDeadline = z
-  .union([isoDateTime, isoDate])
-  .transform((value) =>
-    value.includes("T")
-      ? value
-      : new Date(
-          dayStart(daysBefore(value, -1), zoneNow()).getTime() - 1
-        ).toISOString()
-  );
 
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
   askAgainAt: isoDateTime.nullable().optional(),
   benefit: str(240).nullable().optional(),
   body: str(20_000).optional(),
-  deadline: observerDeadline.nullable().optional(),
+  deadline: z.union([isoDateTime, isoDate]).nullable().optional(),
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
+  isPayment: z.boolean().optional(),
   materialChange: MaterialChange.optional(),
   matterKey: str(120).optional(),
   nextLook: isoDateTime.nullable().optional(),
   nextStep: ObserverNextStep.optional(),
+  paidBy: str(400).nullable().optional(),
   people: z.array(PersonRef).max(20).optional(),
   projects: z.array(slug).max(8).optional(),
   steps: z.array(ObserverStep).max(20).optional(),
@@ -188,12 +199,14 @@ export const ObserverAction = z.preprocess(
       ask: z.literal(true).optional(),
       id: MatterId,
       nextLook: isoDateTime.nullable().optional(),
+      paidBy: str(400).optional(),
       refs: refsField,
     }),
     z.strictObject({
       action: z.literal("close"),
       ending: MatterEnding,
       id: MatterId,
+      paidBy: str(400).optional(),
       refs: refsField,
     }),
     z.strictObject({
@@ -237,7 +250,11 @@ export interface BuildContext {
 }
 
 export type BuildOutcome =
-  | { drafts: MatterEventDraft[]; matterId: string }
+  | {
+      drafts: MatterEventDraft[];
+      matterId: string;
+      rejections?: ObserveRejection[];
+    }
   | { rejection: ObserveRejection };
 
 const refsOfAction = (a: ObserverAction): RawRef[] =>
@@ -295,159 +312,162 @@ const sameMatterOf = (
         b.lastEventAt.localeCompare(a.lastEventAt)
     )[0];
 
-/** Instant in ms for an ISO datetime or date-only deadline (end of owner's local day). Pure. */
-const deadlineInstantOf = (
-  raw: string | null | undefined
-): number | undefined => {
-  if (raw === null || raw === undefined || raw === "") {
-    return undefined;
+/** Normalizes a date-only matter deadline (`YYYY-MM-DD`) to end-of-day ISO instant at `refAt`'s zone (`zoneAt`). Pure. */
+function normalizeDeadlineOf(
+  deadline: string | null | undefined,
+  refAt: string
+): string | null | undefined {
+  if (deadline === undefined || deadline === null || deadline.includes("T")) {
+    return deadline;
   }
-  const ms = raw.includes("T")
-    ? Date.parse(raw)
-    : dayStart(daysBefore(raw, -1), zoneNow()).getTime() - 1;
-  return Number.isFinite(ms) ? ms : undefined;
-};
+  const ms = deadlineInstantMsOf(deadline, { at: refAt });
+  return ms === undefined ? undefined : new Date(ms).toISOString();
+}
 
-/** Validates a model-chosen `askAgainAt`: strictly in future, within `MAX_LOOK_MS`, and strictly before any known future deadline. Pure. */
+/** Validates a model-chosen `askAgainAt` against `nowMs`, `MAX_LOOK_MS`, and the earliest future deadline among `deadlines`. Records a rejection instead of silently dropping invalid values. */
 function validatedAskAgainAtOf(
   raw: string | null | undefined,
-  deadline: string | null | undefined,
-  nowMs: number
+  deadlines: readonly (string | null | undefined)[],
+  nowMs: number,
+  refAt: string,
+  matterId: string,
+  rejections: ObserveRejection[]
 ): string | null | undefined {
   if (raw === undefined || raw === null) {
     return raw;
   }
   const askMs = Date.parse(raw);
+  const earliestFutureMs = earliestFutureDeadlineMsOf(deadlines, nowMs, {
+    at: refAt,
+  });
   if (
     !Number.isFinite(askMs) ||
     askMs <= nowMs ||
-    askMs > nowMs + MAX_LOOK_MS
+    askMs > nowMs + MAX_LOOK_MS ||
+    (earliestFutureMs !== undefined && askMs >= earliestFutureMs)
   ) {
-    return undefined;
-  }
-  const deadlineMs = deadlineInstantOf(deadline);
-  if (deadlineMs !== undefined && deadlineMs > nowMs && askMs >= deadlineMs) {
+    rejections.push({
+      id: matterId,
+      kind: "action",
+      reason: "ask_again_out_of_range",
+    });
     return undefined;
   }
   return raw;
 }
 
-/** Expected payment facts extracted from the matter's demand/invoice text for shared `payment-match.ts` verification. */
-function expectedPaymentOf(
-  existing: MatterNow | undefined,
-  primary: RawRef | undefined,
-  extraTexts: readonly (string | undefined)[],
-  readInRun: ReadonlyMap<string, FreshRead>,
-  at: string
-): { demandText: string; expected: ExpectedPayment; primaryRef?: string } {
-  const primaryRef = existing?.primary.ref ?? primary?.ref;
-  const primaryReadText = primaryRef
-    ? readInRun.get(primaryRef)?.text
-    : undefined;
-  const candidates = [
-    existing?.primary.quote,
-    primaryReadText,
-    primary?.quote,
-    existing?.goal,
-    existing?.title,
-    ...extraTexts,
-  ].filter((t): t is string => t !== undefined && t.trim() !== "");
-  const amount = candidates.map(parseAmount).find((a) => a !== undefined);
-  return {
-    demandText: candidates.join("\n"),
-    expected: {
-      ...(amount !== undefined ? { amount } : {}),
-      since: existing?.primary.at ?? primary?.at ?? at,
-    },
-    primaryRef,
-  };
-}
-
-/** Whether a fresh booked payment satisfies the shared payment matcher (amount/currency/date + payee words when known). */
-function isVerifiedBookedPayment(
-  read: FreshRead | undefined,
-  expected: ExpectedPayment,
-  demandText: string
+/**
+ * Deterministic invariant for a structured `paidBy` claim: the cited ref exists in this action's verified sources,
+ * is distinct from the demand itself (`demandRefs`), and is either a booked outgoing payment or a raw message
+ * the model explicitly labeled `receipt: true`. Amount, currency, fees, and timing are the model's judgment. Pure.
+ */
+function isValidPaidBy(
+  paidBy: string,
+  sources: readonly RawRef[],
+  demandRefs: ReadonlySet<string>,
+  readInRun: ReadonlyMap<string, FreshRead>
 ): boolean {
-  const payment = read?.payment;
-  if (payment === undefined) {
+  if (demandRefs.has(paidBy)) {
     return false;
   }
-  if (!matchesBookedPayment(payment, expected)) {
+  const cited = sources.find((s) => s.ref === paidBy);
+  const read = readInRun.get(paidBy);
+  if (cited === undefined || read === undefined) {
     return false;
   }
-  const payeeNames = payeeNamesOf([
-    {
-      kind: "link",
-      url: "https://example.invalid",
-      vendor: paymentPayeeOf(payment.merchant),
-    },
-  ]);
-  return payeeNames.length === 0 || isToPayee(demandText, payeeNames);
+  if (read.payment !== undefined) {
+    return isOutgoingBookedPayment(read.payment);
+  }
+  return cited.receipt === true && isRawReadOf(paidBy, read);
 }
 
-/** Whether cited sources contain verified payment proof (matched booked payment, or distinct raw payment receipt). */
-function hasVerifiedPaymentEvidence(
+/** Whether `existing` (or this action's cited sources) identifies a payment matter whose completion requires `paidBy`. Pure. */
+function isPaymentMatter(
+  existing: MatterNow | undefined,
   sources: readonly RawRef[],
   readInRun: ReadonlyMap<string, FreshRead>,
-  existing: MatterNow | undefined,
-  primary: RawRef | undefined,
-  extraTexts: readonly (string | undefined)[],
-  at: string
+  isPaymentFlag?: boolean
 ): boolean {
-  const { demandText, expected, primaryRef } = expectedPaymentOf(
-    existing,
-    primary,
-    extraTexts,
-    readInRun,
-    at
+  if (isPaymentFlag === true || existing?.isPayment === true) {
+    return true;
+  }
+  if (
+    existing !== undefined &&
+    ((existing.paidBy !== undefined && existing.paidBy !== null) ||
+      existing.steps.some((s) => s.paidBy !== undefined) ||
+      (existing.watch?.triggers.some((t) => t.channels?.includes("payments")) ??
+        false))
+  ) {
+    return true;
+  }
+  return sources.some(
+    (s) => readInRun.get(s.ref)?.payment !== undefined || s.receipt === true
   );
-  const sinceMs = Date.parse(expected.since);
-  return sources.some((s) => {
-    const read = readInRun.get(s.ref);
-    if (isVerifiedBookedPayment(read, expected, demandText)) {
-      return true;
-    }
-    if (
-      read?.payment !== undefined ||
-      s.ref === primaryRef ||
-      !isRawReadOf(s.ref, read)
-    ) {
-      return false;
-    }
-    const sourceMs = Date.parse(s.at);
-    if (
-      Number.isFinite(sinceMs) &&
-      Number.isFinite(sourceMs) &&
-      sourceMs < sinceMs
-    ) {
-      return false;
-    }
-    return read?.text !== undefined && isPaymentReceiptText(read.text);
-  });
 }
 
-function stepDraftsOf(
-  matterId: string,
-  existing: MatterNow | undefined,
-  steps: readonly z.infer<typeof ObserverStep>[] | undefined,
-  sources: readonly RawRef[],
-  at: string,
-  goal: string,
-  matterDeadline: string | null | undefined,
-  nowMs: number
-): MatterEventDraft[] {
+function stepDraftsOf(params: {
+  at: string;
+  demandRefs: ReadonlySet<string>;
+  existing: MatterNow | undefined;
+  goal: string;
+  isPayment: boolean;
+  matterDeadline: string | null | undefined;
+  matterId: string;
+  nowMs: number;
+  openStepDues: readonly (string | undefined)[];
+  readInRun: ReadonlyMap<string, FreshRead>;
+  refAt: string;
+  rejections: ObserveRejection[];
+  sources: readonly RawRef[];
+  steps: readonly z.infer<typeof ObserverStep>[] | undefined;
+}): MatterEventDraft[] {
+  const {
+    at,
+    demandRefs,
+    existing,
+    goal,
+    isPayment,
+    matterDeadline,
+    matterId,
+    nowMs,
+    openStepDues,
+    readInRun,
+    refAt,
+    rejections,
+    sources,
+    steps,
+  } = params;
   const out: MatterEventDraft[] = [];
   for (const s of steps ?? []) {
     const found = existing ? stepOfRef(existing, s.ref) : undefined;
     if (s.ending) {
       if (found && !found.ending) {
+        const stepDemandRefs = new Set([
+          ...demandRefs,
+          ...(found.refs[0]?.ref ? [found.refs[0].ref] : []),
+        ]);
+        if (s.ending === "done") {
+          const hasInvalidPaidBy =
+            s.paidBy !== undefined &&
+            !isValidPaidBy(s.paidBy, sources, stepDemandRefs, readInRun);
+          const missingRequiredPaidBy =
+            s.paidBy === undefined && isPayment && found.owes === "owner";
+          if (hasInvalidPaidBy || missingRequiredPaidBy) {
+            rejections.push({
+              id: matterId,
+              kind: "action",
+              reason: "unsupported_payment_claim",
+            });
+            continue;
+          }
+        }
         out.push({
           at,
           by: "model",
           ending: s.ending,
           kind: "step_ended",
           matterId,
+          ...(s.paidBy !== undefined ? { paidBy: s.paidBy } : {}),
           refs: sources.slice(0, 6),
           step: found.id,
         });
@@ -457,11 +477,26 @@ function stepDraftsOf(
     if (found) {
       continue;
     }
+    let stepPaidBy = s.paidBy;
+    if (
+      stepPaidBy !== undefined &&
+      !isValidPaidBy(stepPaidBy, sources, demandRefs, readInRun)
+    ) {
+      rejections.push({
+        id: matterId,
+        kind: "action",
+        reason: "unsupported_payment_claim",
+      });
+      stepPaidBy = undefined;
+    }
     const matched = sources.find((r) => r.ref === s.ref);
     const askAgainAt = validatedAskAgainAtOf(
       s.askAgainAt,
-      s.due ?? matterDeadline,
-      nowMs
+      [s.due, matterDeadline, ...openStepDues],
+      nowMs,
+      refAt,
+      matterId,
+      rejections
     );
     out.push({
       at,
@@ -471,6 +506,7 @@ function stepDraftsOf(
       kind: "step",
       matterId,
       owes: isOwedByHim(s.kind) ? "owner" : "life",
+      ...(stepPaidBy !== undefined ? { paidBy: stepPaidBy } : {}),
       refs: [
         matched ?? { at, ref: s.ref },
         ...sources.filter((r) => r.ref !== s.ref),
@@ -543,23 +579,21 @@ function buildCloseOrClosing(
   ) {
     return reject("raising_line_only", a.id);
   }
+  const demandRefs = new Set([existing.primary.ref]);
+  if (a.action === "close" && a.ending === "done") {
+    const requiresPaidBy = isPaymentMatter(existing, sources, ctx.readInRun);
+    if (
+      a.paidBy !== undefined
+        ? !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)
+        : requiresPaidBy
+    ) {
+      return reject("unsupported_payment_claim", a.id);
+    }
+  }
   if (
-    a.action === "close" &&
-    a.ending === "done" &&
-    sources.some((s) => ctx.readInRun.get(s.ref)?.payment !== undefined) &&
-    sources.every(
-      (s) =>
-        ctx.readInRun.get(s.ref)?.payment !== undefined ||
-        s.ref === existing.primary.ref
-    ) &&
-    !hasVerifiedPaymentEvidence(
-      sources,
-      ctx.readInRun,
-      existing,
-      existing.primary,
-      [],
-      ctx.at
-    )
+    a.action === "closing" &&
+    a.paidBy !== undefined &&
+    !isValidPaidBy(a.paidBy, sources, demandRefs, ctx.readInRun)
   ) {
     return reject("unsupported_payment_claim", a.id);
   }
@@ -574,8 +608,17 @@ function buildCloseOrClosing(
     drafts: [
       {
         ...(a.action === "closing"
-          ? defined({ ask: a.ask, kind: "closing", nextLook: a.nextLook })
-          : { ending: a.ending, kind: "closed" }),
+          ? defined({
+              ask: a.ask,
+              kind: "closing",
+              nextLook: a.nextLook,
+              paidBy: a.paidBy,
+            })
+          : defined({
+              ending: a.ending,
+              kind: "closed",
+              paidBy: a.paidBy,
+            })),
         at: ctx.at,
         by: "model",
         matterId: a.id,
@@ -594,17 +637,19 @@ const existingOf = (a: MutateAction, ctx: BuildContext) =>
       ])
     : ctx.byId.get(a.id);
 
-/** Restores the observer's timing bounds without overriding his active snooze. Overdue deadlines are preserved without clamping a future look. */
+/** Restores the observer's timing bounds without overriding his active snooze (respecting home-Later arrival lifts). Overdue deadlines are preserved without clamping a future look. */
 const nextLookOf = (
   a: MutateAction,
   existing: MatterNow | undefined,
-  now: number
+  now: number,
+  refAt: string
 ): { nextLook?: string | null } | { rejection: ObserveRejection } => {
-  const { deadline, id, nextLook, snoozedUntil }: Partial<MatterNow> =
-    existing ?? {};
-  const deadlineMs = Date.parse(
-    (a.deadline === undefined ? deadline : a.deadline) ?? ""
-  );
+  const { deadline, id, nextLook }: Partial<MatterNow> = existing ?? {};
+  const snoozedUntil = existing ? effectiveSnoozedUntilOf(existing) : undefined;
+  const deadlineMs =
+    deadlineInstantMsOf(a.deadline === undefined ? deadline : a.deadline, {
+      at: refAt,
+    }) ?? Number.NaN;
   const requested =
     typeof a.nextLook === "string" ? Date.parse(a.nextLook) : undefined;
   if (
@@ -663,32 +708,6 @@ function validateMutateAction(
   if (replyRejection) {
     return reject(replyRejection, existing?.id);
   }
-  const writtenTexts = [
-    a.title,
-    a.goal,
-    a.body,
-    a.nextStep?.text,
-    ...(a.steps ?? []).map((s) => s.text),
-  ];
-  if (writtenTexts.some((t) => t !== undefined && isPaymentClaimText(t))) {
-    const primaryRef = a.action === "open" ? a.primary : undefined;
-    const primary =
-      existing?.primary ??
-      sources.find((s) => s.ref === primaryRef) ??
-      sources[0];
-    if (
-      !hasVerifiedPaymentEvidence(
-        sources,
-        ctx.readInRun,
-        existing,
-        primary,
-        [a.goal, a.title],
-        ctx.at
-      )
-    ) {
-      return reject("unsupported_payment_claim", existing?.id);
-    }
-  }
   const bad = unsupportedOf(sources, ctx.readInRun, {
     at: ctx.at,
     existing,
@@ -701,42 +720,101 @@ function validateMutateAction(
       watch: a.watch ?? existing?.watch,
     },
   });
+  const refAt = existing?.primary.at ?? sources[0]?.at ?? ctx.at;
   return bad
     ? reject(bad.reason, existing?.id, bad)
     : (checkReopen(a, existing, sources) ?? {
         existing,
-        ...nextLookOf(a, existing, ctx.nowMs),
+        ...nextLookOf(a, existing, ctx.nowMs, refAt),
         sources,
       });
 }
 
-function buildMutateDrafts(
-  a: MutateAction,
-  existing: MatterNow | undefined,
-  matterId: string,
-  primary: RawRef,
-  people: string[],
-  projects: string[],
-  policyHash: string,
-  sources: RawRef[],
-  at: string,
-  nowMs: number
-): MatterEventDraft[] {
+function buildMutateDrafts(params: {
+  a: MutateAction;
+  at: string;
+  existing: MatterNow | undefined;
+  matterId: string;
+  nowMs: number;
+  people: string[];
+  policyHash: string;
+  primary: RawRef;
+  projects: string[];
+  readInRun: ReadonlyMap<string, FreshRead>;
+  sources: RawRef[];
+}): { drafts: MatterEventDraft[]; rejections: ObserveRejection[] } {
+  const {
+    a,
+    at,
+    existing,
+    matterId,
+    nowMs,
+    people,
+    policyHash,
+    primary,
+    projects,
+    readInRun,
+    sources,
+  } = params;
   const drafts: MatterEventDraft[] = [];
+  const rejections: ObserveRejection[] = [];
   const base = { at, by: "model" as const, matterId };
+  const refAt = existing?.primary.at ?? primary.at ?? at;
+  const normalizedDeadline = normalizeDeadlineOf(a.deadline, refAt);
   const effectiveDeadline =
-    a.deadline === undefined ? existing?.deadline : a.deadline;
+    normalizedDeadline === undefined ? existing?.deadline : normalizedDeadline;
+  const demandRefs = new Set([
+    ...(existing?.primary.ref ? [existing.primary.ref] : []),
+    primary.ref,
+  ]);
+  const paymentMatter = isPaymentMatter(
+    existing,
+    sources,
+    readInRun,
+    a.isPayment
+  );
+  let validActionPaidBy = a.paidBy;
+  if (
+    typeof validActionPaidBy === "string" &&
+    !isValidPaidBy(validActionPaidBy, sources, demandRefs, readInRun)
+  ) {
+    rejections.push({
+      id: matterId,
+      kind: "action",
+      reason: "unsupported_payment_claim",
+    });
+    validActionPaidBy = undefined;
+  }
+  const endingStepRefs = new Set(
+    (a.steps ?? []).filter((s) => s.ending !== undefined).map((s) => s.ref)
+  );
+  const openStepDues: (string | undefined)[] = [
+    ...(existing?.steps ?? [])
+      .filter(
+        (s) =>
+          !s.ending &&
+          !s.refs.some((r) => endingStepRefs.has(r.ref)) &&
+          !endingStepRefs.has(s.id)
+      )
+      .map((s) => s.due),
+    ...(a.steps ?? []).filter((s) => s.ending === undefined).map((s) => s.due),
+  ];
   const askAgainAt = validatedAskAgainAtOf(
     a.askAgainAt,
-    effectiveDeadline,
-    nowMs
+    [effectiveDeadline, ...openStepDues],
+    nowMs,
+    refAt,
+    matterId,
+    rejections
   );
   const timing = defined({
     askAgainAt,
-    deadline: a.deadline,
+    deadline: normalizedDeadline,
     delivery: a.delivery,
+    isPayment: a.isPayment,
     materialChange: a.materialChange,
     nextLook: a.nextLook,
+    paidBy: validActionPaidBy,
   });
   const extra = defined({
     areas: a.areas,
@@ -794,21 +872,27 @@ function buildMutateDrafts(
     } as MatterEventDraft);
   }
   drafts.push(
-    ...stepDraftsOf(
-      matterId,
-      existing,
-      a.steps,
-      sources,
+    ...stepDraftsOf({
       at,
+      demandRefs,
+      existing,
       goal,
-      effectiveDeadline,
-      nowMs
-    )
+      isPayment: paymentMatter,
+      matterDeadline: effectiveDeadline,
+      matterId,
+      nowMs,
+      openStepDues,
+      readInRun,
+      refAt,
+      rejections,
+      sources,
+      steps: a.steps,
+    })
   );
   if (a.watch !== undefined) {
     drafts.push({ at, by: "model", kind: "watch", matterId, watch: a.watch });
   }
-  return drafts;
+  return { drafts, rejections };
 }
 
 function targetOf(
@@ -871,18 +955,19 @@ export function buildObserverAction(
     sources,
     watch: watchNow,
   });
-  const drafts = buildMutateDrafts(
-    { ...a, nextLook: valid.nextLook },
+  const { drafts, rejections } = buildMutateDrafts({
+    a: { ...a, nextLook: valid.nextLook },
+    at: ctx.at,
     existing,
     matterId,
-    primary,
+    nowMs: ctx.nowMs,
     people,
-    projects,
     policyHash,
+    primary,
+    projects,
+    readInRun: ctx.readInRun,
     sources,
-    ctx.at,
-    ctx.nowMs
-  );
+  });
   const hasCarrier =
     Boolean(watchNow) ||
     Boolean(existing?.steps.some((s) => !s.ending && s.owes === "owner")) ||
@@ -899,7 +984,11 @@ export function buildObserverAction(
       })
     );
   }
-  return { drafts, matterId };
+  return {
+    drafts,
+    matterId,
+    ...(rejections.length > 0 ? { rejections } : {}),
+  };
 }
 
 /** Resolves unit citations, re-reads unverified cited sources, and strips Life-only summary quotes. */

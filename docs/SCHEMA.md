@@ -394,6 +394,7 @@ verbatim `said`. Openings, revisions, steps and watches build the matter; closur
 splits change it through the same fold (`memory/matters/matter-events.ts`). The live schema accepts narrow events directly, without a snapshot carry. Delivery marks are derived in
 `matter-deliveries.json`, never new notified events.
 `matter-index-reads.ts` serves indexed `MatterNow` records; there is no snapshot carry or version writer.
+`step.due` accepts either a local day (`YYYY-MM-DD`) or an exact ISO datetime; both readings and steps may carry a model-chosen `askAgainAt` ISO datetime (strictly before any known future deadline). Payment matters (`isPayment: true`, payment watches, or payment-backed actions) record verified payment proof in `paidBy` (a cited ref on `opened`/`revised`/`step`/`step_ended`/`closing`/`closed`) pointing to either a booked outgoing payment or a model-labeled raw receipt (`RawRef.receipt: true`) distinct from the demand.
 His event on a field beats Life's later events until he hands it back. Life's close needs fresh raw evidence;
 after his reopen it needs evidence newer than that reopen. Deletion previews name individual log event ids.
 

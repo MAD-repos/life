@@ -33,10 +33,16 @@ import { readPendingOwnerRequests } from "./inbox";
 // 1. Bank/bailiff demand "avant 18h" -> exact ISO datetime `due` + `deadline` + model-chosen `askAgainAt` flow
 //    through observeMatter -> matter-log -> readPendingOwnerRequests (your move card) -> Not yet persists `askAgainAt`.
 // 2. Overdue demand ("avant 18h" read at 18:30) stays open with overdue `deadline` + future `askAgainAt`.
-// 3. Unsupported "has paid" claim citing only the demand, or a mismatched booked payment (wrong amount/currency/payee/date),
-//    is rejected with `unsupported_payment_claim`; a matched booked payment via shared `payment-match.ts` is accepted.
-// 4. After a "when I'm home" Later on a matter card, arrival lifts both the card hold AND the matter snooze in
-//    `readGateMatters` (`matterGateOf` and `matter-sweep.ts`), while leaving any independent snooze untouched.
+// 3. Structured `paidBy` invariant (no regex/cent heuristics):
+//    - second reminder cited as `paidBy` (not labeled receipt) -> refused;
+//    - "Avery paid the bailiff €420" with a real booked outgoing payment -> accepted;
+//    - "Facture payée" without proof -> close refused; invalid `paidBy` on revise drops only that claim (keeps revise);
+//    - partial payment keeps matter open with remaining-balance step & due;
+//    - "Check if the payment was made" stays a valid open step;
+//    - multi-amount text accepted cleanly.
+// 4. `askAgainAt` invalid values record `ask_again_out_of_range` (never silently dropped) and check earliest open step due.
+// 5. After a "when I'm home" Later on a matter card, arrival lifts both the card hold AND the matter snooze in
+//    `readGateMatters` (`matterGateOf`, `matter-sweep.ts`, and `nextLookOf`), while leaving independent snoozes intact.
 
 const cleanup = () => {
   rmSync(MATTER_LOG, { force: true });
@@ -307,69 +313,17 @@ test("S1 overdue demand: a past due time stays open on the step with overdue dea
   expect(moveCard?.openingPart).toBe("now");
 });
 
-test("S1 payment proof guard: unsupported 'has paid' claim citing only the demand or a mismatched payment is rejected; matched booked payment passes", async () => {
+test("S1 structured paidBy guard: reminder/unproved claims refused without dropping open/revise; real payment, partial payment, verification step, and multi-amount text accepted", async () => {
   const now = new Date("2026-12-18T15:00:00.000Z");
   setSystemTime(now);
   const demandRef = "msg:gmail|synth-bailiff-claim";
   const demandQuote =
-    "Please pay 450 EUR to North Coast Bailiffs before 18:00.";
+    "Total 650 EUR: 200 EUR deposit, 450 EUR balance due to North Coast Bailiffs before 18:00.";
+  const reminderRef = "msg:gmail|synth-bailiff-reminder-2";
+  const reminderQuote =
+    "Dernier rappel: 450 EUR restent dus avant 18h00 aujourd'hui.";
 
-  // 1. Unsupported "has paid" claim whose only evidence is the demand itself -> rejected.
-  const unsupportedOpen = await observeMatter(
-    {
-      items: [
-        {
-          at: "2026-12-18T11:00:00.000Z",
-          channel: "gmail",
-          people: [],
-          ref: demandRef,
-          text: `North Coast Bailiffs: ${demandQuote}`,
-        },
-      ],
-      matters: [],
-    },
-    {
-      ask: () =>
-        Promise.resolve({
-          actions: [
-            {
-              action: "open",
-              body: "Avery has paid the 450 EUR bailiff demand.",
-              delivery: "private",
-              evidence: "strong",
-              goal: "North Coast Bailiffs demand settled",
-              impact: "high",
-              matterKey: "north-coast-bailiffs-claim",
-              primary: demandRef,
-              sources: [
-                {
-                  at: "2026-12-18T11:00:00.000Z",
-                  channel: "gmail",
-                  quote: demandQuote,
-                  ref: demandRef,
-                },
-              ],
-              steps: [
-                {
-                  kind: "to_do",
-                  ref: demandRef,
-                  text: "Confirm North Coast Bailiffs receipt",
-                },
-              ],
-              title: "North Coast Bailiffs 450 EUR",
-            },
-          ],
-        }),
-      now,
-      readers: emptyReaders(),
-    }
-  );
-  expect(unsupportedOpen.applied).toEqual([]);
-  expect(unsupportedOpen.rejected).toContainEqual(
-    expect.objectContaining({ reason: "unsupported_payment_claim" })
-  );
-
-  // Seed a clean open matter for testing payment-record matching on close.
+  // 1. Open payment matter with multi-amount text + "Check if the payment was made" open step -> accepted cleanly.
   const opened = await observeMatter(
     {
       items: [
@@ -392,8 +346,9 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
               deadline: "2026-12-18T18:00:00.000Z",
               delivery: "offer",
               evidence: "strong",
-              goal: "North Coast Bailiffs 450 EUR demand is paid",
+              goal: "North Coast Bailiffs 450 EUR balance is paid",
               impact: "high",
+              isPayment: true,
               matterKey: "north-coast-bailiffs-open",
               primary: demandRef,
               sources: [
@@ -409,7 +364,7 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
                   due: "2026-12-18T18:00:00.000Z",
                   kind: "to_do",
                   ref: demandRef,
-                  text: "Pay 450 EUR to North Coast Bailiffs",
+                  text: "Check if the payment was made and pay remaining 450 EUR",
                 },
               ],
               title: "Pay North Coast Bailiffs 450 EUR",
@@ -420,68 +375,164 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
       readers: emptyReaders(),
     }
   );
+  expect(opened.rejected).toEqual([]);
   const existing = opened.applied[0];
   if (!existing) {
     throw new Error("expected open matter");
   }
+  expect(existing.isPayment).toBe(true);
+  expect(existing.steps[0]?.text).toBe(
+    "Check if the payment was made and pay remaining 450 EUR"
+  );
 
-  // 2. Closing on a booked payment with wrong amount (-120 EUR) or wrong payee -> rejected.
-  const wrongPayment = await observeMatter(
-    { items: [], matters: [existing] },
+  // 2. Second reminder cited as `paidBy` (not a booked outgoing payment and not labeled `receipt: true`) -> close refused.
+  const reminderClose = await observeMatter(
     {
-      ask: (_input, round) =>
-        Promise.resolve(
-          round === 1
-            ? { need: [{ kind: "payments", query: "North Coast" }] }
-            : {
-                actions: [
-                  {
-                    action: "close",
-                    ending: "done",
-                    id: existing.id,
-                    refs: [
-                      {
-                        at: "2026-12-18T13:00:00.000Z",
-                        channel: "payments",
-                        ref: "pay_wrong_amount",
-                      },
-                    ],
-                  },
-                ],
-              }
-        ),
-      now,
-      readers: emptyReaders({
-        payments: (req) =>
-          Promise.resolve({
-            fresh: {
-              pay_wrong_amount: {
-                payment: {
-                  amount: -120,
-                  at: "2026-12-18T13:00:00.000Z",
-                  currency: "EUR",
-                  day: "2026-12-18",
-                  merchant: "North Coast Bailiffs",
-                  signed: true,
+      items: [
+        {
+          at: "2026-12-18T14:00:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: reminderRef,
+          text: `North Coast Bailiffs: ${reminderQuote}`,
+        },
+      ],
+      matters: [existing],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "close",
+              ending: "done",
+              id: existing.id,
+              paidBy: reminderRef,
+              refs: [
+                {
+                  at: "2026-12-18T14:00:00.000Z",
+                  channel: "gmail",
+                  quote: reminderQuote,
+                  ref: reminderRef,
                 },
-                record: "raw",
-                text: "2026-12-18 North Coast Bailiffs -120 EUR",
-              },
+              ],
             },
-            payload: [],
-            request: req,
-            status: "ok",
-          }),
-      }),
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
     }
   );
-  expect(wrongPayment.applied).toEqual([]);
-  expect(wrongPayment.rejected).toContainEqual(
+  expect(reminderClose.applied).toEqual([]);
+  expect(reminderClose.rejected).toContainEqual(
     expect.objectContaining({ reason: "unsupported_payment_claim" })
   );
 
-  // 3. Closing on a matching booked outflow (-450 EUR to North Coast Bailiffs on/after demand day) -> accepted.
-  const matchedPayment = await observeMatter(
+  // 3. "Facture payée" without proof:
+  //    (a) close on a payment matter without `paidBy` -> refused;
+  const unprovedClose = await observeMatter(
+    {
+      items: [
+        {
+          at: "2026-12-18T14:15:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: "msg:gmail|synth-note",
+          text: "Facture payée selon le suivi",
+        },
+      ],
+      matters: [existing],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "close",
+              ending: "done",
+              id: existing.id,
+              refs: [
+                {
+                  at: "2026-12-18T14:15:00.000Z",
+                  channel: "gmail",
+                  quote: "Facture payée selon le suivi",
+                  ref: "msg:gmail|synth-note",
+                },
+              ],
+            },
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
+    }
+  );
+  expect(unprovedClose.applied).toEqual([]);
+  expect(unprovedClose.rejected).toContainEqual(
+    expect.objectContaining({ reason: "unsupported_payment_claim" })
+  );
+
+  //    (b) revise citing the demand itself as `paidBy` (even with `receipt: true`) drops ONLY the invalid `paidBy` claim
+  //        with a recorded rejection; the revise itself is NOT dropped.
+  const invalidRevisePaidBy = await observeMatter(
+    {
+      items: [
+        {
+          at: "2026-12-18T14:20:00.000Z",
+          channel: "gmail",
+          people: [],
+          ref: reminderRef,
+          text: `North Coast Bailiffs: ${reminderQuote}`,
+        },
+      ],
+      matters: [existing],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              askAgainAt: "2026-12-18T16:30:00.000Z",
+              body: "Facture payée? Still waiting for proof.",
+              id: existing.id,
+              paidBy: demandRef,
+              sources: [
+                {
+                  at: "2026-12-18T11:00:00.000Z",
+                  channel: "gmail",
+                  quote: demandQuote,
+                  receipt: true,
+                  ref: demandRef,
+                },
+                {
+                  at: "2026-12-18T14:20:00.000Z",
+                  channel: "gmail",
+                  quote: reminderQuote,
+                  ref: reminderRef,
+                },
+              ],
+            },
+          ],
+        }),
+      now,
+      readers: emptyReaders(),
+    }
+  );
+  expect(invalidRevisePaidBy.applied).toHaveLength(1);
+  expect(invalidRevisePaidBy.applied[0]?.paidBy).toBeUndefined();
+  expect(invalidRevisePaidBy.applied[0]?.askAgainAt).toBe(
+    "2026-12-18T16:30:00.000Z"
+  );
+  expect(invalidRevisePaidBy.rejected).toContainEqual(
+    expect.objectContaining({
+      id: existing.id,
+      reason: "unsupported_payment_claim",
+    })
+  );
+
+  // 4. Partial payment: booked outgoing 200 EUR deposit recorded via `paidBy`; matter stays open with remaining 450 EUR step & due.
+  const partialDue = "2026-12-19T18:00:00.000Z";
+  const partialPayment = await observeMatter(
     { items: [], matters: [existing] },
     {
       ask: (_input, round) =>
@@ -491,14 +542,25 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
             : {
                 actions: [
                   {
-                    action: "close",
-                    ending: "done",
+                    action: "revise",
+                    askAgainAt: "2026-12-18T16:00:00.000Z",
+                    body: "Avery paid 200 EUR deposit toward North Coast Bailiffs; 450 EUR balance remains due.",
                     id: existing.id,
-                    refs: [
+                    paidBy: "pay_partial_200",
+                    sources: [
                       {
-                        at: "2026-12-18T14:00:00.000Z",
+                        at: "2026-12-18T13:30:00.000Z",
                         channel: "payments",
-                        ref: "pay_matched_450",
+                        ref: "pay_partial_200",
+                      },
+                    ],
+                    steps: [
+                      {
+                        askAgainAt: "2026-12-18T16:00:00.000Z",
+                        due: partialDue,
+                        kind: "to_do",
+                        ref: "pay_partial_200",
+                        text: "Pay remaining 450 EUR balance to North Coast Bailiffs",
                       },
                     ],
                   },
@@ -510,17 +572,17 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
         payments: (req) =>
           Promise.resolve({
             fresh: {
-              pay_matched_450: {
+              pay_partial_200: {
                 payment: {
-                  amount: -450,
-                  at: "2026-12-18T14:00:00.000Z",
+                  amount: -200,
+                  at: "2026-12-18T13:30:00.000Z",
                   currency: "EUR",
-                  day: "2026-12-18",
+                  id: "pay_partial_200",
                   merchant: "NORTH COAST BAILIFFS",
                   signed: true,
                 },
                 record: "raw",
-                text: "2026-12-18 NORTH COAST BAILIFFS -450 EUR",
+                text: "2026-12-18 NORTH COAST BAILIFFS -200 EUR",
               },
             },
             payload: [],
@@ -530,9 +592,124 @@ test("S1 payment proof guard: unsupported 'has paid' claim citing only the deman
       }),
     }
   );
-  expect(matchedPayment.rejected).toEqual([]);
-  expect(matchedPayment.applied[0]?.lifecycle).toBe("closed");
-  expect(matchedPayment.applied[0]?.closed?.ending).toBe("done");
+  expect(partialPayment.rejected).toEqual([]);
+  expect(partialPayment.applied[0]?.lifecycle).toBe("open");
+  expect(partialPayment.applied[0]?.paidBy).toBe("pay_partial_200");
+  expect(
+    partialPayment.applied[0]?.steps.find((s) => s.due === partialDue)?.text
+  ).toBe("Pay remaining 450 EUR balance to North Coast Bailiffs");
+
+  // 5. "Avery paid the bailiff €420" with a real booked outgoing payment -> accepted (model judges amount/fees/currency, not cent-exact code).
+  const paid420 = await observeMatter(
+    { items: [], matters: [existing] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: existing.id,
+                    paidBy: "pay_bailiff_420",
+                    refs: [
+                      {
+                        at: "2026-12-18T14:00:00.000Z",
+                        channel: "payments",
+                        ref: "pay_bailiff_420",
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_bailiff_420: {
+                payment: {
+                  amount: -420,
+                  at: "2026-12-18T14:00:00.000Z",
+                  currency: "EUR",
+                  id: "pay_bailiff_420",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS -420 EUR (Avery paid the bailiff €420)",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(paid420.rejected).toEqual([]);
+  expect(paid420.applied[0]?.lifecycle).toBe("closed");
+  expect(paid420.applied[0]?.closed?.ending).toBe("done");
+  expect(paid420.applied[0]?.closed?.paidBy).toBe("pay_bailiff_420");
+
+  // 6. Booked inflow (+420 signed) cited as `paidBy` -> refused (only outgoing payments prove payment).
+  const inflowClose = await observeMatter(
+    { items: [], matters: [existing] },
+    {
+      ask: (_input, round) =>
+        Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "payments", query: "North Coast" }] }
+            : {
+                actions: [
+                  {
+                    action: "close",
+                    ending: "done",
+                    id: existing.id,
+                    paidBy: "pay_inflow_420",
+                    refs: [
+                      {
+                        at: "2026-12-18T14:00:00.000Z",
+                        channel: "payments",
+                        ref: "pay_inflow_420",
+                      },
+                    ],
+                  },
+                ],
+              }
+        ),
+      now,
+      readers: emptyReaders({
+        payments: (req) =>
+          Promise.resolve({
+            fresh: {
+              pay_inflow_420: {
+                payment: {
+                  amount: 420,
+                  at: "2026-12-18T14:00:00.000Z",
+                  currency: "EUR",
+                  id: "pay_inflow_420",
+                  merchant: "NORTH COAST BAILIFFS",
+                  signed: true,
+                },
+                record: "raw",
+                text: "2026-12-18 NORTH COAST BAILIFFS +420 EUR",
+              },
+            },
+            payload: [],
+            request: req,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(inflowClose.applied).toEqual([]);
+  expect(inflowClose.rejected).toContainEqual(
+    expect.objectContaining({ reason: "unsupported_payment_claim" })
+  );
 });
 
 test("#3560 follow-up: arrival home lifts a matter's home-Later snooze in readGateMatters and sweep while keeping independent snoozes intact", async () => {
@@ -670,7 +847,7 @@ test("#3560 follow-up: arrival home lifts a matter's home-Later snooze in readGa
     undefined
   );
 
-  // Sweep sees no lingering snooze and does not re-pin `nextLook` to tomorrow's lifted snooze.
+  // Sweep AND `observeMatter` (`nextLookOf`) see no lingering snooze and do not re-pin `nextLook` to tomorrow's lifted snooze.
   const swept = await sweepMatters({
     ask: () => Promise.resolve({ actions: [] }),
     now: afterArrival,
@@ -680,6 +857,40 @@ test("#3560 follow-up: arrival home lifts a matter's home-Later snooze in readGa
   const afterSweep = readMatterById(matter.id);
   expect(swept.failed).toEqual([]);
   expect(afterSweep?.nextLook).not.toBe(gatedBefore?.snoozedUntil);
+
+  const rawStoredAfterArrival = readMatterById(matter.id);
+  if (!rawStoredAfterArrival) {
+    throw new Error("expected stored matter");
+  }
+  const revisedAfterArrival = await observeMatter(
+    { items: [], matters: [rawStoredAfterArrival] },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              id: matter.id,
+              nextLook: iso(afterArrival.getTime() + 2 * HOUR),
+              sources: [
+                {
+                  at: "2026-12-18T09:00:00.000Z",
+                  channel: "whatsapp",
+                  quote: "check the parcel code",
+                  ref: srcRef,
+                },
+              ],
+            },
+          ],
+        }),
+      now: afterArrival,
+      readers: emptyReaders(),
+    }
+  );
+  expect(revisedAfterArrival.rejected).toEqual([]);
+  expect(revisedAfterArrival.applied[0]?.nextLook).toBe(
+    iso(afterArrival.getTime() + 2 * HOUR)
+  );
 
   // Independent snooze set to a DIFFERENT time is NOT lifted by the earlier arrival home.
   const otherSnooze = iso(start.getTime() + 36 * HOUR);

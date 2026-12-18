@@ -34,6 +34,7 @@ import {
   voiceIdOf,
   withVoiceGuesses,
 } from "../people/voice-guesses";
+import { earliestFutureDeadlineMsOf } from "../time/deadlines";
 import { dayNow, dayStart, wall, zoneNow } from "../time/zone-store";
 import type { EndByHisWord, LookForDone } from "./answer-submitted-request";
 import { answerSubmittedRequest } from "./answer-submitted-request";
@@ -46,7 +47,6 @@ import {
 } from "./defer-owner-request";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import {
-  earliestFutureDeadlineMsOf,
   effectiveAskAgainAtOf,
   laterInstructionOf,
   laterOf,

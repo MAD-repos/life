@@ -17,10 +17,7 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
-import {
-  deadlineInstantMsOf,
-  effectiveAskAgainAtOf,
-} from "../owner-requests/later-time";
+import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
 import { literalOf } from "../owner-requests/owner-request-quotes";
 import {
   saidOfLine,
@@ -31,6 +28,7 @@ import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../owner-requests/requests-for-owner";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
+import { deadlineInstantMsOf } from "../time/deadlines";
 import { dayStart, localDate, zoneNow } from "../time/zone-store";
 import { isOpenableRef } from "./find-refs";
 import type { HowAsked } from "./opening-part";

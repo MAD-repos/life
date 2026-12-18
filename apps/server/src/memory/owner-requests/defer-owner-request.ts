@@ -11,7 +11,8 @@ import {
 } from "../matters/matter-delivery";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 import { CORRECTIONS } from "../store/memory-paths";
-import { capHoldByDeadline, earliestFutureDeadlineMsOf } from "./later-time";
+import { earliestFutureDeadlineMsOf } from "../time/deadlines";
+import { capHoldByDeadline } from "./later-time";
 
 // His Later (`deferred`) and "Not yet" (`step-not-yet`) on cards and questions in `corrections.jsonl`: one cached fold,
 // outside `matters.ts`. A matter's own card (`move:<id>/…`, `matter_<id>`) reads its Later from the matter log's

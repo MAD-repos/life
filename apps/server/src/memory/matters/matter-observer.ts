@@ -83,6 +83,7 @@ const stepSummary = (m: MatterNow, onlyOpen: boolean): ShownStep[] =>
       ...(s.askAgainAt ? { askAgainAt: s.askAgainAt } : {}),
       ...(s.due ? { due: s.due } : {}),
       kind: s.kind ?? "to_do",
+      ...(s.paidBy !== undefined ? { paidBy: s.paidBy } : {}),
       ref: s.refs[0]?.ref ?? s.id,
       text: s.text ?? m.goal,
     }));
@@ -107,10 +108,12 @@ const matterViewOf = (
   goal: m.goal,
   id: m.id,
   impact: m.impact ?? "medium",
+  ...(m.isPayment === true ? { isPayment: true } : {}),
   lifecycle: m.lifecycle,
   matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? null,
   nextStep: m.nextStep ?? null,
+  ...(m.paidBy !== undefined ? { paidBy: m.paidBy } : {}),
   people: m.people,
   primary: m.primary.ref,
   projects: m.projects,
@@ -400,6 +403,9 @@ export async function observeMatter(
     if ("rejection" in built) {
       rejected.push(built.rejection);
       continue;
+    }
+    if (built.rejections !== undefined && built.rejections.length > 0) {
+      rejected.push(...built.rejections);
     }
     const next = projectMatterDrafts(byId.get(built.matterId), built.drafts);
     if (!next) {

@@ -2,6 +2,7 @@ import { clock, daysBefore } from "../../core/clock";
 import type { StoredDraft } from "../asks/draft";
 import { HOME_LATER_FOR, isHomeLaterOf } from "../intake/arrival-home";
 import { decidingOf } from "../ledger/instructions";
+import { deadlineInstantMsOf } from "../time/deadlines";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
 import { requestInstructionsOf } from "./owner-request-problems";
 import type { RequestForOwner } from "./requests-for-owner";
@@ -53,43 +54,6 @@ export const laterOnOf = (c: RequestForOwner): LaterOn => ({
       ? readSubmittedRequestById(c.ref)?.project
       : undefined,
 });
-
-/** Local day pattern (`YYYY-MM-DD`). */
-const LOCAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Deadline instant in ms for either an ISO datetime or a local day (`YYYY-MM-DD`, end of that local day). Pure. */
-export function deadlineInstantMsOf(
-  raw: string | null | undefined
-): number | undefined {
-  if (raw === null || raw === undefined || raw === "") {
-    return undefined;
-  }
-  if (LOCAL_DAY.test(raw)) {
-    const ms = dayStart(daysBefore(raw, -1), zoneNow()).getTime() - 1;
-    return Number.isFinite(ms) ? ms : undefined;
-  }
-  const ms = Date.parse(raw);
-  return Number.isFinite(ms) ? ms : undefined;
-}
-
-/** Earliest future deadline instant (strictly after `nowMs`) among `deadlines`, or undefined when none is in the future. Pure. */
-export function earliestFutureDeadlineMsOf(
-  deadlines: readonly (string | null | undefined)[],
-  nowMs: number
-): number | undefined {
-  let earliest: number | undefined;
-  for (const raw of deadlines) {
-    const ms = deadlineInstantMsOf(raw);
-    if (
-      ms !== undefined &&
-      ms > nowMs &&
-      (earliest === undefined || ms < earliest)
-    ) {
-      earliest = ms;
-    }
-  }
-  return earliest;
-}
 
 /**
  * A card's persisted return time (`askAgainAt`) as shown on the wire and bound into `cardVersion`:
