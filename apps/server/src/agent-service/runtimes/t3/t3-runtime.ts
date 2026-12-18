@@ -39,6 +39,7 @@ import {
   CLAUDE_INSTANCE,
   claudeInstanceOf,
   claudeLaunchArgsOf,
+  writeClaudeHome,
   writeClaudeRules,
 } from "./t3-claude-home";
 import type { T3Client, T3Endpoint } from "./t3-client";
@@ -128,8 +129,6 @@ export interface T3RuntimeDeps {
   /** Writes the agent's standing rules in `home`, where `runtime` reads them as each turn loads its thread. */
   writeRules: (runtime: T3RuntimeName, home: string, rules: string) => void;
 }
-
-/** How far back a crash-cut native note is read again when T3 comes up: past the agent service's longest outage worth healing. */
 
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
@@ -225,13 +224,15 @@ function prepareClaude(guardEnv: Record<string, string>) {
     throw new Error("Claude Code is not installed on this machine");
   }
   const home = join(EMBEDDED_T3_BASE, "claude");
+  const loginDir = readClaudeLoginDir();
+  writeClaudeHome(home, loginDir, isOwnLife());
   return {
     home,
     instance: claudeInstanceOf({
       binary,
       env: { ...cliEnv(), ...guardEnv },
-      launchArgs: claudeLaunchArgsOf(home),
-      loginDir: readClaudeLoginDir(),
+      launchArgs: claudeLaunchArgsOf(home, isOwnLife()),
+      loginDir,
     }),
   };
 }
@@ -371,7 +372,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   writeRules: (runtime, home, rules) =>
     runtime === "codex"
       ? writeCodexInstructions(home, rules, undefined, isOwnLife())
-      : writeClaudeRules(home, rules),
+      : writeClaudeRules(home, rules, readClaudeLoginDir(), isOwnLife()),
 };
 
 /** A turn under way on a thread. */

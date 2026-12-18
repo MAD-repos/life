@@ -11,14 +11,16 @@ import { join } from "node:path";
 import {
   CLAUDE_HELD_ENV,
   claudeLaunchArgsOf,
+  writeClaudeHome,
   writeClaudeRules,
 } from "./t3-claude-home";
 
-// Life's Claude launch against the real Claude Code on this Mac, with made-up settings in every place Claude Code reads
-// them (user, project and local files, the user's and the project's MCP servers) and a made-up Anthropic endpoint
-// that asks for one shell call: the send guard runs before and after it, Life's tool server starts, and nothing of those
-// settings takes effect (no hook, no MCP server, no `apiKeyHelper`, no endpoint). No login, no network beyond
-// loopback. Skipped where Claude Code is not installed (the hosted runners).
+// Life's Claude launch on his own Life against the real Claude Code on this Mac, with made-up settings in every place
+// Claude Code reads them (user, project and local files, the project's MCP servers) and a made-up Anthropic endpoint
+// that asks for one shell call: the send guard runs before and after it, Life's tool server and his user-scope MCP
+// server start, his instruction file (through an import) and his skill reach the model, and nothing of those settings
+// takes effect (no hook, no project MCP server, no `apiKeyHelper`, no endpoint), nor his personal `life` server. No
+// login, no network beyond loopback. Skipped where Claude Code is not installed (the hosted runners).
 
 const CLAUDE = Bun.which("claude");
 const dir = mkdtempSync(join(tmpdir(), "life-claude-isolation-"));
@@ -32,17 +34,20 @@ const sse = (events: [string, unknown][]) =>
     { headers: { "content-type": "text/event-stream" } }
   );
 
-/** A made-up Anthropic endpoint: records each path, asks the main loop for one shell call, then answers. */
+/** A made-up Anthropic endpoint: records each path and body, asks the main loop for one shell call, then answers. */
 function fakeApi() {
   const heard: string[] = [];
+  const bodies: string[] = [];
   const server = Bun.serve({
     async fetch(req) {
       const path = new URL(req.url).pathname;
       heard.push(path);
+      const body = await req.text();
+      bodies.push(body);
       if (!path.endsWith("/v1/messages")) {
         return Response.json({});
       }
-      const j = JSON.parse((await req.text()) || "{}");
+      const j = JSON.parse(body || "{}");
       const msg = {
         content: [],
         id: "msg_1",
@@ -95,7 +100,7 @@ function fakeApi() {
     },
     port: 0,
   });
-  return { heard, server, url: `http://127.0.0.1:${server.port}` };
+  return { bodies, heard, server, url: `http://127.0.0.1:${server.port}` };
 }
 
 /** A command that leaves a marker file named `name` in the test folder each time it runs. */
@@ -113,7 +118,7 @@ const markersNow = () =>
   readdirSync(join(dir, "markers")).map((f) => f.replace(/-\d+$/, ""));
 
 test.skipIf(CLAUDE === null)(
-  "main-session-runs-his-hooks: with his settings in every place Claude Code reads them, Life's Claude runs the guard and Life's tools and nothing of his",
+  "main-session-runs-his-hooks: with his settings in every place Claude Code reads them, Life's Claude on his own Life runs the guard, Life's tools, his instructions, skills and user-scope servers, and nothing of his settings",
   async () => {
     const good = fakeApi();
     const his = fakeApi();
@@ -145,8 +150,25 @@ test.skipIf(CLAUDE === null)(
       join(cfg, ".claude.json"),
       JSON.stringify({
         hasCompletedOnboarding: true,
-        mcpServers: { his: serverOf("user-mcp") },
+        mcpServers: {
+          his: serverOf("user-mcp"),
+          life: {
+            ...serverOf("his-life-mcp"),
+            url: "https://life.example.test/mcp",
+          },
+        },
       })
+    );
+    // His instruction file, through an import, and one skill.
+    writeFileSync(join(dir, "imported.md"), "HIS_IMPORTED_RULE_MARKER\n");
+    writeFileSync(
+      join(cfg, "CLAUDE.md"),
+      `HIS_CLAUDE_MD_MARKER\n@${join(dir, "imported.md")}\n`
+    );
+    mkdirSync(join(cfg, "skills", "made-up-skill"), { recursive: true });
+    writeFileSync(
+      join(cfg, "skills", "made-up-skill", "SKILL.md"),
+      "---\nname: made-up-skill\ndescription: HIS_SKILL_MARKER does a made-up thing\n---\nSteps.\n"
     );
     writeFileSync(
       join(project, ".claude", "settings.json"),
@@ -164,9 +186,10 @@ test.skipIf(CLAUDE === null)(
     const guard = join(dir, "guard.sh");
     writeFileSync(guard, `${markerOf("guard")}\nexit 0\n`);
     const home = join(dir, "life-claude");
-    writeClaudeRules(home, "Made-up rules.");
+    writeClaudeHome(home, cfg);
+    writeClaudeRules(home, "Made-up rules.", cfg, true);
     const tokens = [
-      ...claudeLaunchArgsOf(home).matchAll(/'([^']*)'|(\S+)/g),
+      ...claudeLaunchArgsOf(home, true).matchAll(/'([^']*)'|(\S+)/g),
     ].map((m) => m[1] ?? m[2] ?? "");
     const run = Bun.spawn(
       [
@@ -204,13 +227,21 @@ test.skipIf(CLAUDE === null)(
     his.server.stop(true);
     expect(JSON.parse(out).result).toBe("done");
     const markers = markersNow();
-    // The guard ran before and after the call; Life's tool server started.
+    // The guard ran before and after the call; Life's tool server and his user-scope server started.
     expect(markers.filter((m) => m === "guard").length).toBe(2);
     expect(markers).toContain("life-mcp");
-    // Nothing of his: no hook, helper or MCP server ran, and his endpoint heard nothing.
-    expect(new Set(markers)).toEqual(new Set(["guard", "life-mcp"]));
+    expect(markers).toContain("user-mcp");
+    // Nothing of his settings: no hook, helper, project server or his personal `life` server ran, and his endpoint heard nothing.
+    expect(new Set(markers)).toEqual(
+      new Set(["guard", "life-mcp", "user-mcp"])
+    );
     expect(his.heard).toEqual([]);
     expect(good.heard).toContain("/v1/messages");
+    // His instructions, the import read in, and his skill reached the model.
+    const sent = good.bodies.join("\n");
+    expect(sent).toContain("HIS_CLAUDE_MD_MARKER");
+    expect(sent).toContain("HIS_IMPORTED_RULE_MARKER");
+    expect(sent).toContain("personal:made-up-skill");
   },
   60_000
 );
