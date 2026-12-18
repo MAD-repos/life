@@ -88,7 +88,7 @@ private struct ConnectionToast: ViewModifier {
         let waiting = life.cards.queued.entries.count
         let answers = waiting == 1 ? "1 answer waits" : "\(waiting) answers wait"
         return [
-            "Messages in your name are never sent until it’s back.",
+            "Messages in your name aren’t sent until your computer answers.",
             waiting > 0 ? "\(answers) for your computer." : nil,
             "Nothing is lost.",
         ].compactMap(\.self).joined(separator: "\n")
