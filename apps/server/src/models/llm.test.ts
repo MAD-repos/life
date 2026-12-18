@@ -24,7 +24,7 @@ import type { CallReads } from "./model-call";
 import { extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
 import { routesOf } from "./providers/api-routes";
-import { claudeTokens } from "./providers/claude";
+import { claudeProgram, claudeTokens } from "./providers/claude";
 import {
   askCodexWith,
   codex as codexProvider,
@@ -505,7 +505,7 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
     .slice(-2);
   expect(claudeLine).toContain('"engine":"claude"');
   expect(claudeLine).not.toContain("costUsd");
-  expect(claude.argv[0]).toBe("claude");
+  expect(claude.argv[0]).toBe(claudeProgram());
   expect(after(claude.argv, "--tools")).toBe("");
   expect(claude.argv).toContain("--strict-mcp-config");
   expect(after(claude.argv, "--setting-sources")).toBe("");
@@ -546,11 +546,11 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;
 
-/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`, or the managed executable. */
+/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`/`claudeProgram`, or the managed executable. */
 const STARTS_MODEL = [
   /\[\s*["'`][^"'`]*\b(?:claude|codex)["'`]/,
   /\$`\s*\S*\b(?:claude|codex)\b/,
-  /\b(?:CODEX(?:_BIN|_COMPONENT_ROOT)?|resolveManagedCodex|ensureManagedCodex|stageAndVerifyCodexBinary)\b/,
+  /\b(?:CODEX(?:_BIN|_COMPONENT_ROOT)?|resolveManagedCodex|ensureManagedCodex|stageAndVerifyCodexBinary|claudeProgram)\b/,
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];

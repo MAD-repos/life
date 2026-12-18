@@ -12,6 +12,8 @@ import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
 import { linesFrom } from "../../core/line-stream";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { exec } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
@@ -310,12 +312,18 @@ export async function signInClaude(
       }
     }
   };
+  let isClosing = false;
   const drained = Promise.all([
     consume(login.stdout),
     consume(login.stderr),
-  ]).catch(() => undefined);
+  ]).catch((error: unknown): void => {
+    if (!isClosing) {
+      log("run.error", { ...errorOf(error), step: "sign-in.claude" });
+    }
+  });
   const stopped = Promise.withResolvers<void>();
   const abort = () => {
+    isClosing = true;
     login.kill();
     stopped.resolve();
   };
@@ -348,6 +356,7 @@ export async function signInClaude(
     }
     return { error: "Claude: no sign-in in 10 minutes.", ok: false };
   } finally {
+    isClosing = true;
     login.kill();
     signal.removeEventListener("abort", abort);
     if (folder) {

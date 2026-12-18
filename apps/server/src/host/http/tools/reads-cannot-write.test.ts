@@ -161,10 +161,15 @@ const stubExternalProbes = async (): Promise<{
 }> => {
   const proc = await import("../../../core/proc");
   const realExec = proc.exec;
+  const realReadProgram = proc.readProgram;
   const realFetch = globalThis.fetch;
   const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
     JSON.parse("null");
   const counts = { auth: 0, launchctl: 0, reachability: 0, voiceHealth: 0 };
+  const programSpy = spyOn(proc, "readProgram").mockImplementation(
+    (name: string): string =>
+      name === "claude" ? "/stub/claude" : realReadProgram(name)
+  );
   const execSpy = spyOn(proc, "exec").mockImplementation((cmd, opts) => {
     if (cmd[1] === "auth" && cmd[2] === "status") {
       counts.auth += 1;
@@ -212,6 +217,7 @@ const stubExternalProbes = async (): Promise<{
     restore: (): void => {
       fetchSpy.mockRestore();
       execSpy.mockRestore();
+      programSpy.mockRestore();
     },
   };
 };
