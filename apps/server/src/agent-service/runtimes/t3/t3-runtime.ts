@@ -10,9 +10,12 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife } from "../../../core/platform";
-import { readProgram } from "../../../core/proc";
-import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
+import {
+  claudeInstalled,
+  claudeProgram,
+  readClaudeLoginDir,
+} from "../../../models/providers/claude";
 import {
   managedModelOf,
   resolveManagedCodex,
@@ -217,9 +220,9 @@ async function prepareCodex(guardEnv: Record<string, string>) {
 
 /** Life's Claude instance: his Claude Code, on the login folder he chose (`agentService.claudeLogin`), the guard as its hooks. */
 function prepareClaude(guardEnv: Record<string, string>) {
-  const binary = readProgram("claude");
-  if (binary === "claude") {
-    throw new Error("Claude Code is not installed on this Mac");
+  const binary = claudeProgram();
+  if (!claudeInstalled(binary)) {
+    throw new Error("Claude Code is not installed on this machine");
   }
   const home = join(EMBEDDED_T3_BASE, "claude");
   return {
@@ -228,7 +231,7 @@ function prepareClaude(guardEnv: Record<string, string>) {
       binary,
       env: { ...cliEnv(), ...guardEnv },
       launchArgs: claudeLaunchArgsOf(home),
-      loginDir: settings().agentService?.claudeLogin?.configDir,
+      loginDir: readClaudeLoginDir(),
     }),
   };
 }
