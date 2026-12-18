@@ -55,6 +55,9 @@ import XCTest
         tap(AID.askChange(Self.revised))
         appears(text("Changing draft"), "the composer, saying what to change")
         XCTAssertTrue(app.staticTexts["See you at 8!"].exists, "the draft stays in view while he says what to change")
+        // The composer's send is the one primary meanwhile: the draft's own Send is dimmed or out of view.
+        let draftSend: XCUIElement = element(AID.askAnswer(Self.revised, "send"))
+        XCTAssertFalse(draftSend.exists && draftSend.isEnabled, "one primary while he changes it")
         app.typeText("Mention Friday")
         let send: XCUIElement = app.buttons["Send"]
         appears(send, "the composer's Send")

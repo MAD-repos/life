@@ -1018,7 +1018,7 @@ extension RequestForOwner {
             return "Life asks again \(when.relativeDay(now: now, withTime: true))"
         }
         if option.isPutOff, let when = option.askAgainAt ?? askAgainAt {
-            return "Back \(when.relativeDay(now: now, withTime: true))"
+            return LaterWords.backLine(when, now: now)
         }
         if isDrop, isDebt {
             return "The debt stays owed."
@@ -1049,7 +1049,7 @@ extension RequestForOwner {
     /// Return-time line under the implicit Later pill when the server provides `askAgainAt` (SHARED-RULES §11).
     public func laterEffect(now: Date = .now) -> String? {
         let returnAt = options.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
-        return returnAt.map { "Back \($0.relativeDay(now: now, withTime: true))" }
+        return returnAt.map { LaterWords.backLine($0, now: now) }
     }
 
     private static func closureEffect(_ closure: Option.Closure, isNoReply: Bool, isDebt: Bool) -> String? {

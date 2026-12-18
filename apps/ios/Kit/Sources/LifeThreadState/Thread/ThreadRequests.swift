@@ -104,6 +104,12 @@ public final class ThreadRequests {
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
 
+    /// Whether he is editing card `ref` in the field this place shows (`chat`, nil for Life's): an edit left open in
+    /// another field is not this one's, so it never holds this place's Send.
+    public func isEditingDraft(_ ref: String, in chat: ChatPageTarget? = nil) -> Bool {
+        draftEdit(in: chat)?.ref == ref
+    }
+
     /// His words in the field's own text while a draft edit is open there (its last bubble); empty when none is.
     public func draftEditWords(in chat: ChatPageTarget? = nil) -> String { openDraftEdit(in: chat)?.words.last ?? "" }
 

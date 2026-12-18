@@ -157,7 +157,9 @@ struct DraftCard: View {
             whyNotSend: whyNotSend(draft), isHeld: life.isOutOfReach && context == .chat, quickEdits: edits,
             busyQuickEdit: busy, now: life.now(),
             pick: { pick($0) }, later: { later() }, change: change, quickEdit: { quickEdit($0) },
-            openChat: openChat, openCard: opensCard)
+            openChat: openChat, openCard: opensCard,
+            // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page.
+            isEditing: life.cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
     }
 
     /// The draft he sent from this chat page, standing in for its messages: its provenance stays, each bubble from
@@ -433,10 +435,12 @@ extension DraftCard {
                 .init(name: chat.name, network: NetworkName.name(draft.draft?.channel))
             }
         }
-        /// Life guessed who it goes to (a card's `isRecipientGuessed`); a chat page's draft goes into that chat itself.
+        /// Life only guesses who it goes to: every page shows its "~ " (SHARED-RULES §1), the chat page by its wire's flag.
         var isGuessed: Bool {
-            if case .request(let card) = self { return card.isRecipientGuessed }
-            return false
+            switch self {
+            case .request(let card): card.isRecipientGuessed
+            case .page(let draft, _, _, _): draft.isRecipientGuessed
+            }
         }
         var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
         var canRevise: Bool {
@@ -481,7 +485,8 @@ extension DraftCard {
                     options: card.options, matter: card.conversationMatter, title: card.title,
                     handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt,
                     edits: card.edits ?? [], revision: card.revision,
-                    isRevisable: card.draft != nil && !card.isLifesOwn)
+                    isRevisable: card.draft != nil && !card.isLifesOwn,
+                    isRecipientGuessed: card.isRecipientGuessed)
             }
         }
     }

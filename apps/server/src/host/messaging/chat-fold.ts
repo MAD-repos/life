@@ -83,6 +83,8 @@ export type MessagingSource = Pick<
 
 /** Who people are and what they show, as the chat reads need it (`readPeople`'s). */
 export interface ChatPeople {
+  /** Whether Life only guesses who `ref` is (not settled, not his word): a draft to them shows "~ " before their name. */
+  isGuess: (ref: string) => boolean;
   partyOf: (ref: string) => Party;
   resolve: (handle: string, from?: Descriptor["name"]) => string | null;
   /** His directory's people: their languages, which a chat's `languages` reads. */

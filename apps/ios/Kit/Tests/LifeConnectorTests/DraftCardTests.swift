@@ -1,3 +1,4 @@
+@testable import LifeThreadState
 @testable import LifeWire
 import Foundation
 import Testing
@@ -84,7 +85,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(!bare.hasLater && bare.laterEffect(now: now) == nil && bare.others.isEmpty)
     let backed = DraftAnswers(options: [send, notYet, later], askAgainAt: back)
     #expect(backed.hasLater && backed.others == [notYet])
-    #expect(backed.laterEffect(now: now) == "Back \(back.relativeDay(now: now, withTime: true))")
+    #expect(backed.laterEffect(now: now) == LaterWords.backLine(back, now: now))
     #expect(backed.effect(of: notYet, now: now) == "Life asks again \(back.relativeDay(now: now, withTime: true))")
     // The put-off option's own time wins over the card's.
     let own = try option(#"{"id":"later","label":"Later","role":"later","askAgainAt":"2027-01-15T09:00:00Z"}"#)
@@ -222,6 +223,40 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(LaterWords.back(now.addingTimeInterval(3600 * 25), now: now, calendar: calendar).hasPrefix("tomorrow"))
 }
 
+/// U05 finding: "Back tomorrow 10:00" under Later and "Back tomorrow 10:00 AM" once put off were two formatters. One
+/// line now, on his phone's own 12- or 24-hour clock, whatever the place draws it.
+@Test func everyBackLineIsOneFormatOnHisClock() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = Date(timeIntervalSince1970: 1_766_044_800)  // Thu 18 Dec 2025 08:00 UTC
+    let back = now.addingTimeInterval(3600 * 26)  // Fri 10:00 UTC
+    let twelve = LaterWords.backLine(back, now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+    let twentyFour = LaterWords.backLine(back, now: now, calendar: calendar, locale: Locale(identifier: "en_GB"))
+    #expect(twelve.hasPrefix("Back tomorrow 10:00") && twelve.contains("AM"))
+    #expect(twentyFour == "Back tomorrow 10:00")
+    // The answer bar, the card's Later line and the put-off state all read the same formatter.
+    let answers = DraftAnswers(
+        options: [], askAgainAt: back)
+    #expect(answers.laterEffect(now: now) == LaterWords.backLine(back, now: now))
+    // A card's own Later option says the same (`RequestForOwner.effect`), as does Life's answer once he tapped it.
+    let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
+    let effect = RequestForOwner.effect(
+        of: later, isNoReply: false, isTakeOver: false, isDrop: false, isDebt: false, askAgainAt: back, now: now)
+    #expect(effect == LaterWords.backLine(back, now: now))
+    let tapped = try JSONDecoder().decode(
+        AnswerResult.self,
+        from: Data(
+            #"{"ref":"dec_1","kind":"agent question","changed":{"answer":"later","until":"2025-12-19T10:00:00Z"}}"#
+                .utf8))
+    let us = Locale(identifier: "en_US")
+    #expect(
+        tapped.changed?.askAgainLine(now: now, locale: us, timeZone: calendar.timeZone)
+            == LaterWords.backLine(back, now: now, calendar: calendar, locale: us) + ".")
+    #expect(
+        tapped.changed?.askAgainLine(now: now, locale: Locale(identifier: "en_GB"), timeZone: calendar.timeZone)
+            == "Back tomorrow 10:00.")
+}
+
 /// Review of PR B: an edited draft says whose words it is once, never "Life drafted this" over "Your own words"; the
 /// matter page's "not sent" follows the send.
 @Test func anEditedDraftHasOneProvenanceAndTheMatterHeaderFollowsTheSend() throws {
@@ -281,4 +316,19 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(guessedMail.sentTo == "To ~ nora@example.test")
     let to = mail.mailSheet(isRecipientGuessed: true)?.fields.first { $0.label == "To" }?.value
     #expect(to == "~ nora@example.test")
+}
+
+/// Review of #3593: the draft's Send gives way only to his edit open in the field this place shows. One left open in a
+/// chat's composer never holds the card's or matter's Send (no editor, no Cancel there), nor the reverse.
+@Test @MainActor func anEditOpenElsewhereNeverHoldsThisPlacesSend() throws {
+    let chat = try #require(ChatPageTarget("person:ben"))
+    let inChat = ThreadRequests(cache: nil)
+    inChat.beginDraftEdit(.init(ref: "dec_1", title: "Dinner", matter: nil, kind: .byHand(original: ["Hi"])), in: chat)
+    #expect(inChat.isEditingDraft("dec_1", in: chat))
+    #expect(!inChat.isEditingDraft("dec_1"))
+    #expect(!inChat.isEditingDraft("dec_2", in: chat))
+    let inLife = ThreadRequests(cache: nil)
+    inLife.beginDraftEdit(.init(ref: "dec_1", title: "Dinner", matter: nil, kind: .byHand(original: ["Hi"])))
+    #expect(inLife.isEditingDraft("dec_1"))
+    #expect(!inLife.isEditingDraft("dec_1", in: chat))
 }

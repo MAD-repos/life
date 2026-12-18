@@ -474,6 +474,53 @@ test("page-deletion-after-fold: a deletion between pages hides its message on th
   ]);
 });
 
+describe("chat-page-guessed-recipient", () => {
+  it("a draft to someone Life only guesses says so on the page, as on its card; a known one does not", async (): Promise<void> => {
+    wa.add(WA, { at: at(1), id: waId(1), sender: "+33600000001" });
+    const card: SubmittedRequestForOwner = {
+      id: "dec_000000000011",
+      asker: "agent_service",
+      at: at(1),
+      kind: "asked",
+      context: "Dinner",
+      deadline: new Date(NOW + DAY).toISOString(),
+      links: [],
+      onSilence: "wait",
+      draft: { channel: "whatsapp", chat: WA, text: "Yes", to: "Ben" },
+      options: [{ id: "send", label: "Send", outgoing: true }],
+      question: "Send this?",
+      title: "Dinner",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      state: "open",
+    };
+    const draftsWith = async (
+      isGuess: boolean
+    ): Promise<{ isRecipientGuessed: boolean; requestForOwner: string }[]> =>
+      (
+        await chatPageReader(
+          chatFoldReader({
+            ...deps,
+            cards: (): SubmittedRequestForOwner[] => [card],
+            people: () =>
+              Promise.resolve(
+                fakePeople(
+                  { "+33600000001": "person:ben" },
+                  { "person:ben": { isGuess, name: "Ben" } }
+                )
+              ),
+          }),
+          callSources
+        )({ chat: `chat:whatsapp|${WA}` })
+      ).drafts;
+    expect(await draftsWith(true)).toMatchObject([
+      { isRecipientGuessed: true, requestForOwner: card.id },
+    ]);
+    expect(await draftsWith(false)).toMatchObject([
+      { isRecipientGuessed: false, requestForOwner: card.id },
+    ]);
+  });
+});
+
 describe("draft approval on merged conversations", () => {
   it("keeps the card link but no inline edit or send on the other network", async () => {
     im.add(IM, { at: at(2), id: imId(2), sender: IM });

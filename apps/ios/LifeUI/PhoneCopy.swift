@@ -46,8 +46,6 @@ nonisolated public enum PhoneCopy {
     public static let replacesOlderDraft: String = "Replaces an older draft"
     /// In place of Send while Life redrafts a draft: never tappable.
     public static let updatingReply: String = "Updating reply…"
-    /// Under Later: when it comes back.
-    public static func backAt(_ when: String) -> String { "Back \(when)" }
     /// A send its network didn't confirm: inspect only, never a second Send.
     public static func mayHaveGoneLine(_ network: String) -> String {
         "It may have gone. \(network) didn’t confirm it."
