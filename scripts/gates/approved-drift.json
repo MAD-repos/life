@@ -2232,16 +2232,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
   },
   {
-    "after": null,
-    "before": ["5"],
-    "key": "const:IMPORT_DEPTH",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
-  },
-  {
-    "after": null,
+    "after": ["\"/^@((?:~|\\\\.{1,2})?\\\\/\\\\S+)$/u\""],
     "before": ["\"/^@(\\\\S+)$/\""],
     "key": "const:IMPORT_LINE",
-    "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, step 0.3c, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
+    "ruling": "Owner ruling 18 Dec 2026 (\"Yes, like Codex\": Life's Claude carries his CLAUDE.md and skills, #3567): Life reads his CLAUDE.md's whole-line path imports itself (`t3-claude-home.ts`), since Claude Code loads none under `--setting-sources=`; the old driver's import rule was removed in step 0.3c."
   },
   {
     "after": ["130", "5"],
