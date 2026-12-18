@@ -942,10 +942,10 @@
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:c52eed0da6d3b235"],
+    "after": ["sha256:bf744e0efee45f91"],
     "before": ["sha256:fb5db671a1c8b417"],
     "key": "const:LIFE_OWNER_REQUESTS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels"
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap"
   },
   {
     "after": [
