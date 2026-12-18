@@ -220,10 +220,12 @@ struct ChatPage: View {
         } action: { _, top in
             topInset = top
         }
-        // Opened at the newest; at the bottom an arrival keeps it there, while above it nothing moves.
+        // Opened at the newest. Growth keeps the edge it didn't happen at still: an earlier page or a row measured above
+        // never moves what he reads, at the bottom an arrival keeps it there, and a later page (opened around an older
+        // message) lands under him.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(isAtBottom ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(page.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - Metrics.tapTarget

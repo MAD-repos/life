@@ -30,19 +30,20 @@ public final class ChatPageStore {
     private var theirs: [ChatRef: MessageRef] = [:]
     private var delivered: [ChatRef: MessageRef] = [:]
 
-    /// Oldest page first, each oldest message first, with the cursor of what comes before it.
+    /// Oldest page first, each oldest message first, with the cursor of what comes before it. Every page read stays
+    /// held while the page is open: scrolling back down never meets a hole.
     private struct HeldPage {
         var messages: [ChatMessage]
         var earlier: String?
-        var resume: String?
-        init(_ messages: some Sequence<ChatMessage>, _ earlier: String?, resume: String?) {
+        init(_ messages: some Sequence<ChatMessage>, _ earlier: String?) {
             self.messages = Array(messages)
             self.earlier = earlier
-            self.resume = resume
         }
     }
-    public static let maxPages = 6
     private var pages: [HeldPage] = [] { didSet { rebuildDisplay() } }
+    /// Where the page last grew: true for above or in place (an earlier page, an arrival), false below the newest held
+    /// (a later page of a page opened around an older message). The view keeps that edge still.
+    public private(set) var keepsBottomOnGrowth = true
     private var later: String?
     private var resume: String?
     private var isStart = false
@@ -209,7 +210,7 @@ public final class ChatPageStore {
         guard !isOpen else { return }
         seeded = page
         read.apply(.succeeded(page, reads.now()))
-        pages = [HeldPage(page.messages.reversed(), page.earlier, resume: page.resume ?? page.later)]
+        pages = [HeldPage(page.messages.reversed(), page.earlier)]
     }
 
     func needsPrefetch(newest: MessageRef) -> Bool {
@@ -222,8 +223,10 @@ public final class ChatPageStore {
     private func openPage(around message: MessageRef?, opening mine: Int) async {
         holdsNewest = message == nil
         if message == nil, let seeded {
+            // Shown at once, then read again: the prefetch may predate a draft or an arrival.
             self.seeded = nil
             await showOpened(seeded, asked: reads.now())
+            await readNewest()
             return
         }
         read.apply(.started)
@@ -241,7 +244,8 @@ public final class ChatPageStore {
     private func showOpened(_ page: ChatPage, asked: Date) async {
         read.apply(.succeeded(page, asked))
         if let person = page.chat.personNotify { await list.settlePick(.person(person.person), read: person.notify) }
-        pages = [HeldPage(page.messages.reversed(), page.earlier, resume: page.resume ?? page.later)]
+        keepsBottomOnGrowth = true
+        pages = [HeldPage(page.messages.reversed(), page.earlier)]
         resume = page.resume
         (later, isStart, theirs, delivered) = (page.later, page.isStart, [:], [:])
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
@@ -273,11 +277,8 @@ public final class ChatPageStore {
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
-        pages.insert(
-            HeldPage(
-                page.messages.reversed().filter { !held.contains($0.id) }, page.earlier,
-                resume: page.resume ?? page.later), at: 0)
-        trimPages(keepingOldest: true)
+        keepsBottomOnGrowth = true
+        pages.insert(HeldPage(page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
         isStart = page.isStart
     }
 
@@ -295,11 +296,8 @@ public final class ChatPageStore {
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
-        pages.append(
-            HeldPage(
-                page.messages.reversed().filter { !held.contains($0.id) }, page.earlier,
-                resume: page.resume ?? page.later))
-        trimPages(keepingOldest: false)
+        keepsBottomOnGrowth = false
+        pages.append(HeldPage(page.messages.reversed().filter { !held.contains($0.id) }, page.earlier))
         later = page.later
         holdsNewest = later == nil
         await advanceIfDue()
@@ -425,30 +423,19 @@ public final class ChatPageStore {
         }
         if resume == nil, page.earlier != nil, !page.messages.contains(where: { held.contains($0.id) }) {
             // More arrived than one page holds: nothing overlaps, so the fresh page starts again from its own cursor.
-            pages = [HeldPage(page.messages.reversed(), page.earlier, resume: page.resume ?? page.later)]
+            keepsBottomOnGrowth = true
+            pages = [HeldPage(page.messages.reversed(), page.earlier)]
             isStart = page.isStart
         } else {
+            // Arrivals join the newest held page, so a close keeps them with it.
             let added = page.messages.reversed().filter { fresh[$0.id] != nil }
-            if !added.isEmpty {
-                pages.append(HeldPage(added, page.earlier, resume: page.resume ?? page.later))
-                trimPages(keepingOldest: false)
+            if !added.isEmpty, !pages.isEmpty {
+                keepsBottomOnGrowth = true
+                pages[pages.count - 1].messages += added
             }
         }
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
         await advanceIfDue()
-    }
-
-    private func trimPages(keepingOldest: Bool) {
-        while pages.count > Self.maxPages {
-            if keepingOldest {
-                pages.removeLast()
-                holdsNewest = false
-                later = pages.last?.resume
-            } else {
-                pages.removeFirst()
-                isStart = false
-            }
-        }
     }
 
     /// One chat's read-through bounds, kept for that chat alone: a merged page's receipts never cross its members.
