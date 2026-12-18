@@ -52,13 +52,6 @@ export const SECRETS = {
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
   /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/owner-requests/one-password-vault.ts`): never exported or backed up. */
   onePassword: join(LIFE_STATE_DIR, "1password.json"),
-  /** No longer written (pi's Terminal launch, retired 18 Dec 2026, #3502): kept out of exports while an older install still holds one. */
-  piTerminalLaunch: join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "pi",
-    "terminal-launch.json"
-  ),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**

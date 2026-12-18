@@ -438,7 +438,6 @@ export const isConnectorOn = (s: Pick<Settings, "connector">) =>
 export const agentServiceClaudeHome = () =>
   settings().agentService?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
-/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `agentService.claudeLogin`), the one it reads. */
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {
   [K in keyof SettingsInput]?: SettingsInput[K] | null;
