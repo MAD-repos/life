@@ -170,7 +170,9 @@ struct ChatPage: View {
                 notices(of: chat)
                 // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once.
                 if page.hasEarlier {
-                    Color.clear.frame(height: 1).onAppear { Task { await page.readEarlier() } }
+                    Color.clear.frame(height: Metrics.Spacing.hairlineGap).onAppear {
+                        Task { await page.readEarlier() }
+                    }
                 }
                 if page.isReadingEarlier {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
