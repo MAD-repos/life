@@ -20,7 +20,7 @@ Reduce local builds while retaining every required check. Build on the protected
 
 D01. Restrict version tag creation to repository administrators and prevent updates and deletion. Require a reviewed main commit, an approved tag environment and a fresh privacy audit for publication. Keep manual main rehearsals nonpublishing. Preserve recovery credentials. Repository secret removal and the first publication require separate approval.
 
-D02. Standard runners only. Main pushes and main-only dispatch run read-only, pinned, synthetic jobs without credentials, caches shared with signing or self-hosted execution. Exercise both Bun test groups, static checks and unsigned Apple builds. Keep failures visible. Keep the Windows release parked.
+D02. Standard runners only. Main pushes and main-only dispatch run read-only, pinned, synthetic jobs without credentials, caches shared with signing or self-hosted execution. Exercise both Bun test groups, static checks and unsigned Apple builds. Keep failures visible. Run Windows diagnostics separately from public release publishing.
 
 D03. Do not enable PR execution before protected secret migration, access tests and an approved scope. Reuse only equivalent successful evidence tied to trusted workflow code, exact tree, base, tools and test selection. Keep local fallback, private cases, scrub, evaluations and publication checks. Missing evidence means local verification. No substitution on the strength of a main-only pilot.
 
@@ -36,7 +36,7 @@ Disable the affected advisory workflow on failure and retain local gates. Do not
 
 ## Review corrections and handoff
 
-The version tag rules are active. The last manual Mac rehearsal signed and notarized successfully. The following Windows job failed. Park that job, keep its separate diagnostic workflow, and repeat the Mac rehearsal after landing.
+The version tag rules are active. The last manual Mac rehearsal signed and notarized successfully. The Windows job failed in that rehearsal. Keep Windows diagnostics active and gate public Windows assets on the explicit release opt-in. Repeat the Mac rehearsal after landing.
 
 D01/D04. Prepare an annotated tag message locally from public commit subjects since the highest previous numeric release tag (all history for the first). Suggest next patch or 0.1.0, allow a greater explicit version. The maintainer's AI session writes notes from that input. A fresh independent audit on the exact commit must conclude safe. Human approval covers the full message, including commit, version, baseline, audit and voice contract disclosure. Create no tag automatically. The protected job must check out full history, verify the annotated tag points to the current main tip, validate its message and version before signing and consume the same verified notes when publishing. Require a preexisting tag. The tag reviewer must compare the trusted workflow, approved notes and audit to that commit before admitting the job. Do not treat a string in a tag as proof of review. Keep the manual path nonpublishing.
 

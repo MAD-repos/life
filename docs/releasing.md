@@ -211,11 +211,20 @@ This signs and notarizes into `dist/`. Only the approved GitHub tag job publishe
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/packaging/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
+### Windows pilot builds
+
+Windows and macOS are first-class hosts with separate distribution checks. Use the
+[Windows diagnostic](../.github/workflows/windows-codex.yml) for a synthetic install and phone-link check.
+Record real pairing, provider sign-in and restart separately. Windows signing and the update feed still need
+verification before public distribution. A passing Mac release does not establish Windows readiness.
+
 For an unsigned Windows test copy, use `bun scripts/packaging/windows.ts <version>` with `LIFE_GOOGLE_CLIENT`
 pointing to the same Desktop client document. Keep it outside the checkout. The installer and portable ZIP are in
 `dist/windows/releases`. On other hosts, install the pinned Windows optional dependencies with
 `bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave
 `LIFE_RELEASES_REPO` unset for a manual-update pilot. The Windows diagnostic uses no Google credentials.
+
+### Release privacy audit
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
 project: will any of my data leak? Is it safe?" (README, "Yours alone"). Its answer must be "safe"; it goes

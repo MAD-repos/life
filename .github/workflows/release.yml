@@ -145,9 +145,9 @@ jobs:
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
-  # Windows release is parked. Keep manual diagnostics separate.
+  # Public Windows assets require the release opt-in. The Windows diagnostic runs separately.
   windows:
-    name: Build Windows (parked)
+    name: Build Windows release package
     if: github.event_name == 'push' && vars.LIFE_WINDOWS_RELEASE == 'enabled'
     runs-on: windows-latest
     timeout-minutes: 60

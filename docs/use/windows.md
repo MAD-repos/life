@@ -3,9 +3,9 @@
 How-to: put Life on your Windows PC. It takes about ten minutes, most of it waiting for the download. You need Windows 10
 or 11 on an x64 PC and the link the person who gave you Life sent you.
 
-1. Download `Setup.exe` from that link and open it.
+1. Download the installer ending in `Setup.exe` from that link.
 2. The pilot installer is unsigned. Check its SHA-256 against the copy supplied with it before running it. If Windows blocks it, stop and check with the person who gave it to you.
-3. Life installs and starts, as an **L** in the notification area, and its setup page opens in your browser. Answer it
+3. Open the verified installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    step by step: it asks only for what your computer and your choices need.
 
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
@@ -17,14 +17,14 @@ and **Quit Life**. While something needs you, the **L** carries a flag.
 
 ## Sign in with Claude
 
-Choose **Claude** to use your Pro or Max plan. Life checks for the native Claude Code installation, installs it if
+Choose **Claude** to use your Pro or Max plan for memory. Ask Life is unavailable in Windows pilot 0.12.2. Life checks for the native Claude Code installation, installs it if
 needed and opens your browser. Finish sign-in on this PC. Choose **Open it again** if the tab is missing.
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose
 **Set up Claude later** and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ## Pair your phone
 
-Install Life through TestFlight on your iPhone. Choose **Show the code** on the PC, keep Life open and
+[Install Life through TestFlight](install.md#on-your-iphone) on your iPhone. Choose **Show the code** on the PC, keep Life open and
 scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
 a new one. A build without the encrypted link needs a reachable HTTPS connector address.
 
