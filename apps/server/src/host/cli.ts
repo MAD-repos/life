@@ -203,7 +203,9 @@ function buildPairCommand(slot: ExitSlot): Command {
         return 0;
       }
       const origin = connectorOrigin();
-      const mac = await hostPlatform.pairAddress(macLinkAddress);
+      const mac = origin
+        ? await hostPlatform.pairAddress(macLinkAddress)
+        : undefined;
       const problem = phonePairProblemOf(origin, {
         hasMacLink: mac !== undefined,
         windows: hostPlatform.windows,

@@ -42,6 +42,7 @@ declare module "*/setup-state.js" {
     line: string;
     name: string;
   }[];
+  export const nextStep: () => string;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
   export const savedStepOf: (id: string) => string;

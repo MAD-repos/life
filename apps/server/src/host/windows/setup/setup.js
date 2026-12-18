@@ -16,6 +16,7 @@ import {
   LANGS,
   live,
   memoryLanguage,
+  nextStep,
   OPENROUTER_CREDITS,
   phoneOriginProblem,
   picked,
@@ -86,7 +87,7 @@ async function readState() {
 function go(by) {
   const all = live();
   const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
-  S.current = all[at] ?? "pair";
+  S.current = by === 1 ? nextStep() : (all[at] ?? "pair");
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
@@ -199,7 +200,6 @@ function wire() {
       S.phone = phone.value;
       syncGo();
     };
-    phone.onblur = () => draw();
   }
   /** @type {HTMLInputElement} */
   const extraGoogle = body.querySelector("#extra-google");
@@ -754,7 +754,9 @@ async function start() {
 async function poll() {
   await readState();
   watchPhone();
-  draw();
+  if (!(document.activeElement instanceof HTMLInputElement)) {
+    draw();
+  }
   setTimeout(poll, 3000);
 }
 /** The key and the step from the page's own address (`/#<key>&step=pair`), then neither in the address bar. */

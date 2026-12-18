@@ -23,6 +23,7 @@ import { parseSetupLanguages } from "../setup/setup-languages";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import type { SetupRunner } from "./children";
 import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
+import { hasPhoneLink } from "./phone-link";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
@@ -368,11 +369,11 @@ export function serveSetup(
       await next();
       return undefined;
     })
-    .get("/app", () =>
+    .get("/app", async () =>
       Response.json({
         ...appAnswer(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
-          hasMacLink: false,
+          hasMacLink: await hasPhoneLink(),
           windows: true,
         }),
       })

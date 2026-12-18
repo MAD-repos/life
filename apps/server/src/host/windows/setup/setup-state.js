@@ -104,6 +104,12 @@ export const savedStepOf = (id) => (id === "phone" ? "pair" : id);
 export const live = () =>
   STEPS.filter((id) => id === S.explicitStep || !isKnown(id));
 
+/** Saving an answer can remove the current page before the next page is selected. */
+export function nextStep() {
+  const at = STEPS.indexOf(S.current);
+  return live().find((id) => STEPS.indexOf(id) > at) ?? "pair";
+}
+
 /** The step shown: the one he reached, or, once its answer is known, the next one still unanswered. */
 export function stepNow() {
   const all = live();

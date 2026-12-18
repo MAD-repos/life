@@ -7,6 +7,14 @@ const isAbortError = (err, signal) =>
   signal?.aborted === true ||
   (err instanceof Error && err.name === "AbortError");
 
+const lostConnection = () => ({
+  code: -1,
+  error:
+    "Life lost the connection. Reopen setup from the tray to check what finished.",
+  lines: [],
+  out: "",
+});
+
 const abortedResult = (lines) => ({
   aborted: true,
   code: -1,
@@ -79,7 +87,7 @@ export async function runCommand(args, input, onLine, signal) {
     if (isAbortError(error, signal)) {
       return abortedResult([]);
     }
-    throw error;
+    return lostConnection();
   }
   if (!reply.ok) {
     return { code: -1, error: "Life refused that.", lines: [], out: "" };
@@ -91,7 +99,7 @@ export async function runCommand(args, input, onLine, signal) {
     if (isAbortError(error, signal)) {
       return abortedResult([]);
     }
-    throw error;
+    return lostConnection();
   }
 }
 
@@ -106,8 +114,13 @@ export function json(out) {
 
 /** One JSON answer of the page's own server (`/integrations`, `/app`, `/settings`), or null. */
 export async function readJson(path) {
-  const reply = await fetch(path, {
-    headers: { authorization: `Bearer ${S.key}` },
-  });
-  return reply.ok ? await reply.json() : null;
+  try {
+    const reply = await fetch(path, {
+      headers: { authorization: `Bearer ${S.key}` },
+    });
+    return reply.ok ? await reply.json() : null;
+  } catch {
+    // Keep the last good status. The next poll retries the read.
+    return null;
+  }
 }

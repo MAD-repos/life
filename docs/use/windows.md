@@ -1,10 +1,10 @@
 # Install Life on Windows
 
 How-to: put Life on your Windows PC. It takes about ten minutes, most of it waiting for the download. You need Windows 10
-or 11 and the link the person who gave you Life sent you.
+or 11 on an x64 PC and the link the person who gave you Life sent you.
 
 1. Download `Setup.exe` from that link and open it.
-2. If Windows says it protected your PC, press **More info**, then **Run anyway**. The pilot build is not signed yet.
+2. The pilot installer is unsigned. Check its SHA-256 against the copy supplied with it before running it. If Windows blocks it, stop and check with the person who gave it to you.
 3. Life installs and starts, as an **L** in the notification area, and its setup page opens in your browser. Answer it
    step by step: it asks only for what your computer and your choices need.
 
@@ -15,8 +15,19 @@ Click the **L** to see how Life is doing: its rows, **Set up Life…** to reopen
 **Pair an app…** to pair your phone or another app,
 and **Quit Life**. While something needs you, the **L** carries a flag.
 
-Life keeps itself up to date: it looks for a new version when it starts and every six hours, and installs it while
-nothing else of Life is running.
+## Pair your phone
+
+Install Life through TestFlight on your iPhone. Choose **Show the code** on the PC, keep Life open and
+scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
+a new one. A build without the encrypted link needs a reachable HTTPS connector address.
+
+Google sign-in requires the desktop registration in your build or [your own client](google.md).
+Apple desktop sources and live messaging bridges are unavailable on Windows.
+
+## Updates
+
+The standalone pilot uses manual updates. Finish setup and save your backup key before quitting Life and
+running the next installer. Builds with a Windows release feed check at startup and every six hours.
 
 On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and eligible host dictation
 to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iPhone. Turning off
@@ -26,6 +37,4 @@ See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 ## When something does not work
 
 - The setup page does not open, or you closed it: click the **L**, then **Set up Life…**.
-- Windows asks about the program again after an update: the pilot build is unsigned, so Windows asks each time a new one
-  runs. **More info**, then **Run anyway**.
 - Nothing of Life is running: open **Life** from the Start menu.

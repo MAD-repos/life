@@ -7,6 +7,7 @@ import { MAC_JOBS } from "../platform/launchd-mac";
 import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import { readComputerOnWindows } from "./computer-windows";
+import { hasPhoneLink } from "./phone-link";
 
 /** Pages implemented by the Windows setup application. */
 const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "pair"]);
@@ -45,7 +46,7 @@ export const WINDOWS_HOST: HostPlatform = {
     const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
     await openInBrowser(setupPageUrlOf(page, step.page));
   },
-  pairAddress: () => Promise.resolve(undefined),
+  pairAddress: async (read) => ((await hasPhoneLink()) ? read() : undefined),
   readBackupPassword: () => Promise.resolve(undefined),
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
