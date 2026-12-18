@@ -27,7 +27,6 @@ import type {
 import type { AnswerClosure, RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isDraftNoReplyId } from "./submitted-request-state";
 
 // What every kind of check builder shares (`owner-request-model.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
 
@@ -165,6 +164,8 @@ export interface Ranked {
   >;
   /** For the order (`inboxOrderOf`): when a request was asked, else the newest day among the lines it rides on; a request's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
+  /** Option id of Life's read-time "No reply needed" option (`closesReply: true`) on a non-typed draft card, carried for closure resolution without leaking an internal flag onto the wire. */
+  draftNoReplyOptionId?: string;
   matter?: string;
   /** For the order: a your move card's matter's place in his ranking (`YourMoveInputs.matterRank`). */
   matterRank?: number;
@@ -341,11 +342,14 @@ const openClosingStepsOf = <S extends ClosingStep>(v: {
 };
 
 export interface ClosingCard {
+  /** Option id of Life's read-time "No reply needed" option when resolved through wire options that stripped `closesReply`. */
+  draftNoReplyOptionId?: string;
   group?: RequestForOwner["group"];
-  /** True on a non-typed draft card so its "No reply needed" option exposes pre-tap `closes` (and binds into `cardVersion`). */
+  /** True on a non-typed draft card so its Life-owned "No reply needed" option exposes pre-tap `closes` (and binds into `cardVersion`). */
   hasDraft?: boolean;
   matter?: string | null;
   options: readonly {
+    closesReply?: true;
     ends?: "matter" | "step";
     icon?: string;
     id: string;
@@ -366,7 +370,10 @@ export interface ResolvedOptionClosure<S extends ClosingStep = ClosingStep> {
 }
 
 const closureEndsOf = (
-  d: Pick<ClosingCard, "group" | "hasDraft" | "matter" | "subject">,
+  d: Pick<
+    ClosingCard,
+    "draftNoReplyOptionId" | "group" | "hasDraft" | "matter" | "subject"
+  >,
   option: ClosingCard["options"][number] | undefined
 ):
   | {
@@ -388,11 +395,15 @@ const closureEndsOf = (
       option.icon === "no";
     return { action: isDrop ? "drop" : "done", ends: option.ends };
   }
+  const isLifeNoReply =
+    option.closesReply === true ||
+    (d.draftNoReplyOptionId !== undefined &&
+      option.id === d.draftNoReplyOptionId);
   if (
     d.hasDraft === true &&
+    isLifeNoReply &&
     option.takesOver !== true &&
-    option.outgoing !== true &&
-    isDraftNoReplyId(option.id)
+    option.outgoing !== true
   ) {
     return {
       action: "drop",
@@ -421,7 +432,9 @@ export function resolveOptionClosureOf<
     ownerStepByRef: ReadonlyMap<string, { steps: readonly S[] }>;
   }
 ): ResolvedOptionClosure<S> | undefined {
-  const option = d.options.find((o) => o.id === optionId);
+  const option =
+    d.options.find((o) => o.id === optionId && o.closesReply === true) ??
+    d.options.find((o) => o.id === optionId);
   const spec =
     closureEndsOf(d, option) ??
     (d.group === "ending" && optionId === "outdated"

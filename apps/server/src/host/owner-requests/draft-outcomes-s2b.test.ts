@@ -15,13 +15,18 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
-import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  agentRequestOf,
+  optionProblemsOf,
+  requestSubmissionProblemsOf,
+} from "../../memory/owner-requests/owner-request-problems";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import {
   OWNER_REQUESTS,
   SubmittedRequestDetails,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
+  actOf,
   draftReplyOutcomeOf,
   isDroppedOf,
   isTakenOverOf,
@@ -125,7 +130,7 @@ const seedDraftCard = (opts: {
     onSilence: null,
     options: opts.options ?? [
       { id: "send", label: "Send", outgoing: true as const },
-      { icon: "drop" as const, id: "no-reply", label: "No reply needed" },
+      { icon: "drop" as const, id: "drop", label: "Don't send" },
     ],
     ...(opts.origin === undefined ? {} : { origin: opts.origin }),
     question: "Send this reply to Nora?",
@@ -270,7 +275,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
           text: "Still on for six?",
           to: "Nora",
         },
-        options: [{ id: "send" }, { id: "no-reply" }],
+        options: [{ id: "send" }, { id: "drop" }],
         recommended: "send",
         subject: todo1,
       },
@@ -290,7 +295,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
           text: "Still on for six?",
           to: "Nora",
         },
-        options: [{ id: "send" }, { id: "no-reply" }],
+        options: [{ id: "send" }, { id: "drop" }],
         recommended: "send",
         subject: todo1,
       },
@@ -684,4 +689,149 @@ test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits cl
   expect(inboxCopy?.cardVersion).toBe(edited.cardVersion);
   expect(inboxCopy?.options.some((o) => o.role === "take-over")).toBe(true);
   expect(inboxCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
+});
+
+test("S2b P0 security: reserved Life option ids are refused on submission and Life's draft options never resolve to send even on legacy colliding JSONL", async () => {
+  for (const reservedId of ["no-reply", "take-over", "handle-it"]) {
+    const ask = {
+      ask: "Send reply to Nora",
+      context: "Nora asked whether dinner is still on.",
+      deadline: new Date(NOW.getTime() + 6 * HOUR).toISOString(),
+      draft: {
+        channel: "whatsapp" as const,
+        text: "Yes, see you at six.",
+        to: "Nora",
+      },
+      links: [],
+      onSilence: null,
+      options: [
+        { id: reservedId, label: "Send", outgoing: true as const },
+        { id: "later-pick", label: "Hold" },
+      ],
+      question: "Send this reply to Nora?",
+      recommended: reservedId,
+      title: "Reply to Nora",
+    };
+    const problems = requestSubmissionProblemsOf(ask, NOW);
+    expect(problems.some((p) => p.includes("reserved for Life"))).toBe(true);
+    expect(
+      optionProblemsOf(ask).some((p) => p.includes("reserved for Life"))
+    ).toBe(true);
+  }
+
+  // Defense in depth: even a raw legacy JSONL card containing outgoing options with reserved ids
+  // gets unique non-colliding ids for Life's options and NEVER sends when "No reply needed" or "I'll handle it" is tapped.
+  const cardNoReplyId = "dec_2b0000000010";
+  const cardTakeOverId = "dec_2b0000000011";
+  const collidingOptions = [
+    { id: "no-reply", label: "Send", outgoing: true as const },
+    { id: "take-over", label: "Alt A" },
+    { id: "handle-it", label: "Alt B" },
+  ];
+  seedDraftCard({ id: cardNoReplyId, options: collidingOptions });
+  seedDraftCard({ id: cardTakeOverId, options: collidingOptions });
+
+  const sendSpy = spyOn(
+    await import("../../memory/owner-requests/draft-send"),
+    "sendDraft"
+  ).mockResolvedValue(["$should_never_send"]);
+
+  try {
+    const cards = await readInboxCards();
+    const card1 = cards.find((c) => c.ref === cardNoReplyId);
+    const noReplyOpt = card1?.options.find((o) => o.closes !== undefined);
+    expect(noReplyOpt).toBeDefined();
+    expect(noReplyOpt?.id).not.toBe("no-reply");
+    expect(noReplyOpt?.outgoing).toBeUndefined();
+
+    const res1 = await call(cardNoReplyId, {
+      cardVersion: card1!.cardVersion,
+      options: [noReplyOpt!.id],
+    });
+    expect(res1).toMatchObject({
+      changed: { outcome: "no_reply_needed", state: "answered" },
+      send: null,
+    });
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    const card2 = cards.find((c) => c.ref === cardTakeOverId);
+    const takeOverOpt = card2?.options.find((o) => o.role === "take-over");
+    expect(takeOverOpt).toBeDefined();
+    expect(takeOverOpt?.id).not.toBe("take-over");
+    expect(takeOverOpt?.id).not.toBe("handle-it");
+    expect(takeOverOpt?.outgoing).toBeUndefined();
+
+    const res2 = await call(cardTakeOverId, {
+      cardVersion: card2!.cardVersion,
+      options: [takeOverOpt!.id],
+    });
+    expect(res2).toMatchObject({
+      changed: { outcome: "take_over", state: "answered" },
+      send: null,
+    });
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    // Direct `actOf` invariant: even with a synthetic duplicate-id array where an outgoing option precedes
+    // Life's `closesReply` / `takesOver` option, `actOf` resolves Life's option first and NEVER returns `"send"`.
+    const syntheticCard = {
+      doneSeenBy: undefined,
+      draft: {
+        channel: "whatsapp" as const,
+        chat: "whatsapp:nora@s.whatsapp.net",
+        text: "Hi",
+        to: "Nora",
+      },
+      matter: undefined,
+      needs: undefined,
+      options: [
+        { id: "dup", label: "Send", outgoing: true as const },
+        { closesReply: true as const, id: "dup", label: "No reply needed" },
+      ],
+      origin: undefined,
+      subject: undefined,
+    };
+    expect(actOf(syntheticCard, ["dup"])).toBeUndefined();
+    expect(
+      actOf(
+        {
+          ...syntheticCard,
+          options: [
+            { id: "dup", label: "Send", outgoing: true as const },
+            { id: "dup", label: "I'll handle it", takesOver: true as const },
+          ],
+        },
+        ["dup"]
+      )
+    ).toBeUndefined();
+  } finally {
+    sendSpy.mockRestore();
+  }
+});
+
+test("S2b 6-option wire shape: a 4-option stored draft card folds to 6 wire options cleanly and survives hand-edit", async () => {
+  const cardId = "dec_2b0000000012";
+  seedDraftCard({
+    id: cardId,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "opt-a", label: "Shorter" },
+      { id: "opt-b", label: "Warmer" },
+      { id: "opt-c", label: "Wait" },
+    ],
+  });
+
+  const cards = await readInboxCards();
+  const card = cards.find((c) => c.ref === cardId);
+  expect(card?.options).toHaveLength(6);
+  expect(card?.options.some((o) => o.role === "take-over")).toBe(true);
+  expect(card?.options.some((o) => o.closes !== undefined)).toBe(true);
+
+  const edited = await editDraftByHand(
+    cardId,
+    { bubbles: [{ i: 0, text: "Updated message." }] },
+    NOW
+  );
+  const copy = readAll().get(edited.id);
+  expect(copy?.askedOptions).toHaveLength(4);
+  expect(copy?.options).toHaveLength(6);
 });

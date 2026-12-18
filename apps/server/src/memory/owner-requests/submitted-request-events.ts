@@ -20,8 +20,10 @@ export { OWNER_REQUESTS } from "../store/memory-paths";
 /** The version request records use; earlier lines (the old inbox's, the cards before titles) are skipped. */
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
-/** In-memory folded request option shape (adds read-time `takesOver` for draft "I'll handle it" options; never stored on disk). */
+/** In-memory folded request option shape (adds read-time Life-owned flags for draft "I'll handle it" and "No reply needed"; never stored on disk). */
 export type FoldedOption = z.infer<typeof Option> & {
+  /** Life's read-time "No reply needed" option: closes only an open subject step, never sends, stripped from wire options in favor of `closes`. */
+  closesReply?: true;
   /** Owner takes over handling this reply himself: nothing sent, obligation stays open, Life stops drafting (`role: "take-over"`). */
   takesOver?: true;
 };

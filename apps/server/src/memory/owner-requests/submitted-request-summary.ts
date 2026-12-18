@@ -50,7 +50,7 @@ export const submittedRequestOf = (
   ...(d.multiSelect ? { multiSelect: true } : {}),
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
-  options: d.options.map((o) => ({
+  options: d.options.map(({ closesReply: _closesReply, ...o }) => ({
     ...o,
     ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
     takes: o.takes ?? null,

@@ -438,6 +438,7 @@ async function closingOf(
     hasDraft?: boolean;
     matter?: string;
     options?: readonly {
+      closesReply?: true;
       ends?: "matter" | "step";
       icon?: string;
       id: string;

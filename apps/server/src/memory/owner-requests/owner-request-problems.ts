@@ -24,6 +24,7 @@ import {
   isDroppedOf,
   isPlainNoOf,
   isTakenOverOf,
+  RESERVED_LIFE_OPTION_IDS,
 } from "./submitted-request-state";
 
 // What breaks a card's rules beyond its shape (`submitOwnerRequest`), in words the asking agent can fix, each naming the
@@ -143,6 +144,8 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
   const most = part.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
   return [
     new Set(ids).size !== ids.length && "option ids repeat",
+    options.some((o) => RESERVED_LIFE_OPTION_IDS.has(o.id)) &&
+      'the option ids `take-over`, `handle-it`, and `no-reply` are reserved for Life: Life adds "I\'ll handle it" and "No reply needed" on draft cards itself (fetch("ask/options"))',
     options.length > most && tooManyOptionsWordsOf(most),
     new Set(labels).size !== labels.length && "option labels repeat",
     options.some((o) => TELL.test(o.label.trim())) &&

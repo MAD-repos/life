@@ -579,7 +579,7 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           matter: card.matter ?? null,
           multiSelect: card.multiSelect ?? false,
           notSent: card.stoppedWhy ?? null,
-          options: card.options.map((o) => {
+          options: card.options.map(({ closesReply: _closesReply, ...o }) => {
             const icon = answerIconOf(o);
             const shown = icon === undefined ? o : { ...o, icon };
             const role = optionRoleOf({ group: "agent question" }, shown);
