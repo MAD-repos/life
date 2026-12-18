@@ -20,7 +20,7 @@ public struct DraftDestination: Sendable, Equatable {
     /// keeps its "~ " on every line (`goesTo`, `sendLabel`, `sentTo`): it is his only sign the name is a guess.
     public init(draft: RequestForOwner.Draft, name: String, network: String?, isGuessed: Bool = false) {
         if draft.isMail {
-            self.init(name: draft.to, network: nil, cc: draft.cc)
+            self.init(name: DraftDestination.shownName(draft.to, isGuessed: isGuessed), network: nil, cc: draft.cc)
         } else {
             self.init(
                 name: DraftDestination.shownName(name, isGuessed: isGuessed),

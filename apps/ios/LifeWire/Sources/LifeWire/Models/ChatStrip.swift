@@ -289,7 +289,8 @@ extension RequestForOwner.Draft {
             }
         }
         let fields: [(String, String?, Bool)] = [
-            ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
+            ("From", draft.from, false),
+            ("To", DraftDestination.shownName(draft.to, isGuessed: isRecipientGuessed), false),
             ("Cc", draft.cc, false), ("Subject", draft.subject, true),
         ]
         return RequestForOwner.MailSheet(

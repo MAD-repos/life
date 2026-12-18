@@ -136,7 +136,9 @@ public struct DraftView: View {
     private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
     private var destination: DraftDestination {
-        DraftDestination(draft: draft, name: shownName, network: draft.isMail ? nil : recipient.network)
+        // The raw name: the destination puts the guess's "~ " on it once, for chat and mail alike.
+        DraftDestination(
+            draft: draft, name: recipient.name, network: draft.isMail ? nil : recipient.network, isGuessed: isGuessed)
     }
     private var shownName: String { DraftDestination.shownName(recipient.name, isGuessed: isGuessed) }
     /// The chat page draws his side's column: the draft sits right, as his messages do.
@@ -219,7 +221,10 @@ public struct DraftView: View {
     /// page show none (the chat is right there, the matter is the minimal place).
     private var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
     /// Where the chat's last messages show above a chat draft, its note sits right over the outgoing bubbles.
-    private var isNoteOverBubbles: Bool { showsRecent && !draft.isMail }
+    /// The note sits right over what goes when the chat's last messages, or a mail's thread line, show above it.
+    private var isNoteOverBubbles: Bool {
+        showsRecent && (!draft.isMail || draft.mailSheet(isRecipientGuessed: isGuessed)?.thread != nil)
+    }
     /// What goes (the draft, its note, its line) is drawn: all but Duo's left pane.
     private var showsOutgoing: Bool { section != .context }
 
@@ -528,6 +533,10 @@ public struct DraftView: View {
                 } ?? ""
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if isNoteOverBubbles, let shownNote {
+                // Under the mail it answers, right over his outgoing sheet: it names his mail, never theirs.
+                Text(shownNote).font(.line).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.s)
+            }
         }
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(sheet?.fields ?? [], id: \.label) { field in

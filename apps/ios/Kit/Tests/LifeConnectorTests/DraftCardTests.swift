@@ -171,4 +171,15 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(guessed.sentTo == "To ~ Kit Moreau on WhatsApp")
     let known = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp")
     #expect(known.goesTo == "Goes to Kit Moreau on WhatsApp" && known.sendLabel == "Send to Kit")
+    // A guessed mail recipient: the same "~ ", once, on every line and on the sheet's To.
+    let mail = try JSONDecoder.wire.decode(
+        RequestForOwner.Draft.self,
+        from: Data(
+            #"{"to":"nora@example.test","from":"me@example.test","text":"Hello","cc":"pierre@example.test"}"#.utf8))
+    let guessedMail = DraftDestination(draft: mail, name: "nora@example.test", network: nil, isGuessed: true)
+    #expect(guessedMail.goesTo == "Goes to ~ nora@example.test cc pierre@example.test")
+    #expect(guessedMail.sendLabel == "Send to ~ nora@example.test + 1")
+    #expect(guessedMail.sentTo == "To ~ nora@example.test")
+    let to = mail.mailSheet(isRecipientGuessed: true)?.fields.first { $0.label == "To" }?.value
+    #expect(to == "~ nora@example.test")
 }
