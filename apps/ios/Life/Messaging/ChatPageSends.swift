@@ -35,7 +35,7 @@ struct ChatPageSends: View {
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
     }
 
-    private typealias ShownDraft = (draft: ChatPage.DraftCard, active: ChatSends.ActiveDraftSend?)
+    private typealias ShownDraft = (draft: LifeWire.ChatPage.DraftCard, active: ChatSends.ActiveDraftSend?)
 
     /// The drafts he sent from here, standing in for their messages, then the page's open drafts that are not one of
     /// them; never one he is changing in the field.
