@@ -13,7 +13,7 @@ import { guardEnv, loginEnvLess } from "./host-sessions";
 import { agentToolConnectionOf } from "./session-tool-credentials";
 
 // Shared host-session helpers: login env filtering, the send guard's env, a session file's folder, and where the
-// connector's reads are served for a session. Each runtime's own: `claude/claude-sessions.test.ts`, `codex/codex-sessions.test.ts`.
+// connector's reads are served for a session. Each runtime's own: `claude/claude-sessions.test.ts`.
 
 const shellWas = process.env.SHELL;
 let fakeDir = "";

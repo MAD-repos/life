@@ -55,9 +55,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/moves/moved-lines.ts": {
     "async:movedLinesOf": 1,
   },
-  "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts": {
-    "async:codexServerSpecOf": 1,
-  },
   "apps/server/src/agent-service/runtimes/pi/web-tools.ts": {
     "async:searchAnswerOf": 1,
   },

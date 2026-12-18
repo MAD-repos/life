@@ -54,18 +54,6 @@
     },
     "sha256": "b1c6a98070afcf4e7b1cfdf1690ba27e09cd612dde5281cb250f7331bc52caf4"
   },
-  "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "eb530778d1e91c2993c470a127c77c845e56e611586c8822a3a43fcd8e6366ad"
-  },
-  "apps/server/src/agent-service/runtimes/codex/codex-app-sessions.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "provider-verdict"
-    },
-    "sha256": "4c89cd075defb18eebd962fa4c453d10be862de450e0bc03712d42a6a1c42108"
-  },
   "apps/server/src/agent-service/runtimes/pi/claude-hooks.ts": {
     "contracts": {
       "n4-decision-payload": "provider-verdict"

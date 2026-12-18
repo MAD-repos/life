@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { lstat, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type {
   HookCallback,
   HookInput,
@@ -10,10 +8,6 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { readClaudeQueryOptions } from "./claude/claude-query-options";
 import { agentActHook } from "./claude/claude-result-hook";
-import { approvalReplyOf, codexServerSpecOf } from "./codex/codex-app-runtime";
-import { isOwnServerOf, serverKindOf } from "./codex/codex-server";
-import { readerCodexHome } from "./codex/codex-sessions";
-import { codexThreadParamsOf } from "./codex/codex-thread-params";
 import { connectorReadsOf } from "./connector-reads";
 import type { Agent } from "./contract";
 import { READS_SERVER } from "./contract";
@@ -128,99 +122,5 @@ describe("full turns on claude", () => {
     expect(o.allowedTools).toBeUndefined();
     expect(Object.keys(o.mcpServers ?? {})).toStrictEqual(["agent_service"]);
     expect(await decide(preHookOf(o), "Bash")).toStrictEqual({});
-  });
-});
-
-describe("read-only turns on codex", () => {
-  it("runs a read-only turn's thread read-only, with no shell, exec, sleep or image tool, beside its two tool servers", () => {
-    const p = codexThreadParamsOf(reads, true, false);
-    expect(p.sandbox).toBe("read-only");
-    expect(p.approvalPolicy).toBe("on-request");
-    const config = new Map(Object.entries(p.config));
-    const features = new Map(Object.entries(config.get("features") ?? {}));
-    for (const feature of [
-      "shell_tool",
-      "unified_exec",
-      "sleep_tool",
-      "view_image",
-      "plugins",
-      "apps",
-      "hooks",
-    ]) {
-      expect(features.get(feature)).toBe(false);
-    }
-    expect(config.get("web_search")).toBe("disabled");
-    expect(config.get("shell_environment_policy")).not.toHaveProperty(
-      "inherit"
-    );
-    expect(
-      Object.keys(config.get("mcp_servers") ?? {}).toSorted(byName)
-    ).toStrictEqual(["agent_service", READS_SERVER]);
-  });
-
-  it("approves the tools of its own agent tool server alone, never the connector's reads nor a full turn's", () => {
-    const serversOf = (a: Agent): Map<string, unknown> => {
-      const config = new Map(
-        Object.entries(codexThreadParamsOf(a, true, false).config)
-      );
-      return new Map(Object.entries(config.get("mcp_servers") ?? {}));
-    };
-    const servers = serversOf(reads);
-    expect(servers.get("agent_service")).toHaveProperty(
-      "default_tools_approval_mode",
-      "approve"
-    );
-    expect(servers.get(READS_SERVER)).not.toHaveProperty(
-      "default_tools_approval_mode"
-    );
-    expect(serversOf(full).get("agent_service")).not.toHaveProperty(
-      "default_tools_approval_mode"
-    );
-  });
-
-  it("keeps a full turn's thread his own: full access, no approvals asked", () => {
-    const p = codexThreadParamsOf(full, true, false);
-    expect(p.sandbox).toBe("danger-full-access");
-    expect(p.approvalPolicy).toBe("never");
-  });
-});
-
-describe("the readers' codex server", () => {
-  it("takes every read-only turn and never runs as his own", () => {
-    expect(serverKindOf(false, false, true)).toBe("reader");
-    expect(serverKindOf(true, true, true)).toBe("reader");
-    expect(serverKindOf(false, false, false)).toBe("worker");
-    // The readers' server never runs as his own, on his own Life: none of his hooks or environment, approvals declined.
-    expect(isOwnServerOf("reader", true)).toBe(false);
-    expect(isOwnServerOf("worker", true)).toBe(true);
-    expect(isOwnServerOf("main", false)).toBe(false);
-  });
-
-  it("runs in its own home, with none of his hooks or environment, every approval declined", async () => {
-    const source = await mkdtemp(join(tmpdir(), "life-codex-his-"));
-    const home = await readerCodexHome(
-      source,
-      join(await mkdtemp(join(tmpdir(), "life-codex-reader-")), "home")
-    );
-    // His login and rollouts linked; his config (its MCP servers) never there.
-    expect((await lstat(join(home, "auth.json"))).isSymbolicLink()).toBe(true);
-    expect((await lstat(join(home, "sessions"))).isSymbolicLink()).toBe(true);
-    await expect(lstat(join(home, "config.toml"))).rejects.toThrow();
-    const spec = await codexServerSpecOf(
-      false,
-      { readProgram: () => "/made-up/codex", windows: false },
-      home
-    );
-    expect(spec.command).toStrictEqual(["/made-up/codex", "app-server"]);
-    expect(spec.env.CODEX_HOME).toBe(home);
-    expect(spec.env.LIFE_SEND_GUARD).toBeUndefined();
-    for (const method of [
-      "item/commandExecution/requestApproval",
-      "item/fileChange/requestApproval",
-    ]) {
-      expect(approvalReplyOf(method, {}, false).result).toStrictEqual({
-        decision: "decline",
-      });
-    }
   });
 });

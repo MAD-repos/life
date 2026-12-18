@@ -9,7 +9,7 @@ import type { providerPause } from "./provider-pause";
 
 // The one runtime (`contract.ts`): runs and warm sessions over a connection that one program process holds on one
 // session (`Connection`), opened by the runtime's own protocol (`Open`: Claude Agent SDK in `claude-sdk-runtime.ts`,
-// Codex app-server in `codex-app-runtime.ts`, pi's RPC in `pi-runtime.ts`). Each agent's process is kept open across its
+// pi's RPC in `pi-runtime.ts`). Each agent's process is kept open across its
 // runs (an agent service turn's `send` and `start`, the main session's `talk`), so its next turn pays no start, and closed after
 // `KEEP_WARM_MS` without one (3 Dec 2026, after Nod's warm runtimes). A kept session idle reads idle; the moment another
 // process holds it (his app opened it) Life's is closed and it reads running, so his app never shares it. Nothing is

@@ -3,7 +3,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeTurnOutcomeOf } from "./claude/claude-sdk-runtime";
-import { isCodexProviderError } from "./codex/codex-app-runtime";
 import { isPiProviderError } from "./pi/pi-connection";
 import { isProviderFailure, providerPause } from "./provider-pause";
 
@@ -49,18 +48,6 @@ test("only the provider's failures count: by status first (a 429 is a rate limit
   expect(isPiProviderError("429 Too Many Requests")).toBe(true);
   expect(isPiProviderError("400 status code (no body)")).toBe(false);
   expect(isPiProviderError("Request failed with status code 502")).toBe(true);
-  expect(isCodexProviderError("rateLimitExceeded")).toBe(true);
-  expect(isCodexProviderError("contextWindowExceeded")).toBe(false);
-  expect(isCodexProviderError("badRequest")).toBe(false);
-  expect(
-    isCodexProviderError({
-      responseStreamDisconnected: { httpStatusCode: null },
-    })
-  ).toBe(true);
-  expect(
-    isCodexProviderError({ httpConnectionFailed: { httpStatusCode: 400 } })
-  ).toBe(false);
-  expect(isCodexProviderError(null)).toBe(false);
 });
 
 test("a frozen copy's pause still clears after its real duration: it runs on the Mac's time, never the frozen clock", () => {

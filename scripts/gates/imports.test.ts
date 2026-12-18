@@ -72,8 +72,6 @@ const READS_LITERAL = new RegExp(
 // Every file that calls a model (a spawn or a router's endpoint), in one list: the agent service's runtimes may change shape.
 const MODEL_CALL_FILES = [
   "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
-  "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts",
-  "apps/server/src/agent-service/runtimes/codex/codex-sessions.ts",
   "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",

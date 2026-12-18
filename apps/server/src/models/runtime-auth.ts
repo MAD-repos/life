@@ -14,32 +14,19 @@ export {
 export { readClaudeAuthStatus } from "./providers/claude";
 export {
   CODEX_HOME,
-  codexLoginEnvOf,
   listManagedCodexModels,
-  readCodexBlock,
   readCodexReadiness,
   selectManagedCodexModel,
   signInCodex,
 } from "./providers/codex";
-export type { CodexResolveResult } from "./providers/codex-binary";
 export {
   CODEX_COMPONENT_ROOT,
   ensureManagedCodex,
   installCodex,
   removeManagedCodex,
-  resolveManagedCodex,
   updateManagedCodex,
 } from "./providers/codex-component";
-export {
-  type CodexWarmLease,
-  isCodexDrainRequested,
-  takeCodexWarmUse,
-} from "./providers/codex-use";
-export {
-  CODEX_AGENT_OFF,
-  CODEX_OFF,
-  type CodexReadiness,
-} from "./providers/codex-verify";
+export { type CodexReadiness } from "./providers/codex-verify";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,

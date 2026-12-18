@@ -25,7 +25,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/core/proc.test.ts": 4,
   "apps/server/src/core/sqlite.test.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.test.ts": 2,
-  "apps/server/src/agent-service/test-support/codex-app-fixture.ts": 2,
   "apps/server/src/agent-service/runtimes/pi/claude-hooks.test.ts": 2,
   "apps/server/src/agent-service/runtimes/pi/pi-extension.test.ts": 1,
   "apps/server/src/agent-service/runtimes/pi/pi-terminal.test.ts": 1,
@@ -125,7 +124,7 @@ listedTest(
     for (const f of repoFiles(
       LIFE_CODE_DIR,
       ["apps", "scripts"],
-      [".test.ts", ".test.tsx", "codex-app-fixture.ts"]
+      [".test.ts", ".test.tsx"]
     )) {
       const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
         COMMENT,

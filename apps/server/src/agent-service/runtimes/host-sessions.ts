@@ -53,10 +53,9 @@ async function readLoginEnv() {
   return env;
 }
 
-// Host-side helpers every agent service runtime shares (`claude-sdk-runtime.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`) and
+// Host-side helpers every agent service runtime shares (`claude-sdk-runtime.ts`, `pi-runtime.ts`) and
 // the agent tool server (`agent-tool-server.ts`): his login environment, the send guard's script and facts, whether another process runs a
-// session, a session file's folder. Each runtime's own session reads are in its folder: `claude/claude-sessions.ts`,
-// `codex/codex-sessions.ts`.
+// session, a session file's folder. Each runtime's own session reads are in its folder: `claude/claude-sessions.ts`.
 
 export type SessionState = "running" | "idle" | "gone";
 

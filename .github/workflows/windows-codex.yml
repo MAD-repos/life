@@ -145,19 +145,15 @@ jobs:
           npm install --global --prefix $prefix --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
           if ($LASTEXITCODE -ne 0) { throw 'Separate Codex installation failed' }
           $prefix >> $env:GITHUB_PATH
-      - name: Discover the separate CLI and check both models and the agent guard
+      - name: Discover the separate CLI and check both models
         if: "!cancelled() && steps.local.outcome == 'success'"
         shell: bash
         run: |
           bun -e '
             import { mkdir, realpath } from "node:fs/promises";
             import { join, sep } from "node:path";
-            import { cliEnv } from "./apps/server/src/core/cli-env";
-            import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
             import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
             import { readCodexReadiness } from "./apps/server/src/models/providers/codex";
-            import { codexHooksArgOf } from "./apps/server/src/agent-service/runtimes/codex/codex-app-runtime";
-            import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./apps/server/src/agent-service/runtimes/codex/codex-sessions";
             const root = await realpath(process.env.RUNNER_TEMP);
             const stagingRoot = join(await realpath(process.env.LOCALAPPDATA), "separate-stage");
             const resolved = await resolveTrustedCodexBinary({ stagingRoot });
@@ -177,85 +173,37 @@ jobs:
               }
               console.log(model, "verified isolation and signed-out status");
             }
-            const hooks = await readCodexHooksTrust(stagedPath, codexLoginEnvOf(false, cliEnv(), home));
-            if (!hooks[CODEX_GUARD_KEY]?.trusted_hash) throw new Error("Missing send guard");
-            const expected = "C:\\<session-flags>\\config.toml:pre_tool_use:0:0";
-            const state = Bun.TOML.parse(codexHooksArgOf(hooks)).hooks.state;
-            if (CODEX_GUARD_KEY !== expected || state[expected]?.trusted_hash !== hooks[expected].trusted_hash) {
-              throw new Error("codex-guard-root: Windows startup lost the guard key");
-            }
-            console.log("Verified hook discovery and startup configuration on separate Codex");
           '
-      - name: Check cold reuse and sandbox behavior with a running app-server
+      - name: Check that a cold reuse keeps the staged identity
         if: "!cancelled() && steps.local.outcome == 'success'"
         timeout-minutes: 5
         shell: bash
         run: |
           bun -e '
-            import { mkdir, readFile, realpath, stat } from "node:fs/promises";
+            import { mkdir, realpath, stat } from "node:fs/promises";
             import { join } from "node:path";
-            import { cliEnv } from "./apps/server/src/core/cli-env";
-            import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
             import { stageAndVerifyCodexBinary, verifyOsPublisherSignature, resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
-            import { approvalReplyOf } from "./apps/server/src/agent-service/runtimes/codex/codex-app-runtime";
-            import { codexServerOf } from "./apps/server/src/agent-service/runtimes/codex/codex-server";
-            const root = join(await realpath(process.env.LOCALAPPDATA), "LifeAgentFixture");
+            const root = join(await realpath(process.env.LOCALAPPDATA), "LifeCodexFixture");
             const stagingRoot = join(root, "codex-verified");
-            const cwd = join(root, "workspace");
-            const home = join(root,"home");
             await mkdir(root);
-            await mkdir(cwd);
-            await mkdir(home);
             console.time("Windows discovery and staging");
             const first = await resolveTrustedCodexBinary({ stagingRoot });
             console.timeEnd("Windows discovery and staging");
             if (!first.ok) throw new Error(JSON.stringify(first.rejections));
             const {sourcePath, stagedPath, identity} = first.binary;
             const before = await stat(stagedPath, {bigint:true});
-            let intercepted = false;
-            const server = await codexServerOf(async () => ({
-              command:[stagedPath,"app-server","-c","windows.sandbox=\"unelevated\""], env:codexLoginEnvOf(false,cliEnv(),home)
-            }), (method, params) => { console.log("Unexpected request",method); intercepted = true; return approvalReplyOf(method, params, false); }, 1000, 30000)();
-            server.subscribe("fixture",{onNotice(){},onExit(){process.exitCode=1}});
-            try {
-              let verified = false;
-              const cold = await stageAndVerifyCodexBinary(sourcePath, {stagingRoot,publisherCache:new Map(),
-                verifySignature: async (path, platform) => {
-                  const result = await verifyOsPublisherSignature(path,platform);
-                  verified = result.ok;
-                  return result;
-                }});
-              if (!cold.ok) throw new Error(cold.rejection.detail);
-              const after = await stat(stagedPath,{bigint:true});
-              if (!verified || cold.binary.stagedPath !== stagedPath || cold.binary.identity.sha256 !== identity.sha256 ||
-                !before.ino || before.ino !== after.ino || before.dev !== after.dev) throw new Error("Staged identity changed");
-              await server.request("hooks/list",{cwds:[cwd]});
-              console.log("Verified cold reuse while the original server remained alive");
-              const write = async (type, target, allowed) => {
-                const file = join(cwd,target);
-                if (await Bun.file(file).exists()) throw new Error("Dirty sandbox fixture");
-                const result = await server.request("command/exec",{
-                  command:[join(process.env.SystemRoot,"System32","cmd.exe"),"/d","/c","echo.fixture>"+target],
-                  cwd, timeoutMs:10000,
-                  // Legacy sandboxPolicy resolves the workspace from the shared server folder.
-                  ...(type === "workspaceWrite" ? {permissionProfile:":workspace"} : {sandboxPolicy:{type}})
-                });
-                console.log(type,target,result.exitCode);
-                if (intercepted) throw new Error("Unexpected server request");
-                if (!Number.isInteger(result.exitCode)) throw new Error("Missing exit code");
-                if (allowed) {
-                  if (result.exitCode !== 0) throw new Error("Expected write failed: "+result.stderr);
-                  const marker = await readFile(file,"utf8");
-                  if (marker.trim() !== "fixture") throw new Error("Unexpected marker: "+JSON.stringify(marker.slice(0,64)));
-                } else {
-                  if (result.exitCode === 0 || await Bun.file(file).exists()) throw new Error("Outside write allowed");
-                  if (!/access is denied|permission denied/i.test(result.stderr)) throw new Error("Unexpected denial: "+result.stderr);
-                }
-              };
-              await write("workspaceWrite","inside.txt",true);
-              await write("workspaceWrite","..\\outside.txt",false);
-              await write("dangerFullAccess","..\\outside.txt",true);
-            } finally { server.release("fixture"); }
+            let verified = false;
+            const cold = await stageAndVerifyCodexBinary(sourcePath, {stagingRoot,publisherCache:new Map(),
+              verifySignature: async (path, platform) => {
+                const result = await verifyOsPublisherSignature(path,platform);
+                verified = result.ok;
+                return result;
+              }});
+            if (!cold.ok) throw new Error(cold.rejection.detail);
+            const after = await stat(stagedPath,{bigint:true});
+            if (!verified || cold.binary.stagedPath !== stagedPath || cold.binary.identity.sha256 !== identity.sha256 ||
+              !before.ino || before.ino !== after.ino || before.dev !== after.dev) throw new Error("Staged identity changed");
+            console.log("Verified cold reuse keeps the staged identity");
           '
       - name: Reject permissive access, junctions and occupied paths
         if: "!cancelled() && steps.local.outcome == 'success'"
