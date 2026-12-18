@@ -253,6 +253,16 @@ export async function runCmd(cmd: string[], cwd: string) {
  * state) holds other checkouts whose copies of the file would run too, without their dependencies.
  */
 export const RELEASE_CHECK_TEST = "./scripts/e2e/e2e-key-flows.test.ts";
+// The flows take under a second, but the release job runs them cold on a Mac that may be building (load 400+ seen):
+// bun's 5 s default failed a healthy release, so a real hang still fails, only later.
+export const RELEASE_CHECK_TIMEOUT_MS = 60_000;
+export const releaseCheckArgs = [
+  "bun",
+  "test",
+  "--timeout",
+  String(RELEASE_CHECK_TIMEOUT_MS),
+  RELEASE_CHECK_TEST,
+];
 
 export const nightlyArgs = (bun = process.execPath): string[] => [
   "/usr/bin/env",
@@ -431,9 +441,7 @@ if (import.meta.main) {
     if (hasNightlyFailedAt(readNightlyLog(join(repo, LOG_FILE)), sha)) {
       throw new Error("nightly QA failed on the release SHA");
     }
-    await execOk(["bun", "test", RELEASE_CHECK_TEST], {
-      cwd: repo,
-    });
+    await execOk(releaseCheckArgs, { cwd: repo });
   } else if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
       console.log(JSON.stringify(r));
