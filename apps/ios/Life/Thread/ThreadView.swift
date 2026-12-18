@@ -303,8 +303,7 @@ struct ThreadView: View {
             }
             .coordinateSpace(name: "threadContent")
         }
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesAboveBottomBar()
+        .softScrollEdges()
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(

@@ -24,7 +24,7 @@ struct SendKey: View {
             .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
             .background {
                 if isCard {
-                    Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.faded / 5))
+                    Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.well))
                 }
             }
             // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
