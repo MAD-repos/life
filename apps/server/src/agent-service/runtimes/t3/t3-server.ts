@@ -182,6 +182,8 @@ export interface T3Launch {
  * process's environment). Every upstream feature Life keeps off by launch is here or in `T3_SETTINGS_LIFE_HOLDS`:
  * - `--mode desktop` with `--bootstrap-fd`: T3's launcher watch ends the server when Life is gone;
  * - `--host 127.0.0.1`, `tailscaleServeEnabled: false` and `T3CODE_LAN=false`: loopback only, no LAN or Tailnet;
+ *   pairing stays on, so the owner's own T3 app can inspect it with a one-use `orchestration:read` code from T3's
+ *   `auth pairing create` (upstream `apps/server/src/cli/auth.ts:103-134`); its session can't widen its scope;
  * - `--no-browser`: no window; no `--auto-bootstrap-project-from-cwd`: no project opened on its own;
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;

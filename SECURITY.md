@@ -157,7 +157,12 @@ secret handed over a pipe at launch, never on disk, on a command line or in its 
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
 refused rather than trusted. It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
-work yet, and agents are off on every real install.
+work yet, and agents are off on every real install. The only other way in is for the owner's own T3 app to inspect it:
+a one-use pairing code limited to `orchestration:read`, minted by T3's own `auth pairing create --scope
+orchestration:read` against that home and redeemed on loopback. Its session reads threads and their events, and
+cannot launch, steer or stop work, change settings, open a terminal, read project files or mint another code; asking
+for more scope at the exchange or at renewal is refused (proof in #3516). Nothing mints one yet: a Life verb comes
+later.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
@@ -414,7 +419,10 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
   the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
   address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
-  idle. Off: agents off, which never launches it.
+  idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with a read-only
+  code, T3 may fetch on that app's request what it serves to readers: its npm release record (`registry.npmjs.org`),
+  its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. Off: don't
+  attach his T3 app.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.

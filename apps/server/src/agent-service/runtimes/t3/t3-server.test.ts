@@ -256,7 +256,7 @@ describe("starting and stopping", () => {
     });
     f.deps.killGroup(4242, "SIGINT"); // it exits on any signal but SIGKILL here
     await server.exited;
-    await Bun.sleep(0);
+    await Promise.resolve(); // let the exit sweep, queued first, run
     f.signals.length = 0;
     await server.stop();
     expect(f.signals).toEqual([]);
