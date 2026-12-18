@@ -19,6 +19,8 @@ struct FilePresentation: Identifiable {
     let id = UUID()
     let name: String
     let source: Source
+    /// What the tile it grew from already showed (a chat photo's thumb): drawn at once while the file comes.
+    var preview: UIImage?
 }
 
 /// One file, full page, pushed over the thread: its name as the page's title, then the file on the page's own ground,
@@ -38,18 +40,33 @@ struct FilePage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             switch url {
             case .none:
-                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let preview = presentation.preview {
+                    // The thumb it grew from, fitted as the file will be; the file fades in over it.
+                    Image(uiImage: preview).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea(edges: .bottom)
+                        // Under the title, clear of the photo's middle and of the tabs at the foot.
+                        .overlay(alignment: .top) { Spinner(size: .small).padding(Metrics.Spacing.s) }
+                        .accessibilityLabel(presentation.name)
+                } else {
+                    Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .some(.none):
                 Text("Life couldn’t open this file.").font(.line).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.some(let url)):
-                if let photo {
-                    ZoomablePhoto(image: photo, label: presentation.name).ignoresSafeArea(edges: .bottom)
-                } else {
-                    QuickLookView(url: url).ignoresSafeArea(edges: .bottom)
+                Group {
+                    if let photo {
+                        ZoomablePhoto(image: photo, label: presentation.name)
+                    } else {
+                        QuickLookView(url: url)
+                    }
                 }
+                .ignoresSafeArea(edges: .bottom)
+                .transition(.opacity)
             }
         }
+        .motion(Motion.standard, value: url == nil)
         .padding(.top, Metrics.Spacing.s)
         .background(Palette.bg.ignoresSafeArea())
         .navigationTitle(presentation.name)

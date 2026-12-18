@@ -685,6 +685,25 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.markChanges.withLock { $0.isEmpty })
 }
 
+/// A row scrolling in finds its picture already read: an open page's thumbs are asked as it comes, each once, never a
+/// prefetched page's before he opens it.
+@Test @MainActor func anOpenPageReadsItsThumbsAhead() async throws {
+    let life = FakeLife()
+    let text = try pageText([1, 2, 3, 4]) { n, m in
+        let kind = n == 4 ? "file" : n == 3 ? "video" : "photo"
+        m["files"] = [["kind": kind, "mime": "image/jpeg", "present": n != 2, "token": "cf_\(n)"]]
+        m["link"] = n == 1 ? ["image": "cf_link", "url": "https://example.com"] as [String: Any] : NSNull()
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    page.seed(try ChatPage.parsed(text))
+    #expect(life.chatFileAsks.withLock { $0.isEmpty })
+    life.paged = { _ in text }
+    await page.open()
+    // A file the Mac lacks and a document have no thumb; full size waits for his tap.
+    try await until { life.chatFileAsks.withLock { $0.count } == 3 }
+    #expect(Set(life.chatFileAsks.withLock { $0 }) == ["cf_3 thumb", "cf_1 thumb", "cf_link thumb"])
+}
+
 /// Regression case `messaging-phone-speed`: an edit to a closed prefetched page forces a fresh open read.
 @Test @MainActor func anEditInvalidatesAPrefetchedPage() async throws {
     let life = FakeLife()

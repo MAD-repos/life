@@ -119,8 +119,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readFile(_: String, for _: PairingTarget) -> Data { Data() }
     func readCardFile(_: String, index _: Int, for _: PairingTarget) -> Data { Data() }
     let chatFileReads = Mutex(0)
-    func readChatFile(token _: String, form _: ChatFileForm) -> Data {
+    /// Each chat file asked, as "token form".
+    let chatFileAsks = Mutex<[String]>([])
+    func readChatFile(token: String, form: ChatFileForm) -> Data {
         chatFileReads.withLock { $0 += 1 }
+        chatFileAsks.withLock { $0.append("\(token) \(form.rawValue)") }
         return Data()
     }
     /// Each `read_chat_list` asked, and what it answers (the fixtures by default).

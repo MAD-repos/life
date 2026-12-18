@@ -2,6 +2,7 @@ import Wire
 import LifeWire
 import Foundation
 import MacLink
+import Synchronization
 
 /// One call to Life's connector: a POST of JSON-RPC `tools/call` to `<origin>/mcp`, answered as JSON or as an event
 /// stream (progress, then the result). Nothing outside this file knows JSON-RPC or SSE. No retry inside, except one
@@ -79,6 +80,8 @@ public struct MCPClient: Sendable {
     internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
     let fileCache: URLCache
+    /// Each chat file read under way, by token and form: a second ask (a row and the page's read ahead) waits for it.
+    private let chatFileReads = ChatFileReads()
     /// Where this client's calls record what only it sees (`life.call.failed`): the app's `appEvent` in the app.
     private let events: @Sendable (String, [String: String]) -> Void
 
@@ -92,7 +95,7 @@ public struct MCPClient: Sendable {
         readBody = { [http] in try await http.data(for: $0) }
         let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
         fileCache = cache
-        fileHTTP = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession(cache: cache))
+        fileHTTP = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
     }
 
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
@@ -195,13 +198,34 @@ public struct MCPClient: Sendable {
 
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), at 60 s: a first `playable` may transcode
     /// for longer than a read's 10 s, and a slow file is not a sleeping Mac.
+    /// One read per file and form at a time, its bytes then kept in `fileCache`.
     func readChatFile(_ token: String, form: ChatFileForm) async throws -> Data {
-        try await files(
-            method: "GET", path: "chat-files/\(token)", query: [URLQueryItem(name: "form", value: form.rawValue)],
-            body: nil, type: nil, timeout: 60)
+        let key = "\(token) \(form.rawValue)"
+        let read = chatFileReads.running.withLock { running in
+            if let read = running[key] { return read }
+            let read = Task {
+                try await files(
+                    method: "GET", path: "chat-files/\(token)",
+                    query: [URLQueryItem(name: "form", value: form.rawValue)], body: nil, type: nil, timeout: 60)
+            }
+            running[key] = read
+            return read
+        }
+        defer { chatFileReads.running.withLock { if $0[key] == read { $0[key] = nil } } }
+        let data = try await read.value
+        try Task.checkCancellation()  // its asker left (a page closed): its bytes stay cached, never handed on
+        return data
     }
 
-    public func clearChatFileCache() { fileCache.removeAllCachedResponses() }
+    /// Forgets every chat file kept and under way (a hide, a deletion, a new pairing): a read already going stores
+    /// nothing, and no later ask joins it.
+    public func clearChatFileCache() {
+        chatFileReads.running.withLock { running in
+            for read in running.values { read.cancel() }
+            running = [:]
+        }
+        fileCache.removeAllCachedResponses()
+    }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
     func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget)
@@ -271,8 +295,16 @@ public struct MCPClient: Sendable {
             request.timeoutInterval = timeout
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "authorization")
             if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
+            // A chat file already read comes from memory, kept here: URLSession never answers the Mac link's
+            // requests from its cache (a custom URLProtocol), whichever way the pairing goes.
+            let isChatFile = method == "GET" && path.hasPrefix("chat-files/")
+            if isChatFile, let kept = fileCache.cachedResponse(for: request) { return kept.data }
             let transport = path.hasPrefix("chat-files/") ? fileHTTP : http
             let (data, answer) = try await transport.data(for: request)
+            if isChatFile, (200..<300).contains(answer.statusCode), !Task.isCancelled {
+                fileCache.storeCachedResponse(
+                    CachedURLResponse(response: answer, data: data, storagePolicy: .allowedInMemoryOnly), for: request)
+            }
             switch answer.statusCode {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
@@ -383,4 +415,9 @@ public struct MCPClient: Sendable {
 /// The form a chat file is served in (`/chat-files`' `form`).
 public enum ChatFileForm: String, Sendable {
     case thumb, full, playable, lottie
+}
+
+/// The chat file reads under way (`MCPClient.readChatFile`), shared by every copy of one client.
+final class ChatFileReads: Sendable {
+    let running = Mutex<[String: Task<Data, any Error>]>([:])
 }
