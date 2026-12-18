@@ -183,7 +183,7 @@ internal struct ChatAgentDraft: View {
 
     private func answerLater(_ draft: LifeWire.ChatPage.Draft) {
         tapped[draft.requestForOwner] = AnswerPills.later
-        let request: AnswerRequest = draft.laterAnswer(until: nil)
+        let request: AnswerRequest = draft.laterAnswer()
         Task { _ = await sends.answerDraft(.sendsNothing(request), ref: draft.requestForOwner) }
     }
 

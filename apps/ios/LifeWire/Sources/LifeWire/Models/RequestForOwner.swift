@@ -721,10 +721,11 @@ extension RequestForOwner {
     }
 
     /// Whether `option` is Life’s draft-closing "No reply needed" option, identified strictly by wire role (`no-reply`)
-    /// or drop closure on a draft card (never by option id — minted ids can be `no-reply-2` — or label text).
+    /// on a draft card (never by option id — minted ids can be `no-reply-2` — label text, or `closes.action == .drop`,
+    /// which can belong to an asker’s own Drop option).
     public func isNoReplyNeeded(_ option: Option) -> Bool {
         guard draft != nil, !option.isTakeOver, option.outgoing != true else { return false }
-        return option.role == .noReply || option.closes?.action == .drop
+        return option.role == .noReply
     }
 
     /// Whether `option` is an asker’s plain-no option on a draft card (identified strictly by the wire `plainNo` flag,

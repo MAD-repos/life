@@ -808,6 +808,68 @@ private func asks(
     #expect(roleOnlyNoReply.options.map { roleOnlyNoReply.isNoReplyNeeded($0) } == [false, true, false])
     #expect(roleOnlyNoReply.options.map { roleOnlyNoReply.showsInMainRow($0) } == [true, false, false])
     #expect(roleOnlyNoReply.overflowMenuOptions.map(\.id) == ["no-reply-2"])
+    // An asker's closing "Drop it" (`icon: "drop"`, `ends: "step"`, `closes.action == .drop`) never masquerades as
+    // Life's "No reply needed": with `no-reply-2` present, only `no-reply-2` appears in •••; without `no-reply-2`,
+    // "Drop it" stays destructive (`isDrop`) with its own drop effect (never "Nothing is sent.").
+    let draftWithClosingDrop = try decoded(
+        RequestForOwner.self,
+        """
+        {
+          "group": "agent question",
+          "ref": "d_drop_and_no_reply",
+          "cardVersion": "0000000000000000",
+          "title": "Reply to Jonas",
+          "question": "Send?",
+          "asker": "a",
+          "draft": { "to": "Jonas", "text": "Hi" },
+          "options": [
+            { "id": "send", "label": "Send", "outgoing": true, "role": "send" },
+            {
+              "id": "drop-it",
+              "label": "Drop it",
+              "icon": "drop",
+              "ends": "step",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_1", "name": "Dinner with Jonas" },
+                "matterOutcome": "keeps_matter_open",
+                "remainingSteps": 1,
+                "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Reply" }],
+                "todoItems": []
+              }
+            },
+            { "id": "take-over", "label": "I’ll handle it", "role": "take-over", "takesOver": true },
+            {
+              "id": "no-reply-2",
+              "label": "No reply needed",
+              "role": "no-reply",
+              "icon": "drop",
+              "closes": {
+                "action": "drop",
+                "matter": { "id": "m_1", "name": "Dinner with Jonas" },
+                "matterOutcome": "closes_matter",
+                "remainingSteps": 0,
+                "steps": [{ "kind": "promise", "ref": "obs_1", "text": "Reply" }],
+                "todoItems": []
+              }
+            }
+          ],
+          "clips": [],
+          "likelyPeople": [],
+          "links": []
+        }
+        """
+    )
+    #expect(
+        draftWithClosingDrop.options.map { draftWithClosingDrop.isNoReplyNeeded($0) } == [false, false, false, true])
+    #expect(draftWithClosingDrop.options.map { draftWithClosingDrop.isDrop($0) } == [false, true, false, false])
+    #expect(draftWithClosingDrop.overflowMenuOptions.map(\.id) == ["no-reply-2"])
+    #expect(
+        draftWithClosingDrop.effect(for: draftWithClosingDrop.options[1], now: now)
+            == "Drops this step. 1 step left.")
+    #expect(
+        draftWithClosingDrop.effect(for: draftWithClosingDrop.options[3], now: now)
+            == "Closes Dinner with Jonas. Nothing is sent.")
     let draftPlainNoOnly = try decoded(
         RequestForOwner.self,
         #"{"group":"agent question","ref":"d_plain_no","cardVersion":"0000000000000000","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Jonas","text":"Hi"},"options":[{"id":"send","label":"Send","outgoing":true,"role":"send"},{"id":"no","label":"Don’t send","icon":"no","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
