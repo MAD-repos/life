@@ -533,17 +533,27 @@ private extension OpeningScreen {
     thread.showMore(.questions)
     #expect(!thread.opening.showsPinnedShowLess(for: questionsPart))
 
-    // Expanding a section with hidden rows shows pinned Show less; manual scroll pauses auto-follow.
+    // Expanding a section with hidden rows shows pinned Show less; manual scroll pauses auto-follow, while keeping
+    // the active follow target intact.
+    let activeTurn = UUID()
+    thread.scroll.go(.follow(activeTurn))
     thread.showMore(.now)
     #expect(thread.opening.showsPinnedShowLess(for: nowPart))
     thread.scroll.paused = true
 
-    // Tapping pinned Show less collapses the section and aims ThreadScroll back at that section's header.
+    // Tapping pinned Show less collapses the section and schedules a one-shot scroll to that section's header without
+    // overwriting the underlying `.follow` target.
     thread.showLess(.now)
     #expect(!thread.opening.showsPinnedShowLess(for: nowPart))
-    #expect(!thread.scroll.paused)
-    #expect(thread.scroll.target == .focus(OpeningScreen.partScrollTarget(.now)))
+    #expect(thread.scroll.target == .follow(activeTurn))
+    #expect(thread.scroll.oneShot?.id == OpeningScreen.partScrollTarget(.now))
     #expect(OpeningScreen.openingPart(fromScrollTarget: OpeningScreen.partScrollTarget(.now)) == .now)
-    let move = thread.scroll.move(latest: nil, frame: .init(top: 120, height: 44), viewport: 600)
-    #expect(move?.destination == .offset(120))
+    let move = try #require(thread.scroll.move(latest: activeTurn, frame: .init(top: 120, height: 44), viewport: 600))
+    #expect(move.destination == .offset(120))
+
+    // Once the move lands, the one-shot clears so later layout changes above the section never jump back to it.
+    thread.scroll.didLand(move)
+    #expect(thread.scroll.oneShot == nil)
+    #expect(thread.scroll.target == .follow(activeTurn))
+    #expect(thread.scroll.move(latest: activeTurn, frame: .init(top: 480, height: 44), viewport: 600) == nil)
 }

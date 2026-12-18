@@ -141,6 +141,7 @@ struct ThreadView: View {
     }
 
     private func target(latest: UUID?) -> ThreadScroll.Target {
+        if let oneShot = thread.scroll.oneShot { return .focus(oneShot.id) }
         if let answer = thread.scroll.answerID(latest: latest) { return .follow(answer) }
         return thread.scroll.target
     }
@@ -337,7 +338,7 @@ struct ThreadView: View {
             if phase == .interacting { thread.scroll.paused = true }
         }
         .onChange(of: move, initial: true) { previous, move in
-            guard let destination = thread.scroll.destination(of: move, after: previous) else { return }
+            guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }
             if timeline.isOpeningOnly, destination == .bottom {
                 position.scrollTo(edge: .top)
                 return
@@ -346,6 +347,7 @@ struct ThreadView: View {
             case .bottom: position.scrollTo(edge: .bottom)
             case .offset(let y): position.scrollTo(y: y)
             }
+            thread.scroll.didLand(move)
         }
         .fadesBelowToast(isShown: toastClearance > 0)
         .padding(.top, toastClearance)

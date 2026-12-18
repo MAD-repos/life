@@ -67,4 +67,15 @@ class ThreadModelTest {
         runBlocking { model.refresh() }
         assertNull(model.page)
     }
+
+    @Test fun openingDecodesGreetingAndOptionalSubtitle() {
+        lateinit var model: ThreadModel
+        runBlocking {
+            model = ThreadModel(api, store, this)
+            life.answer = { fixture("read_life_conversation.json") }
+            model.refresh()
+        }
+        assertEquals("Hi", model.page?.opening?.greeting)
+        assertEquals("Nothing's waiting on you.", model.page?.opening?.subtitle)
+    }
 }

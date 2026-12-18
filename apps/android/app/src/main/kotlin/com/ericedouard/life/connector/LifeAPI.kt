@@ -88,7 +88,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
 
 data class ThreadPage(val items: List<ThreadItem>, val opening: Opening?)
 
-@Serializable data class Opening(val greeting: String = "")
+@Serializable data class Opening(val greeting: String = "", val subtitle: String? = null)
 
 sealed interface ThreadItem {
     val at: String
