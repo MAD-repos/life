@@ -267,7 +267,7 @@ struct VoicesFullScreenContent: View {
         }
         tapped = id
         let option = requestForOwner.options.first { $0.id == id }
-        // Who he said it is: the person of its Yes, else his answer's own words ("TV, video or music").
+        // Who he said it is: the person of its Yes, else his answer's own words ("TV or video").
         let who =
             id == requestForOwner.filled?.id ? requestForOwner.suggestedParty?.name ?? option?.label : option?.label
         let target = life.pairedLife

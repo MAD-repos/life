@@ -443,7 +443,7 @@ let drafted = requestForOwnerJSON(
         .replacingOccurrences(
             of: #""options":[]"#,
             with:
-                #""options":[{"id":"media","label":"TV, video or music"},{"id":"ambient","label":"Background voice"}]"#
+                #""options":[{"id":"media","label":"TV or video"},{"id":"not-relevant","label":"Don't ask again"}]"#
         )
     let voice = try #require(OwnerRequestNotification.card(in: ["requestForOwner": voiceJson]))
     #expect(OwnerRequestNotification.actions(voice).isEmpty)

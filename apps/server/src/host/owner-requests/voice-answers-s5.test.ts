@@ -56,6 +56,8 @@ const makeQueueItem = (
   words: 12,
 });
 
+// In-memory stub mirroring the voice server's HTTP contract; real SQLite storage, strangerRows,
+// and media turn filtering are proven end to end in apps/voice-server/src/routes/speakers.test.ts.
 const STATUS_BY_KIND: Record<string, string> = {
   media: "media",
   not_relevant: "not_relevant",
