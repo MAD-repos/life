@@ -201,7 +201,9 @@ struct ChatPage: View {
                     } header: {
                         DayPill(
                             day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                            pinnedAt: topInset, isScrolling: isScrolling)
+                            pinnedAt: topInset, isScrolling: isScrolling
+                        )
+                        .keepsSharpUnderSoftEdge()
                     }
                 }
                 if page.isReadingLater {

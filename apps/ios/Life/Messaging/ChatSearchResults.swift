@@ -24,7 +24,7 @@ struct ChatSearchResults: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .softScrollEdges()
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)

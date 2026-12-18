@@ -14,7 +14,8 @@ const APP = join(import.meta.dir, "../../apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|popoverTip|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
-const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
+const LAYERS =
+  /\.(overlay|overlayPreferenceValue|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
@@ -31,6 +32,7 @@ const HOLD_THE_THREAD = [
   "Root/RootView.swift",
   "Root/ConnectionToast.swift",
   "Thread/ThreadView.swift",
+  "DesignSystem/SoftScrollEdges.swift",
 ];
 
 // The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
@@ -53,6 +55,9 @@ test("a sheet, alert or overlay is recognised wherever it is written", () => {
     true
   );
   expect(LAYERS.test("Page().overlay { Badge() }")).toBe(true);
+  expect(
+    LAYERS.test(".overlayPreferenceValue(Key.self, alignment: .top) { a in")
+  ).toBe(true);
   expect(PRESENTS.test("let sheetHeight = 3")).toBe(false);
 });
 
@@ -102,7 +107,14 @@ test("the views holding the thread layer only its fixed frame", () => {
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",
+    // The soft scroll edges belong to the bars (the owner's pick, 18 Dec 2026): each band lies under its bar and
+    // only softens what scrolls there, never taking a tap or a reader's focus.
+    "DesignSystem/SoftScrollEdges.swift: .overlayPreferenceValue(SharpHeaders.self, alignment: .top) { headers in",
+    "DesignSystem/SoftScrollEdges.swift: .overlay(alignment: .bottom) {",
   ]);
+  const edges = code("DesignSystem/SoftScrollEdges.swift").join("\n");
+  expect(edges).toContain(".allowsHitTesting(false)");
+  expect(edges).toContain(".accessibilityHidden(true)");
 });
 
 test("the system tab bar is RootView's alone, and the Messaging tab layers only its search field and the compact tabs", () => {

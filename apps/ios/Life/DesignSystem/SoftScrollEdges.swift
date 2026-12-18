@@ -37,12 +37,13 @@ private struct SoftScrollEdges: ViewModifier {
         content
             .scrollEdgeEffectHidden(true, for: .vertical)
             .onScrollGeometryChange(for: Reach.self) { geometry in
-                // The visible rect spans the bars too; what lies between them starts and ends one inset in.
+                // The visible rect spans the bars too; what lies between them starts and ends one inset in. Each reach
+                // is held to the range where the band changes, so a scroll past it no longer updates the view.
                 let insets = geometry.contentInsets
                 let visible = geometry.visibleRect
                 return Reach(
-                    insets: insets, above: max(0, visible.minY + insets.top),
-                    below: max(0, geometry.contentSize.height - (visible.maxY - insets.bottom)))
+                    insets: insets, above: SoftEdge.clamped(visible.minY + insets.top),
+                    below: SoftEdge.clamped(geometry.contentSize.height - (visible.maxY - insets.bottom)))
             } action: { _, new in
                 reach = new
             }
@@ -55,7 +56,8 @@ private struct SoftScrollEdges: ViewModifier {
                     let offset = proxy.frame(in: .global).minY
                     let top = headers.map { proxy[$0].offsetBy(dx: 0, dy: offset) }.filter { $0.maxY > 0 }.map(\.minY)
                         .min()
-                    SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(0, $0) })
+                    // Never shorter than the bar, so a header pushed out by the next doesn't flicker the band.
+                    SoftEdge(edge: .top, bar: reach.insets.top, end: top.map { max(reach.insets.top, $0) })
                         .opacity(SoftEdge.shown(reach.above))
                 }
             }
@@ -68,18 +70,22 @@ private struct SoftScrollEdges: ViewModifier {
 /// One edge's band: the bar's height plus a lead-in, blurred and dimmed to the page, both rising smoothly from nothing
 /// at the band's inner end to nearly full where the bar starts, and full at the screen's edge.
 private struct SoftEdge: View {
+    @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     let edge: VerticalEdge
     let bar: CGFloat
     /// Where the band must end at the latest, from the screen's edge: a header that stays sharp.
     var end: CGFloat? = nil
 
-    private static let leadIn = Metrics.Spacing.xl * 3
+    fileprivate static let leadIn = Metrics.Spacing.xl * 3
 
     /// How much of the band shows when `reach` points of content run under the bar: none for the content's own end
     /// margin, so a control resting at the end of a page stays clear, then fully once a lead-in's worth does.
     static func shown(_ reach: CGFloat) -> Double { Double(min(1, max(0, reach - endMargin) / leadIn)) }
 
-    private static let endMargin = Metrics.Spacing.l
+    fileprivate static let endMargin = Metrics.Spacing.l
+
+    /// A reach held to where `shown` changes: nothing below the end margin, all past the lead-in.
+    static func clamped(_ reach: CGFloat) -> CGFloat { min(max(reach, endMargin), endMargin + leadIn) }
 
     var body: some View {
         let bar = max(0, bar)
@@ -93,10 +99,9 @@ private struct SoftEdge: View {
                 EdgeRamp(location: 1, strength: 1)
             ]
         ZStack {
-            // Two passes of the system's blur: one leaves large words legible.
-            EdgeBlur(ramp: blur, edge: edge)
-            EdgeBlur(ramp: blur, edge: edge)
-            Palette.bg.opacity(Metrics.Opacity.edgeDim)
+            // With Reduce Transparency, no material: the dim alone, opaque at the edge, so no grey band on black.
+            if !reducesTransparency { EdgeBlur(ramp: blur, edge: edge) }
+            Palette.bg.opacity(reducesTransparency ? 1 : Metrics.Opacity.edgeDim)
                 .mask {
                     LinearGradient(
                         stops: dim.map { .init(color: .black.opacity($0.strength), location: $0.location) },
