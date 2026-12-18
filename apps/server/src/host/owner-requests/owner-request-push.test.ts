@@ -483,9 +483,8 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   ).toEqual([pushIdOf(a.id)]);
 });
 
-test("push-edited-removes-once: his hand edit of a pushed card removes its notification once, best effort, and never pushes it again", async () => {
-  open = cards(1);
-  await pushNewRequestsForOwner();
+/** A delivered draft card into the made-up climbing group, as the gate leaves it: not silent. */
+async function deliveredDraftCard() {
   const { id } = await submitOwnerRequest(
     "agent_service",
     {
@@ -516,12 +515,20 @@ test("push-edited-removes-once: his hand edit of a pushed card removes its notif
       })
   );
   recordDelivered(id, { verdict: "deliver" });
-  const shown: checks.InboxRequestForOwner = {
-    ...card(9),
-    pushId: pushIdOf(id),
-    ref: id,
-  };
-  open = [...cards(1), shown];
+  return id;
+}
+
+/** `id` as the inbox shows it, beside `cards(1)`. */
+const shownWith = (id: string): checks.InboxRequestForOwner[] => [
+  ...cards(1),
+  { ...card(9), pushId: pushIdOf(id), ref: id },
+];
+
+test("push-edited-removes-once: his hand edit of a pushed card removes its notification once, best effort, and never pushes it again", async () => {
+  open = cards(1);
+  await pushNewRequestsForOwner();
+  const id = await deliveredDraftCard();
+  open = shownWith(id);
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p.kind)).toEqual(["requestForOwner.new"]);
   push.mockClear();
@@ -531,6 +538,18 @@ test("push-edited-removes-once: his hand edit of a pushed card removes its notif
   expect(push.mock.calls).toEqual([
     [{ kind: "requestsForOwner.removed", removed: [pushIdOf(id)] }],
   ]);
+});
+
+test("push-edited-before-first-push: a card he edited before its first push tick is never pushed, and nothing is removed that was never shown", async () => {
+  open = cards(1);
+  await pushNewRequestsForOwner();
+  push.mockClear();
+  const id = await deliveredDraftCard();
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  open = shownWith(id);
+  await pushNewRequestsForOwner();
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls).toEqual([]);
 });
 
 test('a project\'s "never push" reaches the push of a card on a matter of that project (one reader with the gate and the card door)', async () => {

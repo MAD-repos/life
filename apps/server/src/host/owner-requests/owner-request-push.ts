@@ -100,9 +100,13 @@ function gateStatesOf(now: Date) {
     projects: new Map(
       open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
     ),
+    // His hand edit counts as silent (amendment O): a card he already wrote himself is never pushed as new.
     silent: new Set(
-      states.flatMap(([id, x]) =>
-        x.state === "delivered" && x.silent ? [id] : []
+      open.flatMap((d, i) =>
+        states[i]?.[1].state === "delivered" &&
+        (states[i]?.[1].silent === true || d.handEditedAt !== undefined)
+          ? [d.id]
+          : []
       )
     ),
   };
@@ -171,8 +175,9 @@ const removeEditedNotifications = async (
   edited: Record<string, string>,
   before: Seen
 ) => {
+  // Only a notification he was shown: a card first seen after his edit was never pushed (it is silent), so nothing to remove.
   const changed = Object.entries(edited).flatMap(([pushId, at]) =>
-    before.edited?.[pushId] === at ? [] : [pushId]
+    before.edited?.[pushId] === at || !(pushId in before.seen) ? [] : [pushId]
   );
   if (changed.length === 0) {
     return;
