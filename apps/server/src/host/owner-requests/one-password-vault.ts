@@ -17,6 +17,7 @@ import {
   readOpVersion,
   requireSupportedOp,
   runOp,
+  scrubOpText,
 } from "./one-password-op";
 
 // 1Password Vault connection, generation counter, 60 s in-memory match cache, and item retrieval (slice 3a).

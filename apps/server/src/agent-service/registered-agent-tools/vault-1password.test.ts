@@ -146,6 +146,7 @@ const VIEWS = [
   matterView("mat_v6", ["obs_v6"]),
   matterView("mat_v7", ["obs_v7"]),
   matterView("mat_v8", ["obs_v8"]),
+  matterView("mat_v9", ["obs_v9"]),
   matterView("mat_cp1", ["obs_cp1"]),
   matterView("mat_cp2", ["obs_cp2"]),
   matterView("mat_cp3", ["obs_cp3"]),
@@ -580,6 +581,39 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
       opVersion: "2.30.0",
     });
     expect(existsSync(SECRETS.onePassword)).toBe(false);
+  });
+});
+
+describe("an op runner that throws with the token in its words", () => {
+  test("neither the match list nor a 1Password sign-in returns the token", async () => {
+    const thrown = (): never => {
+      throw new Error(`op crashed holding ${TOKEN}`);
+    };
+    const { runner } = makeFakeOp({
+      getHandler: thrown,
+      listHandler: thrown,
+    });
+    const app = admittedApp(runner);
+    await req(app, "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    const id = await askedSignIn("v9", "https://accounts.example.com/login");
+    const listed = await (
+      await req(app, "POST", "/sign-in/matches", "phone", { ref: id })
+    ).text();
+    expect(listed).not.toContain(TOKEN);
+    expect(listed).toContain("[hidden]");
+    const used = await req(app, "POST", "/sign-in/1password", "phone", {
+      cardVersion: await versionOf(id),
+      itemId: ITEM_ID,
+      itemVersion: "3",
+      ref: id,
+      vaultId: VAULT_ID,
+    });
+    const words = await used.text();
+    expect(used.status).toBe(CONFLICT);
+    expect(words).not.toContain(TOKEN);
+    expect(words).toContain("[hidden]");
   });
 });
 
