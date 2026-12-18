@@ -91,11 +91,9 @@ struct ChatComposer: View {
     private var activeDraftSendOption: String? { draftEdit.flatMap { sendOption(of: $0.ref) } }
     private var isDraftEditSendReady: Bool {
         guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
-        // His edited draft goes on its own network (a person page merges several): reach is checked there, not `into`.
-        let channel: String? = page.draftCard(submission.edit.ref)?.draft?.channel
         let reachable: Bool =
             activeDraftSendOption != nil
-            ? life.messaging.canSendDraft(through: channel, in: target) : !life.isOutOfReach
+            ? life.messaging.canSendDraftEdit(submission.edit.ref, in: target) : !life.isOutOfReach
         return reachable && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 

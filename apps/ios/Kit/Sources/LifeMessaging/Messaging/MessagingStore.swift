@@ -190,6 +190,12 @@ public final class MessagingStore {
         return state == nil || state == .ready || state == .connecting
     }
 
+    /// Whether his edit of the draft card `ref` on `target` can go: reach on the draft's own network, never the
+    /// composer's `into` (a person page merges several networks).
+    public func canSendDraftEdit(_ ref: String, in target: ChatPageTarget) -> Bool {
+        canSendDraft(through: page(target).draftCard(ref)?.draft?.channel, in: target)
+    }
+
     /// Why a draft card's Send can't go now, in one plain line under it (nil: it can): Send is never off unexplained.
     public func whyNotSendDraft(through channel: String?, in target: ChatPageTarget? = nil) -> String? {
         guard !canSendDraft(through: channel, in: target) else { return nil }
