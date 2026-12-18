@@ -307,7 +307,7 @@ struct RootView: View {
     private var activeOverlayContext: OverlayContext? {
         guard let top = door.topField else { return nil }
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
-        let shortAsk = "Ask about this…"
+        let shortAsk = PhoneCopy.askLifeShort
         switch top {
         case .ask(let presentation):
             if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {

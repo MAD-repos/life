@@ -36,6 +36,15 @@ struct AskLook {
                 return question
             }
             return base
+        case .fix:
+            let base: String = fallback.withoutRawDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            let question: String = requestForOwner.question.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !question.isEmpty, question.hasSuffix("?"),
+                question.dropLast().caseInsensitiveCompare(base) == .orderedSame
+            {
+                return question
+            }
+            return base
         default: return fallback.withoutRawDate
         }
     }

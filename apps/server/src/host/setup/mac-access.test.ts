@@ -292,6 +292,33 @@ test("Check Messages: Accessibility off is shown on his Mac and nothing runs; on
   expect(handled).toHaveLength(1);
 });
 
+test("showMessagesAutomationOnComputer only places missing steps and returns ready notice when live access is complete without sending a test message", async () => {
+  const { showMessagesAutomationOnComputer } = await import("./mac-access");
+  const ref = "fix:messages-automation/stale-card";
+  helperSays({ ...ALL_DONE, accessibility: "missing" });
+  const missing = await showMessagesAutomationOnComputer(ref);
+  expect(missing).toMatchObject({
+    computerHandoff: {
+      id: ref,
+      nextStep: "Allow Life under Accessibility, then check Messages again",
+      state: "pending",
+    },
+    kind: "done-seen",
+    state: "not_found",
+  });
+  expect(readComputerHandoff(ref)).toBeDefined();
+
+  helperSays(ALL_DONE);
+  const ready = await showMessagesAutomationOnComputer(ref);
+  expect(ready).toMatchObject({
+    kind: "done-seen",
+    line: "Access is ready. Tap Check Messages again to test.",
+    state: "not_found",
+  });
+  expect(ready.computerHandoff).toBeUndefined();
+  expect(readComputerHandoff(ref)).toBeUndefined();
+});
+
 test("his off on the Mac's tile: no act on and no check asked again after a macOS update, the test's rows still left out of memory", async () => {
   writeImessageAutomation({
     acts: ["reaction", "reply"],

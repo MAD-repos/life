@@ -163,7 +163,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
         from: Data(
             #"{"id":"show-on-computer","label":"Show on my computer","looks":true,"role":"show-on-computer"}"#.utf8))
     let running = AnswerOutcome.of(.running(steps: [], limit: nil), option: option, needs: nil, doneSeenBy: .access)
-    #expect(running?.line == "Checking your computer…")
+    #expect(running?.line == "Waiting for your computer…")
     #expect(
         AnswerOutcome.of(.succeeded(.answered(started), steps: []), option: option, needs: nil, doneSeenBy: .access)
             == nil)

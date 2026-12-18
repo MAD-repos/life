@@ -8,6 +8,8 @@ public enum SendTap {
             || option.signsIn == true
             || option.adds == true
             || option.runs == true
+            || option.role == .runCheck
+            || option.role == .showOnComputer
             || (requestForOwner.doneSeenBy == .access && option.looks == true)
     }
 
@@ -20,6 +22,8 @@ public enum SendTap {
         if option.signsIn == true { return "Signing in needs your computer." }
         if option.adds == true { return "Adding to Calendar needs your computer." }
         if option.runs == true { return "Running this needs your computer." }
+        if option.role == .runCheck { return "Checking this needs your computer." }
+        if option.role == .showOnComputer { return "Needs your computer to answer." }
         if requestForOwner.doneSeenBy == .access && option.looks == true { return "Checking this needs your computer." }
         return nil
     }

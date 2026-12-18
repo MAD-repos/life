@@ -7,7 +7,6 @@ import {
   isAutomationStaleOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
-import { WINDOWS } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -17,6 +16,8 @@ const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
+import { readAccessStatuses } from "../asks/access";
+import { desktopSurfaceOf } from "../asks/computer-handoff";
 import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";
 
@@ -56,7 +57,13 @@ export interface Fix {
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
   needs?: readonly RequestNeed[];
   network?: string;
-  options: readonly ("keep" | "later" | "raise" | "show-on-computer")[];
+  options: readonly (
+    | "keep"
+    | "later"
+    | "raise"
+    | "run-check"
+    | "show-on-computer"
+  )[];
   question: string;
   ref: string;
   title: string;
@@ -64,23 +71,25 @@ export interface Fix {
 
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
-const desktopSurfaceOf = (isWindows = WINDOWS) =>
-  isWindows ? "Life on your computer" : "the Life menu bar on your computer";
+const desktopSurfaceWordsOf = (surface = desktopSurfaceOf()) =>
+  surface === "tray"
+    ? "Life on your computer"
+    : "the Life menu bar on your computer";
 
 /** A network's sign-in ask: signed out, or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn): Fix => {
   if (n.state === "signed-out" && n.pin) {
     return {
-      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; ${n.label} asks you to confirm with this PIN in the next 2 minutes.`,
+      context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in ${n.label}.`,
       needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
       network: n.name,
       options: ["later"],
-      question: `Open ${n.label} on your phone and enter ${n.pin}.`,
+      question: `Open ${n.label} on your phone and enter this PIN.`,
       ref: `fix:signed-out/${n.name}`,
       title: `Sign ${n.label} back in`,
     };
   }
-  const where = desktopSurfaceOf();
+  const where = desktopSurfaceWordsOf();
   return n.state === "signed-out"
     ? {
         context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from ${where}.`,
@@ -91,7 +100,7 @@ const signInFixOf = (n: SignIn): Fix => {
         title: `Sign ${n.label} back in`,
       }
     : {
-        context: `Life reads and sends your ${n.label} messages once you sign in from ${where}.`,
+        context: `Life can read your ${n.label} messages and draft replies. You decide what to send.`,
         network: n.name,
         options: ["show-on-computer", "later"],
         question: `Connect ${n.label} in Life on your computer.`,
@@ -110,7 +119,8 @@ export function fixesOf(
   budget: MonthBudget | undefined,
   month: string,
   phonePush?: PhonePushFailing,
-  automationBuild?: string
+  automationBuild?: string,
+  isAutomationAccessReady = false
 ): Fix[] {
   return [
     ...(automationBuild
@@ -119,7 +129,10 @@ export function fixesOf(
             // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
             context:
               "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
-            options: ["show-on-computer", "later"] as const,
+            options: [
+              isAutomationAccessReady ? "run-check" : "show-on-computer",
+              "later",
+            ] as const,
             question: "Let Life react and reply in Messages again?",
             ref: `fix:messages-automation/${automationBuild}`,
             title: "Let Life react and reply in Messages again?",
@@ -207,6 +220,11 @@ export async function recordSignIns() {
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
+const isAutomationAccessReadyNow = () => {
+  const { statuses } = readAccessStatuses();
+  return statuses.accessibility === "done" && statuses.automation === "done";
+};
+
 /** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`), the PIN of a sign-in it started (`readPin`) and iMessage automation's proof. */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
   fixesOf(
@@ -214,7 +232,8 @@ export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
     budget,
     today.slice(0, 7),
     readPhonePushFailing(),
-    staleAutomationBuild()
+    staleAutomationBuild(),
+    isAutomationAccessReadyNow()
   );
 
 /** This Mac's build when iMessage automation was proven on another one (macOS or the tool changed); nothing re-tests on its own. */

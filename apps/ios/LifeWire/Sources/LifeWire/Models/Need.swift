@@ -208,6 +208,12 @@ extension RequestForOwner {
         /// The account a sign-in's form starts with, as the card names it (`signin`); he may change it.
         public var signInAccount: String? { kind == .signin ? account : nil }
 
+        /// A text need's copyable code (e.g. a sign-in PIN on a `.fix` card), rendered prominently without inventing an expiry.
+        public var codeNeed: (text: String, label: String?, canCopy: Bool)? {
+            guard kind == .text, let trimmed = text?.wordsOrNil else { return nil }
+            return (trimmed, label?.wordsOrNil, copy != false)
+        }
+
         /// A reminder's lead as he reads it: "30 min before", "2 h before", "1 day before".
         static func beforeWords(_ minutes: Int) -> String {
             switch minutes {

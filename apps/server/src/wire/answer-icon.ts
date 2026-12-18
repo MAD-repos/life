@@ -68,6 +68,7 @@ export type OptionRole =
   | "not-yet"
   | "organization"
   | "put-off"
+  | "run-check"
   | "send"
   | "show-on-computer"
   | "start"
@@ -115,6 +116,9 @@ export const optionRoleOf = (
     (card.group === "ending" && o.id === "false")
   ) {
     return "not-yet";
+  }
+  if (card.group === "fix" && o.id === "run-check") {
+    return "run-check";
   }
   if (
     (card.group === "fix" && o.id === "show-on-computer") ||

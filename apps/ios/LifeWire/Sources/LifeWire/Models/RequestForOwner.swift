@@ -117,6 +117,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case noReply = "no-reply"
             case notYet = "not-yet"
             case putOff = "put-off"
+            case runCheck = "run-check"
             case showOnComputer = "show-on-computer"
             case takeOver = "take-over"
             case unknown
@@ -545,10 +546,19 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// Active desktop handoff for this card (put in Life's menu bar on his computer, with acknowledgement state); nil when none.
+    /// Where Life shows a computer handoff on the owner's desktop (`menu-bar` on macOS, `tray` on Windows); nil when not set.
+    public let desktopSurface: DesktopSurface?
+
+    public enum DesktopSurface: String, UnknownTolerant, Sendable {
+        case menuBar = "menu-bar"
+        case tray
+        case unknown
+    }
+
+    /// Active desktop handoff for this card (put in Life's desktop surface on his computer, with acknowledgement state); nil when none.
     public let computerHandoff: ComputerHandoff?
 
-    /// A card's step handed off from the phone ("Show on my computer") to Life's menu bar on his computer.
+    /// A card's step handed off from the phone ("Show on my computer") to Life on his computer.
     public struct ComputerHandoff: Decodable, Sendable, Equatable {
         public enum State: String, UnknownTolerant, Sendable {
             case pending, shown
@@ -559,6 +569,19 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let state: State
         public let requestedAt: Date
         public let acknowledgedAt: Date?
+        public let nextStep: String?
+
+        public init(
+            id: String, title: String, state: State, requestedAt: Date, acknowledgedAt: Date?,
+            nextStep: String? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.state = state
+            self.requestedAt = requestedAt
+            self.acknowledgedAt = acknowledgedAt
+            self.nextStep = nextStep
+        }
     }
 
     /// Life's outcome on a step it sees done itself (`doneSeen`, the asks contract): never his answer.
@@ -966,19 +989,30 @@ extension RequestForOwner {
         Self.effect(
             of: option, isNoReply: isNoReplyNeeded(option), isTakeOver: draft != nil && option.isTakeOver,
             isDrop: isDrop(option), isDebt: needs?.contains { [.amount, .account].contains($0.kind) } == true,
-            askAgainAt: askAgainAt, now: now)
+            desktopSurface: desktopSurface, askAgainAt: askAgainAt, now: now)
     }
 
     /// The one consequence line of an option, from the wire alone: the card's and every draft bar's
     /// (`DraftAnswers.effect`). `isNoReply`, `isTakeOver` and `isDrop` are the caller's reading of the option's role.
     static func effect(
-        of option: Option, isNoReply: Bool, isTakeOver: Bool, isDrop: Bool, isDebt: Bool, askAgainAt: Date?, now: Date
+        of option: Option, isNoReply: Bool, isTakeOver: Bool, isDrop: Bool, isDebt: Bool,
+        desktopSurface: DesktopSurface? = nil, askAgainAt: Date?, now: Date
     ) -> String? {
         if let closure = option.closes {
             return closureEffect(closure, isNoReply: isNoReply, isDebt: isDebt)
         }
         if isTakeOver {
             return "Nothing is sent. Life stops drafting."
+        }
+        if option.role == .runCheck {
+            return "If access is ready, Life sends you a test message and unsends it."
+        }
+        if option.role == .showOnComputer {
+            switch desktopSurface {
+            case .menuBar: return "Puts this in Life’s menu bar on your computer."
+            case .tray: return "Puts this in Life’s tray on your computer."
+            case .unknown, .none: return "Puts this in Life on your computer."
+            }
         }
         if option.role == .notYet, let when = option.askAgainAt ?? askAgainAt {
             return "Life asks again \(when.relativeDay(now: now, withTime: true))"
@@ -990,6 +1024,26 @@ extension RequestForOwner {
             return "The debt stays owed."
         }
         return nil
+    }
+
+    /// Active desktop handoff for this card: the server’s wire state (`computerHandoff`) wins.
+    /// When `computerHandoff` is `nil`, a local `live` result never resurrects a cleared handoff unless
+    /// `isBeforeFirstRefresh` is true (the brief moment between an answer response and the refresh that follows it).
+    /// When `computerHandoff` is present, a local `.shown` only bridges the exact same handoff (`id` and `requestedAt`)
+    /// while the wire still holds `.pending`; any other state on the wire wins directly.
+    public func resolvedComputerHandoff(live: ComputerHandoff?, isBeforeFirstRefresh: Bool = false) -> ComputerHandoff?
+    {
+        let wire = computerHandoff.flatMap { $0.state == .unknown ? nil : $0 }
+        let local = live.flatMap { $0.state == .unknown ? nil : $0 }
+        guard let wire else {
+            return isBeforeFirstRefresh ? local : nil
+        }
+        if wire.state == .pending, let local, local.state == .shown,
+            local.id == wire.id, local.requestedAt == wire.requestedAt
+        {
+            return local
+        }
+        return wire
     }
 
     /// Return-time line under the implicit Later pill when the server provides `askAgainAt` (SHARED-RULES §11).

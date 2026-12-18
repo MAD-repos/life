@@ -5,7 +5,7 @@ import { answerWithResult } from "./answer-result";
 
 // The Messages fix ask's At my Mac, answered from his phone: its whole answer as the phone decodes it (`AnswerResult`).
 
-test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers in the phone's AnswerResult shape: the check started, or Accessibility shown in Life's menu bar with the card left open", async () => {
+test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-check) and Show on my computer answer in the phone's AnswerResult shape", async () => {
   const ref = "fix:messages-automation/0.26.6 25B200";
   const listed = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
@@ -16,22 +16,44 @@ test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers 
       cardVersion: "0000000000000000",
       group: "fix",
       matter: null,
+      options: [
+        {
+          icon: "done",
+          id: "run-check",
+          label: "Check Messages again",
+          looks: true,
+          role: "run-check",
+          takes: null,
+        },
+        {
+          id: "show-on-computer",
+          label: "Show on my computer",
+          looks: true,
+          role: "show-on-computer",
+          takes: null,
+        },
+      ],
       pushId: "",
       ref,
     } as never,
   ] as InboxRequestForOwner[]);
+  const macAccess = await import("../setup/mac-access");
   const check = spyOn(
-    await import("../setup/mac-access"),
+    macAccess,
     "checkMessagesAutomation"
   ).mockResolvedValueOnce({
     at: new Date().toISOString(),
     kind: "messages-check",
   });
-  check.mockResolvedValueOnce({
+  const show = spyOn(
+    macAccess,
+    "showMessagesAutomationOnComputer"
+  ).mockResolvedValueOnce({
     at: new Date().toISOString(),
     computerHandoff: {
       acknowledgedAt: "2026-12-18T14:00:01.000Z",
       id: ref,
+      nextStep: "Allow Life under Accessibility, then check Messages again",
       requestedAt: "2026-12-18T14:00:00.000Z",
       state: "shown",
       title: "Let Life react and reply in Messages again",
@@ -40,10 +62,10 @@ test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers 
     line: "Shown in Life's menu bar on your computer: allow Life under Accessibility, then tap again.",
     state: "not_found",
   });
-  const tap = (key: string) =>
+  const tap = (key: string, option: "run-check" | "show-on-computer") =>
     answerWithResult(
       ref,
-      { cardVersion: "0000000000000000", options: ["show-on-computer"] },
+      { cardVersion: "0000000000000000", options: [option] },
       {
         answerKey: key,
         isHisPhone: true,
@@ -53,15 +75,15 @@ test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers 
     );
   try {
     // Every `done` line is an object (the phone's `AnswerResult.Line`): a plain sentence there failed his whole answer.
-    const started = await tap("tap-mac-1");
+    const started = await tap("tap-mac-1", "run-check");
     expect(started).toMatchObject({
-      changed: { answer: "show-on-computer" },
+      changed: { answer: "run-check" },
       done: [{ kind: "messages-check" }],
       doneSeen: null,
       kind: "fix",
     });
     expectWire("answer_request_for_owner_fix_checking", started, true);
-    const asked = await tap("tap-mac-2");
+    const asked = await tap("tap-mac-2", "show-on-computer");
     expect(asked).toMatchObject({
       computerHandoff: { id: ref, state: "shown" },
       done: [{ kind: "done-seen" }],
@@ -69,6 +91,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's Show on my computer answers 
     });
     expectWire("answer_request_for_owner_fix_shown_on_computer", asked, true);
   } finally {
+    show.mockRestore();
     check.mockRestore();
     listed.mockRestore();
   }

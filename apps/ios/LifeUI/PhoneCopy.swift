@@ -128,6 +128,26 @@ nonisolated public enum PhoneCopy {
     public static func loadingVoice(_ title: String) -> String { "Loading \(title)" }
     /// Accessibility label when an inline voice clip failed to load.
     public static func couldntLoadVoice(_ title: String) -> String { "Couldn’t load \(title)" }
+    /// Compact ask composer placeholder at accessibility Dynamic Type sizes.
+    public static let askLifeShort: String = "Ask Life…"
+    /// Copy button label for a fix card’s code tile.
+    public static func copyCode(_ label: String?) -> String { "Copy \(label ?? "code")" }
+    /// Shown-handoff captions keyed by the server’s `desktopSurface`.
+    public static let handoffShownMenuBar: String = "Open Life in your computer’s menu bar to finish."
+    public static let handoffShownTray: String = "Open Life in your computer’s tray to finish."
+    public static let handoffShownComputer: String = "Open Life on your computer to finish."
+    /// Pending-handoff captions keyed by the server’s `desktopSurface`.
+    public static let handoffPendingMenuBar: String =
+        "Life puts this in its menu bar as soon as your computer answers."
+    public static let handoffPendingTray: String = "Life puts this in its tray as soon as your computer answers."
+    public static let handoffPendingComputer: String = "Life shows this as soon as your computer answers."
+    /// VoiceOver labels for the desktop handoff surface preview.
+    public static func inMenuBarOnComputer(_ title: String) -> String {
+        "In Life’s menu bar on your computer: \(title)"
+    }
+    public static func inTrayOnComputer(_ title: String) -> String {
+        "In Life’s tray on your computer: \(title)"
+    }
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

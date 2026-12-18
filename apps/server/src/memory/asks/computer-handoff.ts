@@ -69,11 +69,19 @@ export type ComputerHandoff = z.infer<typeof ComputerHandoff>;
 
 const ComputerHandoffList = z.array(ComputerHandoff);
 
-/** What the phone reads for an open card or answer result: whether Life's menu bar on his computer has acknowledged the step. */
+/** Where Life shows a handed-off step on the owner's desktop (`menu-bar` on macOS, `tray` on Windows). */
+export type DesktopSurface = "menu-bar" | "tray";
+
+/** Desktop surface for this host: `tray` on Windows, `menu-bar` on macOS. Pure. */
+export const desktopSurfaceOf = (isWindows = WINDOWS): DesktopSurface =>
+  isWindows ? "tray" : "menu-bar";
+
+/** What the phone reads for an open card or answer result: whether Life's desktop surface has acknowledged the step. */
 export const ComputerHandoffSummarySchema = z
   .object({
     acknowledgedAt: z.string().nullable(),
     id: z.string().min(1),
+    nextStep: z.string().min(1).optional(),
     requestedAt: z.string(),
     state: z.enum(["pending", "shown"]),
     title: z.string().min(1),
@@ -91,16 +99,27 @@ export const readComputerHandoffs = (): ComputerHandoff[] =>
 export const readComputerHandoff = (id: string): ComputerHandoff | undefined =>
   readComputerHandoffs().find((h) => h.id === id);
 
-/** The phone-facing summary of a computer handoff: `shown` once the menu bar acknowledged it, else `pending`. Pure. */
+/** The phone-facing summary of a computer handoff: `shown` once the desktop surface acknowledged it, else `pending`. Pure. */
 export const handoffSummaryOf = (
-  h: Pick<ComputerHandoff, "acknowledgedAt" | "id" | "requestedAt" | "title">
-): ComputerHandoffSummary => ({
-  acknowledgedAt: h.acknowledgedAt,
-  id: h.id,
-  requestedAt: h.requestedAt,
-  state: h.acknowledgedAt === null ? "pending" : "shown",
-  title: h.title,
-});
+  h: Pick<
+    ComputerHandoff,
+    "acknowledgedAt" | "detail" | "id" | "requestedAt" | "steps" | "title"
+  >
+): ComputerHandoffSummary => {
+  const hasSteps = h.steps !== undefined && h.steps.length > 0;
+  const nextStep =
+    hasSteps && h.detail !== undefined && h.detail !== ""
+      ? h.detail
+      : undefined;
+  return {
+    acknowledgedAt: h.acknowledgedAt,
+    id: h.id,
+    ...(nextStep === undefined ? {} : { nextStep }),
+    requestedAt: h.requestedAt,
+    state: h.acknowledgedAt === null ? "pending" : "shown",
+    title: h.title,
+  };
+};
 
 /** Platform-appropriate confirmation line once the computer's menu bar / tray acknowledges a handoff. Pure. */
 export const computerHandoffShownLine = (isWindows = WINDOWS): string =>

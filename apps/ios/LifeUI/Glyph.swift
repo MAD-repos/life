@@ -2,7 +2,8 @@ import SwiftUI
 
 public struct Glyph: View {
     public enum Mark {
-        case bookmark, search, mic, plus, photo, clip, send, close, fold, offline, mac, open, tick, bubble, calendar,
+        case bookmark, search, mic, plus, photo, clip, send, close, fold, offline, mac, computer, open, tick, bubble,
+            calendar,
             pin, doc,
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
@@ -30,7 +31,7 @@ public struct Glyph: View {
             case .fold: ("m6 15 6-6 6 6", 2)
             case .offline:
                 ("M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h0M3 3l18 18", 1.8)
-            case .mac:
+            case .mac, .computer:
                 ("M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM8 20h8M12 16.5V20", 1.8)
             case .paintbrush: ("M9 14 18 4c2-2 5 0 3 2L11 16M11 16c0 4-4 5-8 5 2-1 2-2 2-4 0-3 2-4 4-3Z", 1.8)
             case .full: ("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", 1.8)
