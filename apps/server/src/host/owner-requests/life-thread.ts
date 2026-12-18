@@ -48,8 +48,7 @@ import {
 import type { MoveEnded } from "../../memory/matters/move-ended";
 import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
-import { isShownTo } from "../../memory/owner-requests/draft-visibility";
-import { readDraftVisibility } from "../../memory/owner-requests/draft-visibility-reads";
+import { readIsShownTo } from "../../memory/owner-requests/draft-visibility-reads";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
@@ -66,10 +65,7 @@ import {
   isInboxRequestForOwner,
   openingPartOf,
 } from "../../memory/reads/opening-part";
-import {
-  readPaymentEvidenceProblem,
-  withoutUnsafePaymentDetails,
-} from "../../memory/reads/payment-evidence";
+import { withoutUnsafePaymentDetails } from "../../memory/reads/payment-evidence";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
@@ -469,18 +465,10 @@ export async function readLifeConversation(
   // Filter unsafe open payment cards before splitting `open` vs `closed` so withheld cards never reappear via `closedCardOf`.
   // One visibility rule (`DRAFT_READERS.lifeThread`): his history shows, a card he put off stays as `later`; a card
   // waiting its turn or deleted (its step's too) never shows, open or closed.
-  const visibility = readDraftVisibility(now);
+  const isShown = readIsShownTo("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) &&
-      d.at < to &&
-      isShownTo(
-        "lifeThread",
-        visibility(
-          d,
-          d.state === "open" && readPaymentEvidenceProblem(d) !== undefined
-        )
-      )
+      (open.has(d.id) ? !o.before : d.at >= from) && d.at < to && isShown(d)
   );
   const running = readAgentServiceStore(
     (db) =>

@@ -12,8 +12,7 @@ import type { Party } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import { matterOverridesNow } from "../ledger/instructions";
-import { isShownTo } from "../owner-requests/draft-visibility";
-import { readDraftVisibility } from "../owner-requests/draft-visibility-reads";
+import { readIsShownTo } from "../owner-requests/draft-visibility-reads";
 import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
   projectOf,
@@ -23,7 +22,6 @@ import {
 } from "../pages/situation-parts";
 import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
-import { readPaymentEvidenceProblem } from "../reads/payment-evidence";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
 import type { MoveGate } from "../reads/your-move";
 import {
@@ -114,15 +112,8 @@ type MatterProject = Pick<Project, "id" | "name" | "status">;
 
 /** The requests he has not answered yet that its page shows (`DRAFT_READERS.matterRow`), for `nextStepNow`: a row never waits on his answer to a card he deleted or one withheld as unsafe. */
 export const openAgentQuestions = (now = clock()) => {
-  const visibility = readDraftVisibility(now);
-  return agentQuestionsNow(now).filter(
-    (d) =>
-      d.state === "open" &&
-      isShownTo(
-        "matterRow",
-        visibility(d, readPaymentEvidenceProblem(d) !== undefined)
-      )
-  );
+  const isShown = readIsShownTo("matterRow", now);
+  return agentQuestionsNow(now).filter((d) => d.state === "open" && isShown(d));
 };
 
 /** `list`, or nothing when it is empty. */

@@ -11,8 +11,7 @@ import { digest } from "../../core/hash";
 import { editedSinceNotified } from "../../core/refused";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
-import { isShownTo } from "../../memory/owner-requests/draft-visibility";
-import { readDraftVisibility } from "../../memory/owner-requests/draft-visibility-reads";
+import { readIsShownTo } from "../../memory/owner-requests/draft-visibility-reads";
 import {
   byAsked,
   ownerRequestsAndKeyNow,
@@ -92,18 +91,30 @@ export const readOpenRequests = async (
   o: { coldNamingWaitMs?: number; now?: Date } = {}
 ) => {
   const open = await readRequestsForOwner(readHeld(), monthBudgetOf(), o);
-  const now = o.now ?? clock();
+  return open.filter(readIsRequestShownTo("inbox", o.now));
+};
+
+/**
+ * Whether reader `reader` shows open request `c` now: an agent's card by the one visibility rule (`readIsShownTo`,
+ * its payment check included), any other by its payment check alone (`isSafePaymentCard`).
+ */
+const readIsRequestShownTo = (
+  reader: "inbox" | "readMatter",
+  now = clock()
+) => {
   const stored = readAll();
-  const visibility = readDraftVisibility(now);
-  // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
-  // judges the rest.
-  return open.filter((c) => {
-    const isSafe = isSafePaymentCard(c);
-    const d = c.group === "agent question" ? stored.get(c.ref) : undefined;
+  const isShown = readIsShownTo(reader, now);
+  return (
+    c: { group?: string | null; ref?: string } & PaymentEvidenceCard
+  ): boolean => {
+    const d =
+      c.group === "agent question" && c.ref ? stored.get(c.ref) : undefined;
+    // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
+    // judges the rest.
     return d === undefined
-      ? isSafe
-      : isShownTo("inbox", visibility({ ...d, state: "open" }, !isSafe));
-  });
+      ? isSafePaymentCard(c)
+      : isShown({ ...d, state: "open" });
+  };
 };
 
 /**
@@ -122,7 +133,7 @@ export const isSafePaymentCard = (
 export const readInboxRequestsForOwner = async () =>
   (await readOpenRequests()).filter(isInboxRequestForOwner);
 
-/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, withholding unsafe payment cards and folding withheld refs into the key. */
+/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, the cards his inbox shows (`readIsRequestShownTo`), the refs it hides folded into the key (a deletion or a Later changes no request line). */
 export const readOpenRequestsAndKey = async (
   o: { coldNamingWaitMs?: number; forMatters?: boolean } = {}
 ): ReturnType<typeof ownerRequestsAndKeyNow> => {
@@ -131,19 +142,20 @@ export const readOpenRequestsAndKey = async (
     monthBudgetOf(),
     o
   );
-  const safe: typeof requestsForOwner = [];
-  const withheld: string[] = [];
+  const isShown = readIsRequestShownTo("inbox");
+  const shown: typeof requestsForOwner = [];
+  const hidden: string[] = [];
   for (const c of requestsForOwner) {
-    if (isSafePaymentCard(c)) {
-      safe.push(c);
+    if (isShown(c)) {
+      shown.push(c);
     } else if (c.ref) {
-      withheld.push(c.ref);
+      hidden.push(c.ref);
     }
   }
   return {
     generation,
-    key: withheld.length > 0 ? `${key}|withheld:${withheld.join(",")}` : key,
-    requestsForOwner: safe,
+    key: hidden.length > 0 ? `${key}|hidden:${hidden.join(",")}` : key,
+    requestsForOwner: shown,
   };
 };
 
@@ -274,7 +286,9 @@ export const matterRequestsForOwnerOf = (
 ) => {
   const laterOf = readLaterUntil();
   return requestsForReaderOf(
-    requestsOnMatterOf(open, id).map(requestWithEventZones),
+    requestsOnMatterOf(open, id)
+      .filter(readIsRequestShownTo("readMatter"))
+      .map(requestWithEventZones),
     his
   )
     .map(withRequestDeepLink)

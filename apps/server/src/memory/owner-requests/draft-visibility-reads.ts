@@ -1,27 +1,47 @@
 import { clock } from "../../core/clock";
+import type { PaymentEvidenceCard } from "../asks/payment-card-prose";
 import { deletionsNow } from "../corrections/corrections";
+import { readPaymentEvidenceProblem } from "../reads/payment-evidence";
 import { readLaterUntil } from "./defer-owner-request";
-import type { DraftVisibility } from "./draft-visibility";
-import { draftVisibilityOf } from "./draft-visibility";
+import {
+  DRAFT_READERS,
+  draftVisibilityOf,
+  isShownTo,
+} from "./draft-visibility";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isOwnerComposedMessage } from "./submitted-request-events";
 
+type DraftReader = keyof typeof DRAFT_READERS;
+const hides = (reader: DraftReader, why: string) => {
+  const reasons: readonly string[] = DRAFT_READERS[reader];
+  return reasons.includes(why);
+};
+
 /**
- * Every card's visibility now (`draftVisibilityOf`), its reads done once: his deletions and his Laters. The payment
- * check stays the caller's (`isUnsafe`): it reads the records, and only an agent's open payment card needs it.
+ * Whether reader `reader` shows each card now (`draftVisibilityOf`, its `DRAFT_READERS` reasons), its reads done once:
+ * his deletions; his Laters and the payment check only when this reader honours them and the card is open.
  */
-export function readDraftVisibility(now = clock()) {
+export function readIsShownTo(reader: DraftReader, now = clock()) {
   const deleted = deletionsNow().refs;
   let later: ReturnType<typeof readLaterUntil> | undefined;
   return (
     d: Parameters<typeof draftVisibilityOf>[0] &
-      Pick<SubmittedRequestForOwner, "deadline">,
-    isUnsafe = false
-  ): DraftVisibility => {
+      Pick<SubmittedRequestForOwner, "deadline"> &
+      PaymentEvidenceCard
+  ): boolean => {
+    const isOpen = d.state === "open";
     // His Later stands only on an open card of an asker, never on his own typed card.
-    const isPutOffable = d.state === "open" && !isOwnerComposedMessage(d);
+    const isPutOffable =
+      isOpen && !isOwnerComposedMessage(d) && hides(reader, "later");
     later ??= isPutOffable ? readLaterUntil(now) : undefined;
     const laterUntil = isPutOffable ? later?.(d.id, d.deadline) : undefined;
-    return draftVisibilityOf(d, { deleted, isUnsafe, laterUntil, now });
+    const isUnsafe =
+      isOpen &&
+      hides(reader, "unsafe") &&
+      readPaymentEvidenceProblem(d) !== undefined;
+    return isShownTo(
+      reader,
+      draftVisibilityOf(d, { deleted, isUnsafe, laterUntil, now })
+    );
   };
 }

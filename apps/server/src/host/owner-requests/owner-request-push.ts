@@ -11,8 +11,7 @@ import { readPreferences } from "../../core/settings";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/ledger/instructions";
-import { isShownTo } from "../../memory/owner-requests/draft-visibility";
-import { readDraftVisibility } from "../../memory/owner-requests/draft-visibility-reads";
+import { readIsShownTo } from "../../memory/owner-requests/draft-visibility-reads";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
@@ -21,7 +20,6 @@ import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
-import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
@@ -95,19 +93,10 @@ function gateStatesOf(now: Date) {
   const cards = agentQuestionsNow(now);
   const open = cards.filter((d) => d.state === "open");
   const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
-  const visibility = readDraftVisibility(now);
+  const isShown = readIsShownTo("push", now);
   return {
     /** Open cards pushes leave out by the one visibility rule (`DRAFT_READERS.push`): put off, deleted, waiting. */
-    hidden: new Set(
-      open.flatMap((d) =>
-        isShownTo(
-          "push",
-          visibility(d, readPaymentEvidenceProblem(d) !== undefined)
-        )
-          ? []
-          : [d.id]
-      )
-    ),
+    hidden: new Set(open.flatMap((d) => (isShown(d) ? [] : [d.id]))),
     notDelivered: new Set(
       states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
@@ -299,9 +288,10 @@ async function pushNew(
   open: Open[],
   whole: boolean,
   now = clock(),
+  gates = gateStatesOf(now),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent } = gateStatesOf(now);
+  const { projects, silent } = gates;
   const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
@@ -419,26 +409,22 @@ async function pushInOrder(
 export async function pushNewRequestsForOwner(now = clock()) {
   // A card the gate has not delivered yet (`pending` or `held`) is neither seen nor pushed: it pushes once delivered.
   // Nor a card he put off: its notification goes at this whole look (`pendingRemovalsOf`), as from his screens.
-  const { hidden, notDelivered } = gateStatesOf(now);
+  const gates = gateStatesOf(now);
   const open = (await readInboxRequestsForOwner()).filter(
-    (c) => !(notDelivered.has(c.ref) || hidden.has(c.ref))
+    (c) => !(gates.notDelivered.has(c.ref) || gates.hidden.has(c.ref))
   );
-  await pushNew(open, true, now);
+  await pushNew(open, true, now, gates);
 }
 
 /** Pushes the new open requests alone, from the requests' lines: no `readRequestsForOwner`, for while a run holds the memory lock. */
 const pushNewSubmittedRequests = (now = clock()) => {
-  const visibility = readDraftVisibility(now);
+  const gates = gateStatesOf(now);
   return pushNew(
     agentQuestionsNow(now)
       .filter(
         (d) =>
           d.state === "open" &&
-          deliveryOf(d, now).state === "delivered" &&
-          isShownTo(
-            "push",
-            visibility(d, readPaymentEvidenceProblem(d) !== undefined)
-          )
+          !(gates.notDelivered.has(d.id) || gates.hidden.has(d.id))
       )
       .map((d) => ({
         deadline: d.deadline,
@@ -449,7 +435,8 @@ const pushNewSubmittedRequests = (now = clock()) => {
         ref: d.id,
       })),
     false,
-    now
+    now,
+    gates
   );
 };
 
