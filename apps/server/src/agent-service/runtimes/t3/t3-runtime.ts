@@ -10,6 +10,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
+import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
   claudeInstalled,
@@ -171,7 +172,7 @@ export function toolBridgesOf(
   };
 }
 
-/** T3's Codex instance (`ProviderInstanceConfig`): Life's Codex, its home, its hooks, and the environment its tools run in. Pure. */
+/** T3's Codex instance (`ProviderInstanceConfig`): Life's Codex, its home, its hooks, and the environment its tools run in, the agents' mark always (`UNDER_AGENT`). Pure. */
 export function codexInstanceOf(o: {
   binary: string;
   env: Record<string, string>;
@@ -182,11 +183,13 @@ export function codexInstanceOf(o: {
     config: { binaryPath: o.binary, homePath: o.home, launchArgs: o.hookArgs },
     driver: "codex",
     enabled: true,
-    environment: Object.entries(o.env).map(([name, value]) => ({
-      name,
-      sensitive: false,
-      value,
-    })),
+    environment: Object.entries({ ...o.env, ...UNDER_AGENT }).map(
+      ([name, value]) => ({
+        name,
+        sensitive: false,
+        value,
+      })
+    ),
   };
 }
 

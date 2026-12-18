@@ -145,7 +145,7 @@ export function connector() {
 }
 /** The Mac app's local routes (`/status/integrations` and `/network/sign-in`), by its local key: no tunnel ever points here. */
 export const LOCAL_PORT = PUBLIC_PORT + 1;
-/** The agent service's agent tool server (`agent-service/registered-agent-tools/agent-tool-server.ts`): its registered agents' MCP, on loopback only, one key per agent. */
+/** The agent service's agent tool server (`agent-service/registered-agent-tools/agent-tool-server.ts`): its registered agents' MCP, on loopback only, each call under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`). */
 export const AGENT_TOOL_PORT = PUBLIC_PORT + 2;
 /** The web address's TLS end (`web-address.ts`): the public port's routes behind its certificate, for the web relay's streams. */
 export const WEB_PORT = PUBLIC_PORT + 3;

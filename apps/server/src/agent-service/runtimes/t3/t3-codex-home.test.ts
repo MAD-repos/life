@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { UNDER_AGENT_ENV } from "../../../core/write-allowlists";
 import {
   codexConfigOf,
   codexHookArgsOf,
@@ -18,6 +19,7 @@ import {
   T3_OWN_SERVERS,
   writeCodexHome,
 } from "./t3-codex-home";
+import { codexInstanceOf } from "./t3-runtime";
 
 // The Codex home of a full ask: a made-up owner's Codex home in a temporary folder. His servers and skills pass, Life's
 // names and his own Life entry never do; his login is linked, never copied; his plugins, apps and memories stay off.
@@ -95,6 +97,7 @@ test("codex-config-servers-under-features: his servers and skills read as top-le
       "t3-code": T3_OWN_SERVER_OFF,
       "t3-code-direct": T3_OWN_SERVER_OFF,
     },
+    shell_environment_policy: { set: { [UNDER_AGENT_ENV]: "1" } },
     skills: { disabled: ["x"] },
   });
 });
@@ -164,4 +167,19 @@ test("a second Life's home holds his login alone: none of his skills, servers or
   expect(readFileSync(join(home, "config.toml"), "utf8")).not.toContain(
     "github"
   );
+});
+
+test("under-agent-mark-codex: every tool Codex runs carries the agents' mark, in its environment and its shell policy", () => {
+  const environment = codexInstanceOf({
+    binary: "/usr/local/bin/codex",
+    env: { [UNDER_AGENT_ENV]: "" },
+    home: "/tmp/codex",
+    hookArgs: "",
+  }).environment;
+  expect(environment.filter((e) => e.name === UNDER_AGENT_ENV)).toEqual([
+    { name: UNDER_AGENT_ENV, sensitive: false, value: "1" },
+  ]);
+  expect(Bun.TOML.parse(codexConfigOf({ servers: {} }))).toMatchObject({
+    shell_environment_policy: { set: { [UNDER_AGENT_ENV]: "1" } },
+  });
 });

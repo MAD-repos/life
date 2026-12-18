@@ -113,7 +113,7 @@ const REFUSED: [string, GuardedCall][] = [
     bash("bun life instructions delete ins_0123456789ab --said t"),
   ],
   [
-    "his word from a shell, its env cleared",
+    "his word from an agent's shell that cleared the agents' mark (`UNDER_AGENT_ENV`)",
     bash(
       "env -u LIFE_AGENT_SERVICE_AGENT bun apps/server/src/agent-service/life-entry.ts ask hi"
     ),

@@ -26,7 +26,7 @@ const SEND_GUARD = ["js", "ts"]
   .find(existsSync);
 
 /** What the guard reads beside a call (`SendFacts`): his own addresses, as Mail and his Google accounts know them, and Life's mail to him. */
-export const readSendFacts = (): SendFacts => {
+const readSendFacts = (): SendFacts => {
   const to = mailedTo();
   return { ownAddresses: [...ownMailAddressesNow(), ...(to ? [to] : [])] };
 };

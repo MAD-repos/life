@@ -83,9 +83,10 @@ export interface Agent {
    */
   inForce?: string;
   /**
-   * The main session's (role `main`): kept small and quick, for his phone. It reads Life through the connector's reads
-   * over stdio (not his connectors, a cloud round trip each), and starts with none of his skills, global instruction
-   * files or connectors and only shell, read and web tools.
+   * The main session's (role `main`): kept quick, for his phone. It reads Life through its two tool servers on the T3
+   * tool bridge (the agent tool server and the connector's reads) and, on his own Life, carries his instruction file,
+   * skills and user-scope MCP servers on Codex and on Claude, as his own sessions do (`t3/t3-codex-home.ts`,
+   * `t3/t3-claude-home.ts`), never his runtime settings, hooks, plugins or account connectors.
    */
   isMainSession?: boolean;
   model: string | null;

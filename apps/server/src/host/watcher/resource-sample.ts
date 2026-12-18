@@ -79,8 +79,11 @@ const BRIDGES = new Set<string>(
       | "linkedin" => n.name
   )
 );
-/** A registered agent's runtime and its tools (`LIFE_AGENT_SERVICE_AGENT`, set at spawn, inherited): taken only under the agent service. */
-const AGENT = /\bLIFE_AGENT_SERVICE_AGENT=(agt_[0-9a-f]{12})\b/;
+/**
+ * The embedded T3 server (`runtimes/t3/t3-server.ts`: its bundled `bin/node`, the agent service's child), so every
+ * registered agent's runtime and every tool it runs, all on that one server: taken only under the agent service.
+ */
+const EMBEDDED_T3 = new RegExp(`${AT}/bin/node `);
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
 type Envs = ReadonlyMap<number, string>;
@@ -110,8 +113,7 @@ const ruleOf = (p: Proc, envs: Envs): string | undefined => {
 
 /**
  * Each process's group: the nearest of itself and its ancestors that a rule names, so a helper's children add to it;
- * the agent service's child whose environment names an agent, and all under it, are that agent's. One with no environment read
- * (it exited between the two reads) is never an agent's: it counts under its ancestor for that sample.
+ * the agent service's embedded T3 server, and all under it, are `agents`.
  */
 function groupsOf(procs: Proc[], envs: Envs) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
@@ -123,14 +125,13 @@ function groupsOf(procs: Proc[], envs: Envs) {
     const p = byPid.get(pid);
     const above =
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
-    // An agent's runtime is the agent service's child that names it; everything under it is that agent's, whatever it says.
-    const agent =
-      above === "life.agent-service" && p && envOf(p, envs)?.match(AGENT)?.[1];
-    const group = above?.startsWith("agent.")
-      ? above
-      : ((agent ? `agent.${agent}` : undefined) ??
-        (p && ruleOf(p, envs)) ??
-        above);
+    // The agents' server is the agent service's child running T3's node; everything under it is the agents', whatever it says.
+    const isAgents =
+      above === "life.agent-service" && p && EMBEDDED_T3.test(p.cmd);
+    const group =
+      above === "agents" || isAgents
+        ? "agents"
+        : ((p && ruleOf(p, envs)) ?? above);
     named.set(pid, group);
     return group;
   };
@@ -140,20 +141,9 @@ function groupsOf(procs: Proc[], envs: Envs) {
   return named;
 }
 
-/**
- * The processes whose environment a sample reads (`readEnvs`), so it never reads the whole Mac's: the agent service's tree (an
- * agent's runtime, Codex's shared server's thread tools) and the bridges.
- */
-export function envTargetsOf(procs: Proc[]) {
-  const groups = groupsOf(procs, new Map());
-  return procs
-    .filter(
-      (p) =>
-        p.cmd.startsWith(BRIDGE_COMMAND) ||
-        groups.get(p.ppid) === "life.agent-service"
-    )
-    .map((p) => p.pid);
-}
+/** The processes whose environment a sample reads (`readEnvs`), so it never reads the whole Mac's: the bridges alone. */
+export const envTargetsOf = (procs: Proc[]) =>
+  procs.filter((p) => p.cmd.startsWith(BRIDGE_COMMAND)).map((p) => p.pid);
 
 /** CPU % and RSS (MB) summed per group (`groupsOf`). */
 export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {

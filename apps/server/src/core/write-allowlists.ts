@@ -1,8 +1,20 @@
 // The two lists of what writes as him, mirrored by the send guard (`agent-service/runtimes/send-guard.ts`), which is bundled alone: no imports.
 
 /**
- * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the agent service
- * (`LIFE_AGENT_SERVICE_AGENT`, set on every registered agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
+ * The mark of a process under one of Life's registered agents: each of Life's T3 provider instances (Codex, Claude, Pi;
+ * `agent-service/runtimes/t3/`) puts it in the environment of the runtime T3 starts, so every tool an agent runs
+ * inherits it. Not secret, the same for every agent (an instance serves them all); `host/cli.ts` refuses
+ * `OWNER_WRITES` under it.
+ */
+export const UNDER_AGENT_ENV = "LIFE_AGENT_SERVICE_AGENT";
+/** `UNDER_AGENT_ENV` set, as an instance's environment carries it. */
+export const UNDER_AGENT: Readonly<Record<string, string>> = {
+  [UNDER_AGENT_ENV]: "1",
+};
+
+/**
+ * The commands that write as him, by the verbs that do (`true`: the command itself): refused under a registered agent
+ * (`UNDER_AGENT_ENV`, in every agent's tool environment), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {

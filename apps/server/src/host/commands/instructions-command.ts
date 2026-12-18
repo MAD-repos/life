@@ -15,7 +15,7 @@ import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
-// registered agent (`host/cli.ts` refuses the writes under `LIFE_AGENT_SERVICE_AGENT`).
+// registered agent (`host/cli.ts` refuses the writes under the agents' mark (`UNDER_AGENT_ENV`)).
 
 function lineOf(id: string | undefined) {
   const line = readInstructions().find((i) => i.id === id);

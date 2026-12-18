@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { UNDER_AGENT_ENV } from "../../../core/write-allowlists";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import {
   CLAUDE_INSTANCE,
@@ -82,6 +83,7 @@ test("the instance runs on the login folder he chose, else Claude Code's default
       { name: "LIFE_BUN", sensitive: false, value: "/bun" },
       { name: "CLAUDE_CODE_AUTO_CONNECT_IDE", sensitive: false, value: "0" },
       { name: "ENABLE_CLAUDEAI_MCP_SERVERS", sensitive: false, value: "false" },
+      { name: UNDER_AGENT_ENV, sensitive: false, value: "1" },
     ],
   });
   // Never a CLAUDE_CONFIG_DIR of its own: macOS keys Claude Code's sign-in by that folder, so the default stays unset.
@@ -220,4 +222,16 @@ test("his instruction file follows the agent's rules, its imports read in; a sec
   expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
     "Answer briefly.\n"
   );
+});
+
+test("under-agent-mark-claude: every tool Claude runs carries the agents' mark, so `bun life` refuses to write as him", () => {
+  const environment = claudeInstanceOf({
+    binary: "/usr/local/bin/claude",
+    env: { [UNDER_AGENT_ENV]: "" },
+    launchArgs: "",
+    loginDir: undefined,
+  }).environment;
+  expect(environment.filter((e) => e.name === UNDER_AGENT_ENV)).toEqual([
+    { name: UNDER_AGENT_ENV, sensitive: false, value: "1" },
+  ]);
 });

@@ -256,7 +256,7 @@
         "apps/server/src/agent-service/main-session/main-session-fresh.test.ts:268",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1"
       ],
-      "proof": "Tests cover a long conversation and days away, a changed brief, deletions, a full session and restart, with stubbed runtimes. A loopback run of the real Codex CLI verified native compaction and that a resumed thread keeps its old brief.",
+      "proof": "Tests cover a long conversation and days away, a changed brief, deletions, a full session and restart, with stubbed runtimes and the embedded T3 runtime against a fake T3 client; compaction is the runtime's own and has no live proof here.",
       "behaviors": ["ask"],
       "journeys": ["J032"],
       "answer": "The conversation continues. Its runtime shortens its own history when it must, and Life starts a new one only when it has to, with the earlier words and open work."

@@ -51,7 +51,7 @@ const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_EMBEDDED_T3_DIR:
     "where the embedded T3 server's build is: the app sets it, or a checkout's build",
   LIFE_AGENT_SERVICE_AGENT:
-    "marks a registered agent's process (the CLI's refusal)",
+    "the agents' mark in every agent tool's environment (the CLI's refusal)",
   LIFE_DRIVER_PID: "the supervising process, internal",
   LIFE_EVENTKIT: "a process override for the EventKit tool",
   LIFE_LLAMA_SERVER: "a developer's local model server",
