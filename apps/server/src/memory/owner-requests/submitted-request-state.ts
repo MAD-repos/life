@@ -28,7 +28,6 @@ import type {
   FoldedOption,
   SendFailed,
   SubmittedRequestDetails,
-  SubmittedRequestEvent,
   SubmittedRequestForOwner,
   SubmittedRequestState,
   Withdrawn,
@@ -37,7 +36,7 @@ import {
   doneSeenByOf,
   isOwnerComposedMessage,
   OWNER_REQUESTS_VERSION,
-  Stored,
+  SubmittedRequestEvent,
 } from "./submitted-request-events";
 
 // A request as stored, read: its lines folded in order into `SubmittedRequestForOwner`s (the first answer, withdrawal and end
@@ -340,14 +339,11 @@ export const isHiddenByDeletion = (
   d: { id: string; subject?: string | undefined }
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
 
-/** Folds one validated `Stored` line into `all` (shared by `readAll` and narrow request readers). */
+/** Folds one validated line into `all` (shared by `readAll` and narrow request readers). */
 export function foldSubmittedRequestEvent(
   all: Map<string, Omit<SubmittedRequestForOwner, "state">>,
-  l: z.infer<typeof Stored>
+  l: z.infer<typeof SubmittedRequestEvent>
 ) {
-  if (l.schemaVersion !== OWNER_REQUESTS_VERSION) {
-    return;
-  }
   const d = all.get(l.id);
   if (l.kind === "asked") {
     all.set(l.id, withRequiredOptionsOf(l));
@@ -398,7 +394,9 @@ export const cardActsOf = (
     : [];
 
 /** How the owner request index reads `requests-for-owner.jsonl`: each card's own lines through the one card fold. */
-export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
+export const CARD_FOLD: SubmittedRequestFold<
+  z.infer<typeof SubmittedRequestEvent>
+> = {
   cardOf: (rows) => {
     const one = new Map<string, Omit<SubmittedRequestForOwner, "state">>();
     for (const l of rows) {
@@ -411,8 +409,7 @@ export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
   },
   chatKeyOf: (channel, chat) =>
     chatKeyOf({ draft: { channel, chat } as never }) ?? `${channel} ${chat}`,
-  schema: Stored,
-  version: OWNER_REQUESTS_VERSION,
+  schema: SubmittedRequestEvent,
 };
 
 let ownerRequestFoldCache:

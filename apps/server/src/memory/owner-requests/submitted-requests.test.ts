@@ -6,8 +6,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { appendFileSync, mkdirSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, rmSync } from "node:fs";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import { mayHaveGone, notDone, notSent } from "../../core/refused";
@@ -451,12 +450,17 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
   const wrote = { at: later(1).toISOString(), by: "Ana", text: "wait" };
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () =>
-      Promise.reject(Object.assign(notSent("someone wrote in Ana"), { wrote })),
+      Promise.reject(
+        Object.assign(notSent("someone wrote in Ana"), {
+          wrote: { ...wrote, id: "m1", sameSecond: ["m2"] },
+        })
+      ),
     now: later(2),
     via: "connector",
   });
   const [d] = agentQuestionsNow(later(3));
-  expect(notSentOf(d as SubmittedRequestForOwner)).toMatchObject({ wrote });
+  // The app gets when, by whom and its words, never the read ids.
+  expect(notSentOf(d as SubmittedRequestForOwner)?.wrote).toEqual(wrote);
   expect(
     notSentOf({
       ...(d as SubmittedRequestForOwner),
@@ -575,16 +579,6 @@ test("a matter's id as the subject rides on its newest step", async () => {
   } finally {
     book.mockRestore();
   }
-});
-
-test("earlier versions' lines in the file are skipped: the old requests page's, the cards before titles", async () => {
-  mkdirSync(dirname(OWNER_REQUESTS), { recursive: true });
-  appendFileSync(
-    OWNER_REQUESTS,
-    `${JSON.stringify({ at: NOW.toISOString(), data: {}, request: "daily-1", schemaVersion: 1, step: "asked" })}\n${JSON.stringify({ ...ask(), asker: "planner", at: NOW.toISOString(), id: "dec_00000000000a", kind: "asked", recommended: ["yes"], schemaVersion: 2, why: "Cheapest." })}\n`
-  );
-  const { id } = await submitOwnerRequest("planner", ask(), NOW);
-  expect(agentQuestionsNow(NOW).map((d) => d.id)).toEqual([id]);
 });
 
 test("settled in a half-open window: an answer at a window's end comes in the next, once", async () => {

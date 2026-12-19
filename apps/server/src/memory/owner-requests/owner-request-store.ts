@@ -20,17 +20,16 @@ export interface CardAct {
   at: string;
 }
 
-/** How the index reads the log: its line schema and version, and the one card fold over a card's own lines. */
+/** How the index reads the log: its line schema, and the one card fold over a card's own lines. */
 export interface SubmittedRequestFold<T> {
   /** One card's lines, in order, folded: whether it is settled on its own lines, and its acts outside Life. */
   cardOf: (rows: readonly T[]) => { acts: CardAct[]; isSettled: boolean };
   /** A chat's canonical key (`chatKeyOf`): applied at read, so a mapping learned later still joins the closure. */
   chatKeyOf: (channel: string, chat: string) => string;
   schema: z.ZodType<T>;
-  version: number;
 }
 
-/** Raw shape read from `requests-for-owner.jsonl` for structural indexing (full `Stored` validation runs in `agent-question-state`). */
+/** Raw shape read from `requests-for-owner.jsonl` for structural indexing (full `SubmittedRequestEvent` validation runs in `agent-question-state`). */
 type RawSubmittedRequestEvent = Partial<
   Record<
     | "contests"
@@ -45,7 +44,6 @@ type RawSubmittedRequestEvent = Partial<
   >
 > & {
   draft?: { channel?: string; chat?: string };
-  schemaVersion?: number;
 };
 
 function indexAskedCard(
@@ -94,7 +92,7 @@ function applySubmittedRequestRows<T>(
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
     const row = raw as unknown as RawSubmittedRequestEvent;
-    if (row.schemaVersion !== fold.version || !row.id || !row.kind) {
+    if (!row.id || !row.kind) {
       continue;
     }
     const { seq } = insLine.get(row.id, row.kind, JSON.stringify(row)) as {
