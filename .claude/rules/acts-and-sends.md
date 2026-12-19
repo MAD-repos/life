@@ -183,6 +183,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   One exception (his ruling D1 of 17 Dec 2026): a sign-in card's own form on his phone's app sends his password and code
   to `POST /sign-in` (`signInByHisWord`), which hands them to Life's sign-in browser for that card's site alone and keeps nothing.
   His ruling D4 of 18 Dec 2026: `POST /vault/1password/connect` (`host/http/vault-connect-route.ts`, phone-only) accepts his read-only 1Password service account token once over the Mac link, verifies one vault with `op vault list`, and keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword` (0600).
+  His word of 19 Dec 2026 (Vault 3b): his phone keeps the logins he saves from a sign-in card's toast in its own Keychain (`SavedLogins`), this device only, behind Face ID or the passcode; a saved login leaves the phone only through the same form's `POST /sign-in` on his tap. No route, no Mac copy.
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 

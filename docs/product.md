@@ -153,7 +153,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A sign-in card (a `signin` need) shows the site's host and the account as rows. Its Sign in opens the card's own
   form in place under its answers (`SignInForm`): account and password, filled by AutoFill, then a code field if the
   site asks one; the site's words show under it after a refused try. Signed in, Life answers the card itself. Its Sign in
-  is never a notification's one tap (his ruling D1 of 17 Dec 2026).
+  is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
+  ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
+  saved login · <account>"), whose tap asks Face ID, then sends through the form; cancelled, nothing is sent.
+- Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
+  is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID, never
+  synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
+  Settings → Vault's "Saved on this phone" lists each saved login's site and account, never its password; a swipe deletes one
+  (Vault 3b, his word of 19 Dec 2026).
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one in a clear glass capsule that

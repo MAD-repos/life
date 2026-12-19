@@ -2,6 +2,7 @@ import LifeThreadState
 import LifeTransport
 import LifeWire
 import LifeUI
+import MacLink
 import SwiftUI
 
 /// In-progress answer state lifted above `PageShell` so Duo portrait ↔ landscape rotation never drops multi-select
@@ -12,7 +13,9 @@ struct AskInProgressState {
     var signInMatches: [SiteSignIn.Match] = []
     var signInMatchesError: String?
     var isLoadingMatches = false
-    var selectedMatch: SiteSignIn.Match?
+    /// Logins saved on this phone for the card's exact origin (Vault 3b), listed from attributes alone.
+    var savedLogins: [SavedLogin] = []
+    var selectedMatch: SignInPick?
 }
 
 /// An ask's answers inline under its card (Option A): why his last tap failed, the pills with their live progress
@@ -117,8 +120,9 @@ struct AskActionsSection: View {
             pills(requestForOwner)
                 .task(id: requestForOwner.ref) {
                     guard ask.isAnswerable,
-                        requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
+                        let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
                     else { return }
+                    inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
                     await loadSignInMatches(for: requestForOwner, refresh: false)
                 }
         }
@@ -277,18 +281,19 @@ struct AskActionsSection: View {
         if !inProgress.isSigningIn, ask.isAnswerable,
             requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
         {
-            if !inProgress.signInMatches.isEmpty {
+            let picks = SignInPick.all(inProgress.signInMatches, inProgress.savedLogins)
+            if !picks.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    ForEach(inProgress.signInMatches) { match in
+                    ForEach(picks) { pick in
                         Button {
-                            inProgress.selectedMatch = match
+                            inProgress.selectedMatch = pick
                             inProgress.isSigningIn = true
                         } label: {
-                            Text(match.buttonLabel).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(pick.label).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.pill(.filled, size: .row))
                         .disabled(life.isOutOfReach)
-                        .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, match.itemId))
+                        .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
                     }
                 }
                 .appears(Motion.fade)
@@ -316,6 +321,7 @@ struct AskActionsSection: View {
         {
             SignInForm(
                 requestForOwner: requestForOwner, need: need, matches: inProgress.signInMatches,
+                saved: inProgress.savedLogins,
                 matchesError: inProgress.signInMatchesError, isLoadingMatches: inProgress.isLoadingMatches,
                 initialMatch: inProgress.selectedMatch,
                 onRefreshMatches: {

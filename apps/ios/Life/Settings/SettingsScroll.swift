@@ -13,6 +13,8 @@ struct SettingsScroll<Content: View>: View {
                 .readingWidth()
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        // A row's swipe actions work here too (Vault's saved logins).
+        .swipeActionsContainer()
         .background(Palette.sheet)
     }
 }

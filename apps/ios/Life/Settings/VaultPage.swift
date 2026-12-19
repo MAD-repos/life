@@ -1,9 +1,11 @@
 import LifeTransport
 import LifeUI
 import LifeWire
+import MacLink
 import SwiftUI
 
-/// Settings → Vault (slice 3a): the advanced 1Password option. Shows 1Password CLI status on the paired Mac, lets the owner paste a read-only
+/// Settings → Vault: the logins saved on this phone (slice 3b: site and account, swipe to delete, never a password), and
+/// the advanced 1Password option (slice 3a). Shows 1Password CLI status on the paired Mac, lets the owner paste a read-only
 /// service account token scoped to one vault (his ruling D4), or disconnect 1Password. The token field clears on
 /// submit and whenever this view disappears; nothing is cached on the phone or exposed in `read_settings`.
 struct VaultPage: View {
@@ -14,6 +16,7 @@ struct VaultPage: View {
     @State private var isLoading = false
     @State private var isSaving = false
     @State private var failure: String?
+    @State private var saved: [SavedLogin] = []
 
     private static let cliDocsURL = "https://developer.1password.com/docs/cli/get-started/"
     private static let serviceAccountDocsURL = "https://developer.1password.com/docs/service-accounts/get-started/"
@@ -27,6 +30,7 @@ struct VaultPage: View {
 
     var body: some View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
+            savedOnThisPhone
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 headerRow
                 if let status {
@@ -59,8 +63,37 @@ struct VaultPage: View {
         }
         .navigationTitle("Vault")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
+        .task {
+            saved = life.savedLogins.list()
+            await refresh()
+        }
         .onDisappear { token = "" }
+    }
+
+    /// Logins he saved from a sign-in card's toast, kept in this phone's Keychain behind Face ID.
+    private var savedOnThisPhone: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            Row(
+                title: "Saved on this phone",
+                icon: "iphone",
+                detail: saved.isEmpty
+                    ? "None yet. Sign in on a card, then tap Save login."
+                    : "Behind Face ID. Swipe a login to delete it."
+            ) { EmptyView() }
+            ForEach(saved) { login in
+                Row(title: login.origin.text, detail: login.account) { EmptyView() }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { delete(login) }
+                    }
+                    .accessibilityAction(named: "Delete") { delete(login) }
+            }
+        }
+        .card()
+    }
+
+    private func delete(_ login: SavedLogin) {
+        life.savedLogins.delete(login)
+        saved = life.savedLogins.list()
     }
 
     private var headerRow: some View {

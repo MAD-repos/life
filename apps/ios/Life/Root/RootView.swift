@@ -31,7 +31,6 @@ struct RootView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
-    @State private var toasts = Toasts()
     /// Shared namespace for the top bar's Liquid Glass buttons.
     @Namespace private var navGlass
     @Namespace private var pageZoom
@@ -154,7 +153,7 @@ struct RootView: View {
             life.cards.cancelDraftEdit()
         }
         .environment(\.designCatalog, life.designCatalog)
-        .environment(toasts)
+        .environment(life.toasts)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)

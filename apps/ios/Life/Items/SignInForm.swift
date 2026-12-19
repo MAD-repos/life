@@ -1,20 +1,49 @@
 import LifeTransport
 import LifeUI
 import LifeWire
+import MacLink
 import SwiftUI
 
-/// A sign-in card's own form (his ruling D1 of 17 Dec 2026) and saved 1Password matches (Vault 3a of 18 Dec 2026):
-/// matching 1Password logins sit above the manual account and password fields (AutoFill fills both), then a one-use
-/// code if the site asks one. Both go to his computer alone, which signs in on the card's site and keeps nothing; the
-/// form forgets passwords and codes the moment they are sent and when it leaves the screen. The site's or 1Password's
+/// One saved login a sign-in card offers beside its form, unranked: a 1Password match (Vault 3a) or one saved on this
+/// phone (Vault 3b).
+enum SignInPick: Identifiable, Equatable {
+    case onePassword(SiteSignIn.Match)
+    case phone(SavedLogin)
+
+    var id: String {
+        switch self {
+        case .onePassword(let match): match.id
+        case .phone(let login): "phone:\(login.id)"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .onePassword(let match): match.buttonLabel
+        case .phone(let login): login.buttonLabel
+        }
+    }
+
+    /// The 1Password matches, then this phone's.
+    static func all(_ matches: [SiteSignIn.Match], _ saved: [SavedLogin]) -> [SignInPick] {
+        matches.map(SignInPick.onePassword) + saved.map(SignInPick.phone)
+    }
+}
+
+/// A sign-in card's own form (his ruling D1 of 17 Dec 2026) and saved logins (Vault 3a of 18 Dec, 3b of 19 Dec 2026):
+/// matching 1Password logins and logins saved on this phone sit above the manual account and password fields
+/// (AutoFill fills both), then a one-use code if the site asks one. Both go to his computer alone, which signs in on the
+/// card's site and keeps nothing; the form forgets passwords and codes the moment they are sent and when it leaves the
+/// screen. A password he typed waits in `LifeStore` only for the toast's Save. The site's or 1Password's
 /// words after a try show under it; signed in, Life answers the card itself.
 struct SignInForm: View {
     let requestForOwner: RequestForOwner
     let need: RequestForOwner.Need
     var matches: [SiteSignIn.Match] = []
+    var saved: [SavedLogin] = []
     var matchesError: String? = nil
     var isLoadingMatches = false
-    var initialMatch: SiteSignIn.Match? = nil
+    var initialMatch: SignInPick? = nil
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
 
@@ -59,9 +88,11 @@ struct SignInForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
-                Text("Your password goes only to \(site), through your computer. Life won’t save it.")
-                    .font(.line).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this phone."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear {
@@ -69,7 +100,7 @@ struct SignInForm: View {
             if paired == nil { paired = life.pairedLife }
             if let initialMatch, !didRunInitialMatch {
                 didRunInitialMatch = true
-                signInWithOnePassword(initialMatch)
+                signIn(with: initialMatch)
             } else {
                 focus = step
             }
@@ -78,24 +109,25 @@ struct SignInForm: View {
     }
 
     @ViewBuilder private var login: some View {
-        if !matches.isEmpty {
+        let picks = SignInPick.all(matches, saved)
+        if !picks.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(matches) { match in
+                ForEach(picks) { pick in
                     Button {
-                        signInWithOnePassword(match)
+                        signIn(with: pick)
                     } label: {
                         HStack(spacing: Metrics.Spacing.s) {
-                            if isBusy, busyMatchID == match.id {
+                            if isBusy, busyMatchID == pick.id {
                                 Spinner(size: .small)
                             } else {
-                                Text(match.buttonLabel)
+                                Text(pick.label)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
                     .buttonStyle(.pill(.filled, size: .row))
                     .disabled(isBusy || life.isOutOfReach || paired == nil)
-                    .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, match.itemId))
+                    .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
                 }
             }
         }
@@ -121,7 +153,7 @@ struct SignInForm: View {
         Button(action: signIn) {
             if isBusy, busyMatchID == nil { Spinner(size: .small) } else { Text("Sign in") }
         }
-        .buttonStyle(.pill(matches.isEmpty ? .filled : .quiet, size: .compact))
+        .buttonStyle(.pill(picks.isEmpty ? .filled : .quiet, size: .compact))
         .disabled(!canSignIn)
         .accessibilityIdentifier(AID.signInSubmit(requestForOwner.ref))
     }
@@ -138,9 +170,12 @@ struct SignInForm: View {
             .buttonStyle(.pill(.filled, size: .compact))
             .disabled(!canVerify)
             .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
-            Button("Start over") { back(said: nil) }
-                .buttonStyle(.pill(.quiet, size: .compact))
-                .disabled(isBusy)
+            Button("Start over") {
+                life.dropPendingLogin()
+                back(said: nil)
+            }
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .disabled(isBusy)
         }
     }
 
@@ -156,17 +191,45 @@ struct SignInForm: View {
             account: typed.isEmpty || typed == need.signInAccount ? nil : typed, password: password)
         password = ""
         busyMatchID = nil
-        run(from: .login) { try await life.signIn(form, for: paired) }
+        run(from: .login) { [need] in try await life.signIn(form, need: need, isTyped: true, for: paired) }
     }
 
-    private func signInWithOnePassword(_ match: SiteSignIn.Match) {
+    private func signIn(with pick: SignInPick) {
         guard !isBusy, !life.isOutOfReach, let paired else { return }
         password = ""
-        busyMatchID = match.id
-        let request = SiteSignIn.OnePasswordSignIn(
+        busyMatchID = pick.id
+        switch pick {
+        case .onePassword(let match):
+            let request = SiteSignIn.OnePasswordSignIn(
+                ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
+                vaultId: match.vaultId, itemId: match.itemId, itemVersion: match.itemVersion)
+            run(from: .login, refreshesMatches: true) { try await life.signInWithOnePassword(request, for: paired) }
+        case .phone(let login):
+            signIn(with: login, for: paired)
+        }
+    }
+
+    /// A login saved on this phone: Face ID reads its password, then the form's own path sends it. Cancelled, he
+    /// stays on the form and nothing is sent.
+    private func signIn(with login: SavedLogin, for paired: PairedLife) {
+        isBusy = true
+        said = nil
+        Task {
+            let read = await life.savedLogins.password(for: login, reason: "Sign in to \(login.origin.text)")
+            isBusy = false
+            guard let read else {
+                busyMatchID = nil
+                return
+            }
+            send(login, password: read, for: paired)
+        }
+    }
+
+    private func send(_ login: SavedLogin, password read: String, for paired: PairedLife) {
+        let form = SiteSignIn.Form(
             ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
-            vaultId: match.vaultId, itemId: match.itemId, itemVersion: match.itemVersion)
-        run(from: .login) { try await life.signInWithOnePassword(request, for: paired) }
+            account: login.account == need.signInAccount ? nil : login.account, password: read)
+        run(from: .login) { [need] in try await life.signIn(form, need: need, isTyped: false, for: paired) }
     }
 
     private func verify() {
@@ -185,10 +248,11 @@ struct SignInForm: View {
     /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the
     /// login with its words. A refusal on the code step (the browser closed, the card changed) starts over too: the
     /// Mac holds no sign-in for that code any more.
-    private func run(from: Step, _ call: @escaping () async throws -> SiteSignIn.Answer) {
+    private func run(
+        from: Step, refreshesMatches: Bool = false, _ call: @escaping () async throws -> SiteSignIn.Answer
+    ) {
         isBusy = true
         said = nil
-        let isOnePassword = busyMatchID != nil
         Task {
             defer {
                 isBusy = false
@@ -208,7 +272,7 @@ struct SignInForm: View {
                 if from == .code, case .failed = why { back(said: why.reason) } else { said = why.reason }
                 // A 1Password login refused (changed, moved, deleted, the token revoked): its list is read again, so
                 // the next tap never resends what 1Password no longer holds.
-                if isOnePassword { onRefreshMatches?() }
+                if refreshesMatches { onRefreshMatches?() }
             }
         }
     }

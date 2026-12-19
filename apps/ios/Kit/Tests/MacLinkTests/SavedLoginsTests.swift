@@ -1,0 +1,183 @@
+import Foundation
+import Security
+import Synchronization
+import Testing
+
+@testable import MacLink
+
+/// A Keychain in memory: records each call's dictionary, answers listing from what it holds.
+private final class FakeItems: SavedLoginItems, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var added: [[String: Any]] = []
+    private(set) var updated: [(query: [String: Any], changes: [String: Any])] = []
+    private(set) var deleted: [[String: Any]] = []
+    private(set) var reads: [[String: Any]] = []
+    var rows: [[String: Any]] = []
+    var password: String?
+
+    func add(_ item: [String: Any]) -> OSStatus { lock.withLock { added.append(item) }; return errSecSuccess }
+    func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
+        lock.withLock { updated.append((query, changes)) }
+        return errSecSuccess
+    }
+    func delete(_ query: [String: Any]) -> OSStatus { lock.withLock { deleted.append(query) }; return errSecSuccess }
+    func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+        lock.withLock {
+            if query[kSecReturnData as String] as? Bool == true {
+                reads.append(query)
+                return password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? (errSecUserCanceled, nil)
+            }
+            return rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, rows as NSArray)
+        }
+    }
+
+    static func row(_ server: String, port: Int? = nil, account: String, ref: String) -> [String: Any] {
+        var row: [String: Any] = [
+            kSecAttrServer as String: server, kSecAttrProtocol as String: kSecAttrProtocolHTTPS as String,
+            kSecAttrAccount as String: account, kSecValuePersistentRef as String: Data(ref.utf8),
+        ]
+        if let port { row[kSecAttrPort as String] = port }
+        return row
+    }
+}
+
+private let site = URL(string: "https://billing.example.test/login")
+private let now = Date(timeIntervalSince1970: 1_000_000)
+private func typed(account: String? = "someone@example.test", ref: String = "ask_1") -> SavedLogins.Typed {
+    .init(ref: ref, url: site, account: account, password: "synthetic-pass")
+}
+
+@Test func originsMatchOnlyTheExactHttpsOrigin() {
+    let origin = SavedLogins.Origin(site)
+    #expect(origin == SavedLogins.Origin(URL(string: "HTTPS://Billing.Example.TEST/other")))
+    #expect(origin == SavedLogins.Origin(URL(string: "https://billing.example.test:443/")))
+    #expect(origin == SavedLogins.Origin(URL(string: "https://billing.example.test./")))
+    #expect(origin != SavedLogins.Origin(URL(string: "https://eu.billing.example.test/")))
+    #expect(origin != SavedLogins.Origin(URL(string: "https://example.test/")))
+    #expect(SavedLogins.Origin(URL(string: "http://billing.example.test/")) == nil)
+    #expect(origin != SavedLogins.Origin(URL(string: "https://billing.example.test:8443/")))
+    #expect(SavedLogins.Origin(URL(string: "https://billing.example.test:8443/"))?.text == "billing.example.test:8443")
+}
+
+@MainActor @Test func aCardListsOnlyItsOriginsLogins() {
+    let items = FakeItems()
+    items.rows = [
+        FakeItems.row("billing.example.test", account: "someone@example.test", ref: "a"),
+        FakeItems.row("billing.example.test", port: 8443, account: "someone@example.test", ref: "b"),
+        FakeItems.row("example.test", account: "someone@example.test", ref: "c"),
+        FakeItems.row("eu.billing.example.test", account: "someone@example.test", ref: "d"),
+    ]
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    #expect(logins.matching(site).map(\.ref) == [Data("a".utf8)])
+    #expect(logins.matching(URL(string: "https://billing.example.test:8443")).map(\.ref) == [Data("b".utf8)])
+    #expect(logins.matching(URL(string: "http://billing.example.test")).isEmpty)
+    #expect(logins.list().count == 4)
+}
+
+@Test func listingReadsAttributesOnlyAndNeverSkipsTheAuthenticationUI() {
+    let query = SavedLogins.listQuery
+    #expect(query[kSecClass as String] as? String == kSecClassInternetPassword as String)
+    #expect(query[kSecReturnAttributes as String] as? Bool == true)
+    #expect(query[kSecReturnData as String] == nil)
+    #expect(query[kSecUseAuthenticationUI as String] == nil)
+}
+
+@MainActor @Test func saveAddsOneItemBehindThePasscodeAndUserPresence() async throws {
+    let items = FakeItems()
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    logins.startSignIn(typed(), now: now)
+    #expect(logins.offer(ref: "ask_1", now: now) == .init(site: "billing.example.test", action: .save))
+    #expect(await logins.savePending(reason: "Update"))
+    #expect(!logins.hasPending)
+    let item = try #require(items.added.first)
+    #expect(item[kSecClass as String] as? String == kSecClassInternetPassword as String)
+    #expect(item[kSecAttrServer as String] as? String == "billing.example.test")
+    #expect(item[kSecAttrProtocol as String] as? String == kSecAttrProtocolHTTPS as String)
+    #expect(item[kSecAttrPort as String] == nil)
+    #expect(item[kSecAttrAccount as String] as? String == "someone@example.test")
+    #expect(item[kSecValueData as String] as? Data == Data("synthetic-pass".utf8))
+    #expect(item[kSecAttrAccessible as String] == nil)
+    let access = item[kSecAttrAccessControl as String] as CFTypeRef?
+    #expect(access.map { CFGetTypeID($0) } == SecAccessControlGetTypeID())
+    #expect(items.updated.isEmpty)
+}
+
+@MainActor @Test func aPortIsKeptOnlyWhenNotTheDefault() throws {
+    let other = try #require(SavedLogins.Origin(URL(string: "https://billing.example.test:8443")))
+    #expect(SavedLogins.newItem(other, account: "a", password: "p")?[kSecAttrPort as String] as? Int == 8443)
+}
+
+@MainActor @Test func anExistingLoginIsUpdatedInPlaceByItsHandle() async throws {
+    let items = FakeItems()
+    items.rows = [FakeItems.row("billing.example.test", account: "someone@example.test", ref: "a")]
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    logins.startSignIn(typed(), now: now)
+    #expect(logins.offer(ref: "ask_1", now: now)?.action == .update)
+    #expect(await logins.savePending(reason: "Update the login"))
+    let update = try #require(items.updated.first)
+    #expect(update.query[kSecValuePersistentRef as String] as? Data == Data("a".utf8))
+    #expect(update.changes.keys.sorted() == [kSecValueData as String])
+    #expect(items.added.isEmpty)
+}
+
+@MainActor @Test func deleteAndReadReachOneItemByItsHandle() async throws {
+    let items = FakeItems()
+    items.rows = [FakeItems.row("billing.example.test", account: "someone@example.test", ref: "a")]
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    let login = try #require(logins.list().first)
+    items.password = "synthetic-pass"
+    #expect(await logins.password(for: login, reason: "Sign in") == "synthetic-pass")
+    #expect(items.reads.first?[kSecValuePersistentRef as String] as? Data == Data("a".utf8))
+    #expect(items.reads.first?[kSecUseAuthenticationUI as String] == nil)
+    items.password = nil
+    #expect(await logins.password(for: login, reason: "Sign in") == nil)
+    logins.delete(login)
+    let deleted = try #require(items.deleted.first)
+    #expect(deleted[kSecValuePersistentRef as String] as? Data == Data("a".utf8))
+    #expect(deleted[kSecClass as String] as? String == kSecClassInternetPassword as String)
+}
+
+@MainActor @Test func noSaveIsOfferedWithoutAPasscodeOrAnAccount() async {
+    let items = FakeItems()
+    let noPasscode = SavedLogins(items: items, hasPasscode: { false })
+    noPasscode.startSignIn(typed(), now: now)
+    #expect(noPasscode.offer(ref: "ask_1", now: now) == .init(site: "billing.example.test", action: nil))
+    #expect(!(await noPasscode.savePending(reason: "")))
+
+    let noAccount = SavedLogins(items: items, hasPasscode: { true })
+    noAccount.startSignIn(typed(account: "  "), now: now)
+    #expect(noAccount.offer(ref: "ask_1", now: now)?.action == nil)
+    #expect(!(await noAccount.savePending(reason: "")))
+    #expect(items.added.isEmpty)
+}
+
+@MainActor @Test func everySignInCallClearsThePendingSaveWhateverItsSource() {
+    let logins = SavedLogins(items: FakeItems(), hasPasscode: { true })
+    logins.startSignIn(typed(), now: now)
+    logins.startSignIn(nil, now: now)
+    #expect(!logins.hasPending)
+    #expect(logins.offer(ref: "ask_1", now: now) == nil)
+    logins.startSignIn(typed(ref: "ask_1"), now: now)
+    logins.startSignIn(typed(ref: "ask_2"), now: now)
+    #expect(logins.offer(ref: "ask_1", now: now) == nil)
+    #expect(logins.offer(ref: "ask_2", now: now) != nil)
+}
+
+@MainActor @Test func thePendingSaveGoesOnItsDeadlinesAFailureAndStartOver() {
+    let logins = SavedLogins(items: FakeItems(), hasPasscode: { true })
+    let deadline = logins.startSignIn(typed(), now: now)
+    #expect(deadline == now.addingTimeInterval(SavedLogins.keptFor))
+    logins.dropExpired(now: now.addingTimeInterval(SavedLogins.keptFor - 1))
+    #expect(logins.hasPending)
+    logins.dropExpired(now: now.addingTimeInterval(SavedLogins.keptFor))
+    #expect(!logins.hasPending)
+
+    logins.startSignIn(typed(), now: now)
+    _ = logins.offer(ref: "ask_1", now: now)
+    logins.dropExpired(now: now.addingTimeInterval(SavedLogins.offeredFor))
+    #expect(!logins.hasPending)
+
+    logins.startSignIn(typed(), now: now)
+    logins.drop()  // a failure, a refusal, Start over
+    #expect(!logins.hasPending)
+}

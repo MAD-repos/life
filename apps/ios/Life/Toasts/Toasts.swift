@@ -10,6 +10,8 @@ struct Toast: Equatable {
         case connection
         /// Confirmation that a voice was named during a walk (`VoicesFullScreenContent`).
         case voiceNamed
+        /// Signed in on a card with a typed password: Save or Update the login on this phone (`LifeStore+SignIn`).
+        case loginSaveOffer
         #if DEBUG
             /// The component gallery's.
             case sample(Int)
