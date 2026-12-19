@@ -137,7 +137,9 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
     const source = join(root, "apps", "voice-identity", name);
     const bytes = await readFile(source);
     hash.update(bytes);
-    if (name === "pyproject.toml" || name === "uv.lock") runtime.update(bytes);
+    if (name === "pyproject.toml" || name === "uv.lock") {
+      runtime.update(bytes);
+    }
     await copyFile(source, join(project, name));
   }
   await writeFile(
@@ -216,11 +218,7 @@ async function build(version: string) {
   // on the PATH its children inherit).
   await buildResources(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
-  await copyWindowsT3(
-    process.env.LIFE_WINDOWS_T3_BUNDLE,
-    join(APP, "t3"),
-    repo
-  );
+  await copyWindowsT3(process.env.LIFE_WINDOWS_T3_BUNDLE, join(APP, "t3"));
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
   const tools = join(APP, "tools");
@@ -229,9 +227,6 @@ async function build(version: string) {
   await unzip(GOG_WINDOWS, bin);
   await unzip(MIN_GIT_WINDOWS, join(tools, "git"));
   if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
-    if (feed !== undefined) {
-      throw new Error("Windows local speech is a private pilot.");
-    }
     await stageLocalSpeech(APP);
     const uv = await cachedDownload(UV_WINDOWS, CACHE);
     await execOk(["tar", "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });

@@ -8,6 +8,7 @@ import {
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
+  isWindowsCheckPlanned,
   MAC_BRANCH_SLOT_GROUPS,
   MAC_MAIN_SLOT_GROUP,
   MAC_PROMOTE_SLOT_GROUP,
@@ -180,6 +181,7 @@ describe("hosted CI dispatch proof reuse", () => {
     expect(skipped.output.trim().split("\n")).toStrictEqual([
       "matrix=[]",
       "has_jobs=false",
+      "windows=false",
     ]);
     expect(skipped.stdout).toContain("reused: apple");
 
@@ -703,5 +705,57 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       )
       .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
     expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_SLOT_GROUP);
+  });
+});
+
+describe("Windows install proof planning", () => {
+  const dispatch = { eventName: "workflow_dispatch" };
+  it.each([
+    ["a promotion or full run (no diff)", { ...dispatch }, true],
+    [
+      "a branch run touching the Windows host",
+      { ...dispatch, changedFiles: ["apps/server/src/host/windows/update.ts"] },
+      true,
+    ],
+    [
+      "a branch run touching the send guard",
+      {
+        ...dispatch,
+        changedFiles: ["apps/server/src/agent-service/runtimes/send-guard.ts"],
+      },
+      true,
+    ],
+    [
+      "a branch run touching Windows packaging",
+      { ...dispatch, changedFiles: ["scripts/packaging/windows-t3.ts"] },
+      true,
+    ],
+    [
+      "a branch run elsewhere",
+      { ...dispatch, changedFiles: ["apps/ios/Life/App.swift", "docs/x.md"] },
+      false,
+    ],
+    [
+      "the windows group alone",
+      { ...dispatch, dispatchGroup: "windows" },
+      true,
+    ],
+    ["another group", { ...dispatch, dispatchGroup: "voice" }, false],
+    [
+      "a filtered run",
+      { ...dispatch, filter: "scripts/packaging/windows-t3.test.ts" },
+      false,
+    ],
+    ["a push to main", { eventName: "push" }, false],
+  ] as const)("%s: %p", (_, input, planned) => {
+    expect(isWindowsCheckPlanned(input)).toBe(planned);
+  });
+  it("plans no Linux or Mac group for the windows group alone", () => {
+    expect(
+      planHostedMatrix({
+        dispatchGroup: "windows",
+        eventName: "workflow_dispatch",
+      })
+    ).toStrictEqual([]);
   });
 });

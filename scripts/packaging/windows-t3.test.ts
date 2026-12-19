@@ -73,7 +73,7 @@ async function bundle(files: Record<string, string> = {}) {
 test("a matching bundle copies whole into the app's t3 folder", async () => {
   const from = await bundle();
   const dest = join(await scratch(), "app", "t3");
-  expect(await copyWindowsT3(from, dest, undefined)).toBe(true);
+  expect(await copyWindowsT3(from, dest)).toBe(true);
   expect((await readdir(dest)).sort()).toEqual([
     "bin",
     "build-record.json",
@@ -84,16 +84,7 @@ test("a matching bundle copies whole into the app's t3 folder", async () => {
 
 test("without the opt-in nothing is staged", async () => {
   const dest = join(await scratch(), "t3");
-  expect(await copyWindowsT3(undefined, dest, undefined)).toBe(false);
-  expect(existsSync(dest)).toBe(false);
-});
-
-test("a release feed refuses the cross-staged bundle", async () => {
-  const from = await bundle();
-  const dest = join(await scratch(), "t3");
-  await expect(copyWindowsT3(from, dest, "owner/releases")).rejects.toThrow(
-    "private pilot"
-  );
+  expect(await copyWindowsT3(undefined, dest)).toBe(false);
   expect(existsSync(dest)).toBe(false);
 });
 

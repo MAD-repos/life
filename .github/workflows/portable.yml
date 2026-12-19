@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: Check group to run (all, static, voice, application, apple)
+        description: Check group to run (all, static, voice, application, apple, windows)
         default: all
         type: choice
         options:
@@ -25,6 +25,7 @@ on:
           - voice
           - application
           - apple
+          - windows
       filter:
         description: Optional test file path for targeted branch runs (never counts as full proof)
         default: ""
@@ -52,6 +53,7 @@ jobs:
       base: ${{ steps.base.outputs.sha }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      windows: ${{ steps.plan.outputs.windows }}
       scope_base: ${{ steps.digests.outputs.scope_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -519,6 +521,15 @@ jobs:
           done <<< "$ids"
           exit "$failed"
 
+  # Windows install, phone link and Codex proof: promotion, full runs and branch runs that touch Windows.
+  windows:
+    name: Windows install & Codex proof
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-codex.yml
+
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
@@ -558,12 +569,12 @@ jobs:
 
   result:
     name: Report dispatch result
-    needs: [pending, plan, check, compare]
+    needs: [pending, plan, check, compare, windows]
     if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && 'success' || 'failure' }}
+      STATE: ${{ (needs.check.result == 'failure' || needs.windows.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && 'success' || 'failure' }}
     steps: *report

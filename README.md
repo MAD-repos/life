@@ -210,7 +210,7 @@ Life is in a private pilot. Choose the computer that will stay on.
 - [Mac](docs/use/install.md#on-your-mac) · Open the disk image and finish setup from the menu bar.
 
 Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight and scan the code on your computer.
-For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-pilot-builds).
+For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-builds).
 
 ## Product map
 

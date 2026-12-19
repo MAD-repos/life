@@ -262,6 +262,32 @@ const planPullRequestMatrix = (
   );
 };
 
+// What a Windows host runs or packs: a branch run touching these gets the Windows install proof (windows-codex.yml).
+const WINDOWS_PATHS =
+  /^(?:apps\/server\/src\/host\/windows\/|apps\/server\/src\/core\/(?:platform|helper-environment|paths)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/voice-identity\/|scripts\/packaging\/(?:windows|check-windows-install)|\.github\/workflows\/windows-codex\.yml$|bun\.lock$)/u;
+
+/** Whether this Life CI dispatch runs the Windows install proof: promotion and full runs always, a scoped branch run
+ * only when it touches Windows, a filtered run never. Push and pull request events don't run it. */
+const isWindowsCheckPlanned = ({
+  changedFiles,
+  dispatchGroup,
+  eventName,
+  filter,
+}: HostedPlanInput): boolean => {
+  const requested = dispatchGroup?.trim() || "all";
+  if (eventName !== "workflow_dispatch" || (filter ?? "") !== "") {
+    return false;
+  }
+  if (requested === "windows") {
+    return true;
+  }
+  return (
+    requested === "all" &&
+    (changedFiles === undefined ||
+      changedFiles.some((file: string): boolean => WINDOWS_PATHS.test(file)))
+  );
+};
+
 /** Selects the hosted matrix entries required for a workflow event, diff, and proof-cache hits. */
 const planHostedMatrix = ({
   changedFiles,
@@ -277,6 +303,9 @@ const planHostedMatrix = ({
   const fieldOptions = { proofKeys, ref, runId };
   if (eventName === "workflow_dispatch") {
     const requested = dispatchGroup?.trim() || "all";
+    if (requested === "windows") {
+      return [];
+    }
     const selected =
       requested === "all"
         ? ALL_HOSTED_MATRIX
@@ -528,7 +557,7 @@ const runCli = async (): Promise<void> => {
   if (outputPath) {
     await appendFile(
       outputPath,
-      `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\n`
+      `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\n`
     );
   }
   const reusedGroups = reusedGroupsOf(planInput, matrix);
@@ -556,6 +585,7 @@ export {
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
+  isWindowsCheckPlanned,
   MAC_BRANCH_SLOT_GROUPS,
   MAC_MAIN_SLOT_GROUP,
   MAC_PROMOTE_SLOT_GROUP,

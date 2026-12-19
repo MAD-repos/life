@@ -26,15 +26,14 @@ import { parseScriptArgs } from "../shared/script-cli";
 import type { EmbeddedT3Pin } from "./embedded-t3-pin";
 import { EMBEDDED_T3_PIN, refuseUnlessDigest } from "./embedded-t3-pin";
 
-// The embedded T3 server for the Windows pilot, cross-staged on the Mac (pilot only; a public release refuses it). It
+// The embedded T3 server for Windows, cross-staged on the Mac (the release's Mac job stages it for the Windows job). It
 // takes the Mac's verified pinned build (`embedded-t3-build.ts`'s `<out>`: patched `dist/`, licences, the pure-JS
 // runtime packages), checks it against the pin and its own record, then swaps every Mac-only piece for Windows x64:
 // the pin's win-x64 Node (`bin/node.exe`, sha256-checked), each darwin native package for its `win32-x64` sibling
 // named in its parent's `optionalDependencies`, and node-pty's and onnxruntime-node's win32-x64 prebuilds. Each npm
 // tarball is checked against the sha512 in the pinned lockfile, read out of the sha256-checked source archive. The result
 // holds only regular files, no Mach-O, ELF or other-arch PE, no secret-shaped names, and a record listing every file's
-// sha256. `copyWindowsT3` is windows.ts's one door: opt-in (`LIFE_WINDOWS_T3_BUNDLE`), refused for a release feed, and
-// it copies only a tree that matches its record exactly.
+// sha256. `copyWindowsT3` is windows.ts's one door: opt-in (`LIFE_WINDOWS_T3_BUNDLE`), and it copies only a tree that matches its record exactly.
 // `bun scripts/packaging/windows-t3.ts [--from <mac build out>] [--out <folder>]`.
 
 const ROOT = join(homedir(), "Library", "Caches", "app.life.build");
@@ -609,30 +608,19 @@ export async function verifiedWindowsT3(
 }
 
 /**
- * windows.ts's opt-in: nothing without `bundle`; a release feed (`releaseRepo`) refuses it, since a cross-staged bundle
- * is for the private pilot; otherwise the verified bundle copied to `dest` (`<app>\t3`, where life.exe finds it).
+ * windows.ts's opt-in: nothing without `bundle`; otherwise the verified bundle copied to `dest` (`<app>\t3`, where
+ * life.exe finds it).
  */
-export async function copyWindowsT3(
-  bundle: string | undefined,
-  dest: string,
-  releaseRepo: string | undefined
-) {
+export async function copyWindowsT3(bundle: string | undefined, dest: string) {
   if (bundle === undefined || bundle === "") {
     return false;
   }
-  refuse(
-    releaseRepo === undefined || releaseRepo === ""
-      ? []
-      : [
-          "a cross-staged T3 bundle is for the private pilot, not a release feed",
-        ]
-  );
   await verifiedWindowsT3(bundle);
   await rm(dest, { force: true, recursive: true });
   await cp(resolve(bundle), dest, { recursive: true });
   // What landed is what was verified.
   await verifiedWindowsT3(dest);
-  process.stdout.write(`windows: embedded T3 for the pilot from ${bundle}\n`);
+  process.stdout.write(`windows: embedded T3 from ${bundle}\n`);
   return true;
 }
 
