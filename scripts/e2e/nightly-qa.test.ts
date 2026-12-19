@@ -199,9 +199,20 @@ describe("nightly-qa release check", () => {
   });
   it("release-check-tolerates-load: the flows get far more than bun's 5 s default", () => {
     // regression case: release-check-tolerates-load (a healthy release failed at 5 s on a Mac at load 400+)
-    const at = releaseCheckArgs.indexOf("--timeout");
-    expect(releaseCheckArgs.at(-1)).toBe(RELEASE_CHECK_TEST);
-    expect(releaseCheckArgs[at + 1]).toBe(String(RELEASE_CHECK_TIMEOUT_MS));
+    const command = [
+      "bun",
+      "test",
+      "--timeout",
+      String(RELEASE_CHECK_TIMEOUT_MS),
+    ];
+    expect(releaseCheckArgs).toEqual([
+      [...command, "./scripts/e2e/e2e-key-flows.test.ts"],
+      [
+        ...command,
+        "./apps/server/src/agent-service/main-session/spoken-and-told-asks.test.ts",
+      ],
+      [...command, "./apps/server/src/host/watcher/watch.test.ts"],
+    ]);
     expect(RELEASE_CHECK_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000);
   });
 });
