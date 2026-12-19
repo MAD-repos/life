@@ -363,6 +363,50 @@
               "failed"
             ]
           },
+          "uploads": {
+            "type": "object",
+            "properties": {
+              "failedJobs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Audio analysis jobs given up on until the app's next launch"
+              },
+              "failing": {
+                "type": "boolean",
+                "description": "The last upload failed, other than the network"
+              },
+              "heardThrough": {
+                "type": "string",
+                "format": "date-time",
+                "description": "How far the phone's analysis reaches"
+              },
+              "heavyWorkAllowed": {
+                "type": "boolean",
+                "description": "False while Low Power Mode or heat holds back analysis and speech uploads"
+              },
+              "lastErrorStatus": {
+                "type": "integer",
+                "description": "The server's HTTP status for that failure; absent when the phone itself failed"
+              },
+              "storedThrough": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Where the newest audio stored on the phone ends"
+              },
+              "unsentSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Kept speech on the phone the server doesn't have yet"
+              }
+            },
+            "required": [
+              "failedJobs",
+              "failing",
+              "heavyWorkAllowed",
+              "unsentSeconds"
+            ],
+            "description": "Why speech may be late: counts and codes only."
+          },
           "timeZone": {
             "type": "string",
             "description": "The phone's time zone, \"Europe/Berlin\": the owner's days and times follow it."

@@ -81,6 +81,8 @@ final class CaptureStore {
     @ObservationIgnored private let root: URL
     @ObservationIgnored private var transport: (any PendantTransport)?
     @ObservationIgnored private var coordinator: DrainCoordinator?
+    /// Whether a conflicting or held page waits on the owner, as the store last said; `nil` before it was read.
+    @ObservationIgnored private var pagesWaitingOnOwner: Bool?
     @ObservationIgnored private(set) var sourceStore: SourceStore?
     @ObservationIgnored private var run: Task<Void, Never>?
     /// Crashes the app if the capture freezes (`FreezeWatch`); held for as long as the capture runs.
@@ -309,6 +311,7 @@ final class CaptureStore {
     func resolve(_ incidents: [StorageIncident], keeping resolution: IncidentResolution) async throws {
         for incident in incidents { try await sourceStore?.resolveIncident(incident.id, keeping: resolution) }
         await refreshIncidents()
+        await refreshPagesWaitingOnOwner()
         await syncNow()
     }
 
@@ -317,7 +320,7 @@ final class CaptureStore {
         refreshPhoneFreeSpace()
         await refreshArchive()
         await refreshIncidents()
-        notifier.update(status, phoneFreeBytes: phoneFreeBytes)
+        await refreshPagesWaitingOnOwner()
         reportHealth()
         health.flush()
         // The Watch drops a glance sent before its session was up: send the current one again.
@@ -425,6 +428,8 @@ final class CaptureStore {
             onAudioSaved?()
             // Reports waiting for the server get another try once per sync, in the background too.
             health.flush()
+            // The integrity alert's authority, in the background too: one cheap read.
+            Task { await refreshPagesWaitingOnOwner() }
             // In a background wake nothing shows them: keep the wake short; `becameActive` refreshes both.
             if !background {
                 Task {
@@ -443,7 +448,7 @@ final class CaptureStore {
                 ])
         }
         recordBattery(new)
-        notifier.update(new, phoneFreeBytes: phoneFreeBytes)
+        notifier.update(new, phoneFreeBytes: phoneFreeBytes, pagesWaitingOnOwner: pagesWaitingOnOwner)
         reportHealth()
         snapshots.publish(new)
     }
@@ -488,6 +493,14 @@ final class CaptureStore {
         case .caughtUp, .failed: true
         default: false
         }
+    }
+
+    /// Reads whether a page waits on the owner; with none, drops the held pages drains met from the status.
+    private func refreshPagesWaitingOnOwner() async {
+        guard let sourceStore, let waiting = try? await sourceStore.hasPagesWaitingOnOwner() else { return }
+        pagesWaitingOnOwner = waiting
+        if !waiting { await coordinator?.clearPageIncidents() }
+        notifier.update(status, phoneFreeBytes: phoneFreeBytes, pagesWaitingOnOwner: waiting)
     }
 
     private func refreshIncidents() async {

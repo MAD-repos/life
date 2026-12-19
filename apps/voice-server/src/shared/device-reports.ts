@@ -112,6 +112,38 @@ export const HeartbeatUpload = z
       state: z.enum(recordingStates),
     }),
     sync: z.enum(syncPhases),
+    uploads: z
+      .object({
+        failedJobs: Count.describe(
+          "Audio analysis jobs given up on until the app's next launch"
+        ),
+        failing: z
+          .boolean()
+          .describe("The last upload failed, other than the network"),
+        heardThrough: Instant.optional().describe(
+          "How far the phone's analysis reaches"
+        ),
+        heavyWorkAllowed: z
+          .boolean()
+          .describe(
+            "False while Low Power Mode or heat holds back analysis and speech uploads"
+          ),
+        lastErrorStatus: z
+          .int()
+          .optional()
+          .describe(
+            "The server's HTTP status for that failure; absent when the phone itself failed"
+          ),
+        storedThrough: Instant.optional().describe(
+          "Where the newest audio stored on the phone ends"
+        ),
+        unsentSeconds: z
+          .number()
+          .nonnegative()
+          .describe("Kept speech on the phone the server doesn't have yet"),
+      })
+      .optional()
+      .describe("Why speech may be late: counts and codes only."),
     timeZone: z
       .string()
       .refine(isTimeZone, "not an IANA time zone")

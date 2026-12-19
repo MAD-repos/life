@@ -699,6 +699,36 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     }
 }
 
+/// The phone's own failure (its disk full, its store busy) is never skipped: the speech waits until the phone heals.
+@Test func aLocalRenderFailureNeverSkipsTheSpeech() async throws {
+    let host = "local-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<60)
+    let events = Mutex<[String]>([])
+    var configuration = Uploader.Configuration()
+    configuration.retryMillis = 0
+    let uploader = try makeUploader(fixture, host: host, configuration: configuration) { name, _ in
+        events.withLock { $0.append(name) }
+    }
+    // Renders go in this folder: a file in its place makes every write fail, as a full disk does.
+    let renders = fixture.directory.appending(path: "upload/fragments")
+    try FileManager.default.removeItem(at: renders)
+    try Data().write(to: renders)
+    for _ in 0..<(Uploader.attemptsBeforeSkip + 2) { try await uploader.run(savedThrough: at(400).date) }
+    #expect(!events.withLock { $0 }.contains("upload.skipped"))
+    #expect(try await uploader.state()?.nextPage == 0, "the cursor waits")
+    #expect(try await uploader.status()?.lastError != nil)
+    #expect(try await uploader.status()?.lastErrorStatus == nil, "the phone failed, not the server")
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+
+    try FileManager.default.removeItem(at: renders)
+    try FileManager.default.createDirectory(at: renders, withIntermediateDirectories: true)
+    try await uploader.run(savedThrough: at(400).date)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").map(\.path)
+    #expect(sent == ["/sources/pendant-1/speech/0"])
+    #expect(try await uploader.state()?.nextPage == 60)
+}
+
 @Test func aFragmentWithdrawnPastTheCursorIsReadAgainAndItsPagesGo() async throws {
     let host = "behind-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()

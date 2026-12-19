@@ -3,6 +3,7 @@ import BackgroundTasks
 import Capture
 import FieldDictation
 import Foundation
+import Health
 import Library
 import MacLink
 import Network
@@ -441,6 +442,16 @@ final class SyncStore {
         if let uploader = driver?.uploader {
             uploads = (try? await uploader.status()) ?? uploads
             backup = (try? await uploader.backupStatus()) ?? backup
+            if let uploads {
+                let failedJobs = (try? await capture.sourceStore?.failedJobCount()) ?? 0
+                HealthReporter.uploads.withLock {
+                    $0 = Heartbeat.Uploads(
+                        unsentSeconds: uploads.unsent / .seconds(1), failing: uploads.lastError != nil,
+                        lastErrorStatus: uploads.lastErrorStatus, heardThrough: uploads.heardThrough,
+                        storedThrough: uploads.storedThrough, failedJobs: failedJobs,
+                        heavyWorkAllowed: DerivedAudioWorker.deviceAllowsHeavyWork())
+                }
+            }
         }
         if changed, UIApplication.shared.applicationState != .background { generation += 1 }
     }

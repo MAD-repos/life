@@ -689,6 +689,12 @@ public actor DrainCoordinator {
     func clearIncidents(where matches: (CaptureIncident) -> Bool) {
         status.incidents = status.incidents.filter { !matches($0) }
     }
+
+    /// The source store has no page waiting on the owner (`SourceStore.hasPagesWaitingOnOwner`): the ones drains met
+    /// were resolved.
+    public func clearPageIncidents() {
+        clearIncidents(where: \.holdsPages)
+    }
 }
 
 extension FlashPage {

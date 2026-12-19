@@ -65,6 +65,29 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     #expect(heartbeat.wakes.pagesSaved24h == 30)
 }
 
+/// The upload side goes as the server's spec names it (`HeartbeatUpload.uploads`): codes and counts, never error text.
+@Test func heartbeatCarriesTheUploadSideAsTheServerNamesIt() throws {
+    let uploads = Heartbeat.Uploads(
+        unsentSeconds: 7200, failing: true, lastErrorStatus: 413, heardThrough: now, storedThrough: now,
+        failedJobs: 2, heavyWorkAllowed: false)
+    let heartbeat = Heartbeat(
+        reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: true), wakeLog: WakeLog(),
+        uploads: uploads)
+    let object = try JSONSerialization.jsonObject(with: try HealthOutbox.encode(heartbeat)) as? [String: Any]
+    let sent = try #require(object?["uploads"] as? [String: Any])
+    let apps = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let spec =
+        try JSONSerialization.jsonObject(
+            with: try Data(contentsOf: apps.appending(path: "voice-server/openapi.json"))) as? [String: Any]
+    let schemas = (spec?["components"] as? [String: Any])?["schemas"] as? [String: Any]
+    let upload = (schemas?["HeartbeatUpload"] as? [String: Any])?["properties"] as? [String: Any]
+    let named = try #require((upload?["uploads"] as? [String: Any])?["properties"] as? [String: Any])
+    #expect(Set(sent.keys) == Set(named.keys))
+    #expect(sent["lastErrorStatus"] as? Int == 413 && sent["heavyWorkAllowed"] as? Bool == false)
+}
+
 private struct TestFrame: StackFrame {
     var binaryUUID: UUID?
     var address: UInt64?

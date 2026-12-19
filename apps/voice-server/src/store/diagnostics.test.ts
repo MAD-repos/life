@@ -132,6 +132,30 @@ test("a heartbeat is stored once and unknown fields are dropped", async () => {
   expect(latest?.receivedAt).toBeString();
 });
 
+test("a heartbeat keeps the phone's upload side: why speech may be late", async () => {
+  const uploads = {
+    failedJobs: 2,
+    failing: true,
+    heardThrough: "2026-10-08T04:00:00.000Z",
+    heavyWorkAllowed: false,
+    lastErrorStatus: 413,
+    storedThrough: "2026-10-08T04:50:00.000Z",
+    unsentSeconds: 7200,
+  };
+  expect(
+    (await post("/health/heartbeat", { ...heartbeat(), uploads })).status
+  ).toBe(200);
+  expect(latestHeartbeat(env.db)?.uploads).toEqual(uploads);
+  expect(
+    (
+      await post("/health/heartbeat", {
+        ...heartbeat(),
+        uploads: { ...uploads, unsentSeconds: -1 },
+      })
+    ).status
+  ).toBe(400);
+});
+
 test("the owner's zone is the newest heartbeat's that names a valid one", async () => {
   const send = async (time: string, timeZone?: string) =>
     (

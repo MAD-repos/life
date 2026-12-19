@@ -101,6 +101,10 @@ public actor SourceStore: PageSink {
         }
         try Self.migrate(db, hasPacks: !packIDs.isEmpty, flushes: flushes)
         try db.run("UPDATE jobs SET state = 'pending' WHERE state = 'running'")
+        // A job that failed for something passing (a full disk) gets one more try each launch, after its backoff.
+        try db.run(
+            "UPDATE jobs SET state = 'pending', attempts = ?1 WHERE state = 'failed'",
+            [.int(Int64(Self.maxJobAttempts - 1))])
         current = try Self.recoverPacks(packIDs.sorted(), in: packsURL, db: db, flushes: flushes)
         self.directory = directory
         self.packsURL = packsURL
@@ -392,6 +396,16 @@ public actor SourceStore: PageSink {
                 resolution: $0.isNull(7) ? nil : IncidentResolution(rawValue: $0.text(7))
             )
         }
+    }
+
+    /// Whether a conflicting or held page waits for the owner's choice: the integrity alert's authority.
+    public func hasPagesWaitingOnOwner() throws -> Bool {
+        try !db.query(
+            """
+            SELECT 1 FROM incidents WHERE resolved_at IS NULL
+            AND kind IN ('replayConflict', 'encryptedAudio', 'undecodablePage') LIMIT 1
+            """
+        ) { _ in true }.isEmpty
     }
 
     /// The owner's decision on an open incident; never called automatically. Both copies stay on disk: the one

@@ -54,6 +54,11 @@ extension SourceStore {
         ) { UInt64($0.int(0))...UInt64($0.int(1)) }
     }
 
+    /// Jobs given up on until the next launch (`failJob`), for the heartbeat.
+    public func failedJobCount() throws -> Int {
+        try db.query("SELECT COUNT(*) FROM jobs WHERE state = 'failed'") { Int($0.int(0)) }.first ?? 0
+    }
+
     /// Claims the oldest due job. A job left running by a crash is pending again after the next open.
     public func claimJob(now: Date = .now) throws -> DerivedJob? {
         try db.query(
@@ -81,8 +86,8 @@ extension SourceStore {
         )
     }
 
-    /// Retries with exponential backoff (30 s doubling, capped at 6 h) until `maxJobAttempts`, then `failed`,
-    /// where it stays visible without ever affecting capture or ACK.
+    /// Retries with exponential backoff (30 s doubling, capped at 6 h) until `maxJobAttempts`, then `failed`: each
+    /// launch gives it one more try (`SourceStore.init`); counted in the heartbeat, never affecting capture or ACK.
     public func failJob(_ id: Int64, error: String, now: Date = .now) throws {
         try db.run(
             """

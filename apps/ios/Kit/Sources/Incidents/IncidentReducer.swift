@@ -10,7 +10,7 @@ public enum IncidentAlert: String, Sendable, Codable, CaseIterable {
     case recordingControlFailed
     /// The source store could not make a page durable.
     case storageWriteFailed
-    /// Replay conflict or encrypted audio: ACK is held below it.
+    /// A conflicting, encrypted or undecodable page waits for the owner's choice. Clears once he resolved them all.
     case integrity
     case pendantStorageLow
     case phoneStorageLow
@@ -91,12 +91,14 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
 
     public init() {}
 
+    /// `pagesWaitingOnOwner`: whether the source store has a conflicting or held page open, `nil` until read.
     public mutating func reduce(
-        _ status: CaptureStatus, phoneFreeBytes: Int64?, settings: AlertSettings = AlertSettings()
+        _ status: CaptureStatus, phoneFreeBytes: Int64?, settings: AlertSettings = AlertSettings(),
+        pagesWaitingOnOwner: Bool? = nil
     ) -> [IncidentEffect] {
         var effects: [IncidentEffect] = []
         for alert in IncidentAlert.allCases where alert != .noContact {
-            switch evaluate(alert, status, phoneFreeBytes, settings) {
+            switch evaluate(alert, status, phoneFreeBytes, settings, pagesWaitingOnOwner) {
             case .active where !notified.contains(alert):
                 notified.insert(alert)
                 effects.append(.post(alert))
@@ -117,7 +119,8 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
     }
 
     private func evaluate(
-        _ alert: IncidentAlert, _ status: CaptureStatus, _ phoneFree: Int64?, _ settings: AlertSettings
+        _ alert: IncidentAlert, _ status: CaptureStatus, _ phoneFree: Int64?, _ settings: AlertSettings,
+        _ pagesWaitingOnOwner: Bool?
     ) -> Evidence {
         let incidents = status.incidents
         switch alert {
@@ -138,14 +141,9 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
             }
             if case .caughtUp = status.sync { return .recovered }
         case .integrity:
-            // ponytail: latched until an owner resolution flow exists; the store keeps the evidence.
-            let integrity = incidents.contains {
-                switch $0 {
-                case .integrityConflict, .encryptedAudio, .undecodablePage: true
-                default: false
-                }
-            }
-            if integrity { return .active }
+            // The store's open incidents decide: once the owner resolved them all it clears, so the next one alerts.
+            if let pagesWaitingOnOwner { return pagesWaitingOnOwner ? .active : .recovered }
+            if incidents.contains(where: \.holdsPages) { return .active }
         case .pendantStorageLow:
             guard settings.lowPendantStorage, let fraction = status.storage?.value.freeFraction else { break }
             let free = fraction * 100

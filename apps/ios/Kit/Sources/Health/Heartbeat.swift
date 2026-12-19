@@ -92,6 +92,36 @@ public struct Heartbeat: Codable, Sendable, Equatable {
         var lastAt: Date?
     }
 
+    /// Why speech may be late reaching the server, as facts for Life to explain: codes and counts, never error text.
+    public struct Uploads: Codable, Sendable, Equatable {
+        /// Kept speech stored on the phone the server doesn't have yet.
+        public var unsentSeconds: Double
+        /// The last upload failed (other than the network) and the next run tries again.
+        public var failing: Bool
+        /// The server's HTTP status for that failure; absent when the phone itself failed (its disk, its store).
+        public var lastErrorStatus: Int?
+        /// How far the phone's analysis reaches, and where its newest stored audio ends: apart when analysis is behind.
+        public var heardThrough: Date?
+        public var storedThrough: Date?
+        /// Audio analysis jobs out of tries; each launch gives each one more.
+        public var failedJobs: Int
+        /// False while Low Power Mode or heat holds back analysis and every speech upload.
+        public var heavyWorkAllowed: Bool
+
+        public init(
+            unsentSeconds: Double, failing: Bool, lastErrorStatus: Int?, heardThrough: Date?, storedThrough: Date?,
+            failedJobs: Int, heavyWorkAllowed: Bool
+        ) {
+            self.unsentSeconds = unsentSeconds
+            self.failing = failing
+            self.lastErrorStatus = lastErrorStatus
+            self.heardThrough = heardThrough
+            self.storedThrough = storedThrough
+            self.failedJobs = failedJobs
+            self.heavyWorkAllowed = heavyWorkAllowed
+        }
+    }
+
     public var id: UUID
     public var reason: Reason
     public var observedAt: Date
@@ -111,12 +141,15 @@ public struct Heartbeat: Codable, Sendable, Equatable {
     /// A Focus is on, and a phone call is connected, so Life holds what can wait (nil: not allowed to know).
     var focus: Bool?
     var onCall: Bool?
+    /// `nil` before the uploader first reported.
+    var uploads: Uploads?
 
     public init(
         id: UUID = UUID(), reason: Reason, at now: Date, build: BuildInfo, status: CaptureStatus, connectionSince: Date,
         lastContact: Date?, phone: Phone, wakeLog: WakeLog, timeZone: TimeZone = .current, focus: Bool? = nil,
-        onCall: Bool? = nil
+        onCall: Bool? = nil, uploads: Uploads? = nil
     ) {
+        self.uploads = uploads
         self.focus = focus
         self.onCall = onCall
         self.id = id
@@ -307,13 +340,5 @@ extension CaptureIncident {
 
     var isWriteFailure: Bool {
         if case .storageWriteFailed = self { true } else { false }
-    }
-
-    /// An incident whose pages wait for the owner's choice: on the Pendant for a conflict, on the phone when held.
-    var holdsPages: Bool {
-        switch self {
-        case .integrityConflict, .encryptedAudio, .undecodablePage: true
-        default: false
-        }
     }
 }
