@@ -39,25 +39,23 @@ const HIS_WORDS =
 
 /**
  * A shared write's first line through the agent tool server of an agent in `role`, by the roles whose agent tool server
- * lists it (`allowedAgentRoles`) and whether it requires his words (`hasSaid`: an optional `said`, like a card's, is the
- * main session's alone and its own description says so): who may call it, on whose words.
+ * lists it (`allowedAgentRoles`) and its `said`: the main session passes his words wherever a write takes them; a worker
+ * quotes its assignment's words only where `said` is required (a card's optional `said` is the main session's alone).
  */
 function roleLineOf(
   roles: readonly AgentToolRole[],
   role: AgentToolRole,
-  hasSaid: boolean
+  said: z.ZodType | undefined
 ) {
   if (roles.length === 1 && roles[0] === "main") {
     return `The main session only, ${HIS_WORDS}: `;
   }
-  if (!hasSaid) {
-    return "";
+  if (role === "main" && said !== undefined) {
+    return `The main session, ${HIS_WORDS}: `;
   }
-  const lines: Partial<Record<AgentToolRole, string>> = {
-    main: `The main session, ${HIS_WORDS}: `,
-    worker: "In `said`, quote the owner's words this assignment was given: ",
-  };
-  return lines[role] ?? "";
+  return role === "worker" && said?.isOptional() === false
+    ? "In `said`, quote the owner's words this assignment was given: "
+    : "";
 }
 
 /**
@@ -208,11 +206,7 @@ export function registeredAgentToolServer(
    */
   const sharedWithAgentTools = (w: SharedWrite<z.ZodObject>) => {
     const input = inputAt(w.input, w.agentTool);
-    const roleLine = roleLineOf(
-      w.allowedAgentRoles,
-      role,
-      input.shape.said?.isOptional() === false
-    );
+    const roleLine = roleLineOf(w.allowedAgentRoles, role, input.shape.said);
     const [line, page] = saysOf(w.says);
     return agentTool({
       access: "write",
