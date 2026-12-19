@@ -186,7 +186,7 @@ promotion|admissions` are the kill switches.
 | 17 Dec | A promotion approval reviews only verifier changes since an already approved ancestor. | #3450 |
 | 18 Dec | Speed over polish: merge on a clear review, minor findings go to follow-ups. Building phase: delete legacy without asking. | the owner, in the T3 cutover thread |
 | 19 Dec | Main may be red. Value merged fast wins over a green main; the promoter and its repairs keep production verified. | the owner, this page |
-| 19 Dec | A failed batch is repaired on its own snapshot; main keeps moving. Its recheck is that snapshot plus its fixes picked from main, and production folds back into main after. | `plan/2026-12-19-pinned-batch-repair.md` D1-D8 |
+| 19 Dec | The owner: keep merging on main at full speed; a failed batch is fixed on its own until it is promoted, the rest repaired in the background. A failed batch is repaired on its own snapshot; main keeps moving. Its recheck is that snapshot plus its fixes picked from main, and production folds back into main after. | `plan/2026-12-19-pinned-batch-repair.md` D1-D8 |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

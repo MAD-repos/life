@@ -47,9 +47,9 @@ round fixed all its causes and still hit the 4-round cap twice.
 - **D7 · Agent.** The coordinator's brief: reproduce on the pinned candidate, land each fix on main as its own
   commit, self-contained on the pin (no helper main added since), and report the main commit that fixes a cause even
   when another builder landed it.
-- **D8 · Agent (plan review).** Bootstrap: production runs its own promoter, so this change takes over through the
-  documented bootstrap (`docs/releasing.md`, "Bootstrap"): `step` from a clean worktree at the reviewed main commit,
-  which repairs today's stuck batch by picks and promotes it.
+- **D8 · Agent.** No bootstrap run: v0.12.1 was promoted by the old path at 13:56 on 19 Dec, so this change reaches
+  production through the next ordinary batch. The documented bootstrap (`docs/releasing.md`, "Bootstrap") stays the
+  way out if production sticks again before then.
 
 ## Milestones
 
