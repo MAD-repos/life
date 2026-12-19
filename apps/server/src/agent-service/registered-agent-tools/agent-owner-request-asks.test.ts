@@ -91,7 +91,7 @@ test("an agent's card is refused without `ask` or `recommended`, or with a `reco
 });
 
 // Regression case `card-drop-for-good`: his card offered only "Send it" and "Not now" (a put-off), so nothing dropped it.
-test("a card with no plain no gets Life's Drop; one whose asker gave its no (by icon or id) gets none", async () => {
+test("a card with no plain no gets Life's Drop; one whose asker gave its no (by its drop icon, never its id) gets none", async () => {
   const { agent, agentService } = setupWorker();
   const optionsOf = async (
     options: { icon?: "later" | "no"; id: string; label: string }[]
@@ -125,7 +125,7 @@ test("a card with no plain no gets Life's Drop; one whose asker gave its no (by 
       { id: "go", label: "Go" },
       { id: "decline", label: "No thanks" },
     ])
-  ).toEqual(["go", "decline"]);
+  ).toEqual(["go", "decline", "drop"]);
   expect(
     await optionsOf([
       { id: "keep", label: "Keep" },
@@ -166,7 +166,7 @@ test("a plan is an optional body of any card: its steps and what they were gathe
   const d = agentQuestionsNow().find((x) => x.id === id);
   expect(d && submittedRequestOf(d)).toMatchObject({
     gathered: { text: "From Kit's quote and two others" },
-    options: [{ id: "go" }, { id: "no" }],
+    options: [{ id: "go" }, { id: "no" }, { id: "drop" }],
     plan,
   });
   await expect(
@@ -393,7 +393,8 @@ test("a matter whose card lapsed unanswered is asked again, by any agent, only o
 test("a matter whose card he dropped is asked again, by another agent, only once one of its sources changed: neither his edit nor `changed` is enough", async () => {
   const { ask, first, found, newSource, second } = await depositMatter();
   using _found = found;
-  await answerSubmittedRequest((await ask(first)).id, ["no"]);
+  // His Drop: Life's own, on a card whose asker gave no plain no.
+  await answerSubmittedRequest((await ask(first)).id, ["drop"]);
   for (const changed of [undefined, ["edit:words"], ["deadline"]]) {
     // biome-ignore lint/performance/noAwaitInLoops: `withMatters` holds one view at a time
     await expect(ask(second, { changed })).rejects.toThrow(
