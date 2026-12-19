@@ -50,15 +50,15 @@ function fakeModel() {
       choices: [{ delta, finish_reason: finish, index: 0 }],
       id: "c",
       object: "chat.completion.chunk",
-      ...(finish !== null
-        ? {
+      ...(finish === null
+        ? {}
+        : {
             usage: {
               completion_tokens: 1,
               prompt_tokens: 10,
               total_tokens: 11,
             },
-          }
-        : {}),
+          }),
     })}\n\n`;
   const server = Bun.serve({
     async fetch(req) {
