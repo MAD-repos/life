@@ -1,6 +1,6 @@
+import { readFileSync } from "node:fs";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
-import { readFileSync } from "node:fs";
 
 import { swiftCommand } from "./swift-baseline";
 
