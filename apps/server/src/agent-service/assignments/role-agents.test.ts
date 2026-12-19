@@ -1,43 +1,24 @@
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  setSystemTime,
-  test,
-} from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   agentInRole,
   agentOf,
-  currentAssignmentOf,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  parkedSessionOf,
-  runtimeFallbackOf,
-} from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
-import { setSettings, settings } from "../../core/settings";
+import { setSettings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { AgentChange } from "../../records/registered-agent";
-import { writeRuntimeBlocks } from "../moves/agent-moves";
 import { movedLinesOf } from "../moves/moved-lines";
-import {
-  applyRuntimeFallbackIfNeeded,
-  returnFromFallbacks,
-  runtimeFor,
-  startBlockOf,
-  switchAgentRuntime,
-} from "../runtimes/runtime-fallback";
+import { runtimeFor, startBlockOf } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-agent-service";
+import { wakeDue } from "../wakes/wake-due";
 import { readMainBrief } from "./agent-packet";
 import { insertAgent, openAssignment } from "./assignment-writes";
 import {
@@ -57,9 +38,8 @@ beforeAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
     agentService: {
-      defaultRuntime: "pi",
-      roleRuntimes: { main: "claude" },
-      runtimes: {},
+      defaultSelection: { instanceId: "pi", model: "default" },
+      roleSelections: { main: { instanceId: "claude", model: "default" } },
     },
   });
   agentService = {
@@ -73,11 +53,11 @@ afterAll(() => {
   setSettings({ agentService: null });
 });
 
-test("a role takes its own runtime from the settings, and workers take the agent service's default", async () => {
-  // Claude not driven: main still starts, pi being able to run (`startBlockOf`).
-  expect(
-    await roleStartBlockOf(agentService, "main", () => "")
-  ).toBeUndefined();
+test("a role takes its own selection from the settings, and workers take the agent service's default", async () => {
+  // Claude not driven: main refuses visibly, never another runtime in its place.
+  expect(await roleStartBlockOf(agentService, "main", () => "")).toBe(
+    "claude is not an instance the agent service runs: pick another in Settings › Agents"
+  );
   agentService.runtimes.claude = fakeRuntime().runtime;
   roleAssignmentOf(agentService, "main", "answer his words", undefined);
   expect(agentInRole(agentService.db, "main")?.runtime).toBe("claude");
@@ -149,7 +129,7 @@ test("a standing role's session is titled by its role until he names it; a namel
   expect(workerTitle).not.toContain("secret worker brief");
 });
 
-test("case agent-service-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
+test("case agent-service-runtime-selector-isolation: the main session uses readMainBrief and the effort of its options; runtimeFor looks up registered runtimes only", () => {
   const a = agentInRole(agentService.db, "main");
   const { id: workerId } = insertAgent(agentService.db, {
     brief: "worker brief",
@@ -160,13 +140,15 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
     throw new Error("no agents");
   }
   expect(sessionAgentFor(agentService.db, a)).toMatchObject({
-    effort: "low",
     isMainSession: true,
     rules: readMainBrief(),
   });
-  expect(
-    sessionAgentFor(agentService.db, { ...a, effort: "high" }).effort
-  ).toBe("high");
+  const high = sessionAgentFor(agentService.db, {
+    ...a,
+    options: JSON.stringify([{ id: "effort", value: "high" }]),
+  });
+  expect(high.effort).toBe("high");
+  expect(high.selection.options).toEqual([{ id: "effort", value: "high" }]);
   expect(sessionAgentFor(agentService.db, w).isMainSession).toBeUndefined();
   expect(runtimeFor(agentService, a.runtime)).toBe(
     agentService.runtimes[a.runtime]
@@ -174,274 +156,61 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
-test("a fresh install, no runtime or AI provider in its settings: main and every worker runs on pi; with Codex as his AI, on Codex", () => {
-  const { engine } = settings();
-  setSettings({ agentService: { runtimes: {} }, engine: null });
+test("a fresh install with no agent choice: no main session stands and a start is refused visibly; an unknown instance refuses too", async () => {
+  setSettings({ agentService: {} });
   const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
   standUp(agentService, "main", "answer his words");
-  expect(agentInRole(db, "main")?.runtime).toBe("pi");
-  expect(runtimeOf({})).toBe("pi");
-  // No runtime set: the agent service follows his AI provider when it is Claude or Codex (`runtimeOfEngine`).
-  setSettings({ engine: "codex" });
-  expect(runtimeOf({ role: "main" })).toBe("codex");
+  expect(agentInRole(db, "main")).toBeNull();
+  expect(runtimeOf({})).toBeUndefined();
+  expect(roleAssignmentOf(agentService, "main", "answer his words", undefined)).toMatchObject({
+    why: expect.stringContaining("no agent choice is set"),
+  });
+  expect(await startBlockOf(agentService, {})).toContain("no agent choice is set");
+  expect(await startBlockOf(agentService, { runtime: "unknownInstance" })).toBe(
+    "unknownInstance is not an instance the agent service runs: pick another in Settings › Agents"
+  );
   setSettings({
     agentService: {
-      defaultRuntime: "pi",
-      roleRuntimes: { main: "claude" },
-      runtimes: {},
+      defaultSelection: { instanceId: "pi", model: "default" },
+      roleSelections: { main: { instanceId: "claude", model: "default" } },
     },
-    engine: engine ?? null,
   });
 });
 
-test("a runtime that can't run: a start goes on pi; an agent with no session takes pi, once; one with a session stays", async () => {
-  const claude = fakeRuntime();
+// Cases fallback-keeps-model and old-move-not-fallback, under the owner's 19 Dec 2026 ruling (no fallback): his chosen
+// model and options are never lost to a blocked instance, and no turn is ever told it came back from a fallback.
+test("fallback-keeps-model: a blocked instance stays blocked, never another in its place, his model and options kept", async () => {
+  const codex = fakeRuntime();
+  codex.blocked = "codex is signed out";
   const pi = fakeRuntime();
   const d: AgentService = {
     db: agentService.db,
-    runtimes: { claude: claude.runtime, pi: pi.runtime },
+    runtimes: { codex: codex.runtime, pi: pi.runtime },
   };
-  claude.blocked = "claude is not signed in";
-  expect(await startBlockOf(d, { runtime: "claude" })).toBeUndefined();
-  const { id: fresh } = insertAgent(d.db, {
-    brief: "fix what went wrong",
-    model: "opus",
-    runtime: "claude",
+  expect(await startBlockOf(d, { runtime: "codex" })).toBe(codex.blocked);
+  const options = [{ id: "reasoningEffort", value: "high" }];
+  const { id } = insertAgent(d.db, {
+    brief: "a task",
+    model: "made-up-model",
+    options,
+    runtime: "codex",
   });
-  const { id: kept } = insertAgent(d.db, {
-    brief: "a project",
-    runtime: "claude",
-  });
-  seeding(d.db).run("update agent set session = 'ses_kept' where id = ?", [
-    kept,
-  ]);
-  const asked: string[] = [];
-  const block = (r: string) => {
-    asked.push(r);
-    return d.runtimes[r]?.block() ?? Promise.resolve(undefined);
-  };
-  const a = agentOf(d.db, fresh);
-  expect(a && (await applyRuntimeFallbackIfNeeded(d, a, block))).toMatchObject({
-    model: null,
-    runtime: "pi",
-  });
-  expect(agentOf(d.db, fresh)).toMatchObject({ model: null, runtime: "pi" });
-  // Already on pi: nothing asked again.
-  const after = agentOf(d.db, fresh);
-  asked.length = 0;
-  expect(after && (await applyRuntimeFallbackIfNeeded(d, after, block))).toBe(
-    after
-  );
-  expect(asked).toEqual([]);
-  // A session can't change runtime: it stays, blocked.
-  const k = agentOf(d.db, kept);
-  expect(k && (await applyRuntimeFallbackIfNeeded(d, k))).toBe(k);
-  // pi can't run either: nothing gained, it stays, and a start says both.
-  pi.blocked = "pi needs OPENROUTER_API_KEY";
-  const { id: other } = insertAgent(d.db, {
-    brief: "another",
-    runtime: "claude",
-  });
-  const o = agentOf(d.db, other);
-  expect(o && (await applyRuntimeFallbackIfNeeded(d, o))).toBe(o);
-  // runtime-fallback-waits-for-move (#1314): his switch committed, its first turn not begun: never re-pointed mid-move.
-  pi.blocked = undefined;
-  const { id: moving } = insertAgent(d.db, {
-    brief: "moved",
-    runtime: "claude",
-  });
-  seeding(d.db).run(
-    "insert into move (ask, agent_id, to_runtime, asked_at) values ('ask_move', ?, 'claude', '2026-12-06T10:00:00Z')",
-    [moving]
-  );
-  seeding(d.db).run(
-    "insert into agent_change (ask, applied_at) values ('ask_move', '2026-12-06T10:00:00Z')"
-  );
-  const m = agentOf(d.db, moving);
-  expect(m && (await applyRuntimeFallbackIfNeeded(d, m, block))).toBe(m);
-  pi.blocked = "pi needs OPENROUTER_API_KEY";
-  expect(await startBlockOf(d, { runtime: "claude" })).toBe(
-    "claude is not signed in; pi: pi needs OPENROUTER_API_KEY"
-  );
-});
-
-test("an agent on pi by the fallback goes back home once its runtime runs, between turns, its pi session parked; his move elsewhere ends the fallback", async () => {
-  const claude = fakeRuntime();
-  const pi = fakeRuntime();
-  const d: AgentService = {
-    db: agentService.db,
-    runtimes: { claude: claude.runtime, pi: pi.runtime },
-  };
-  claude.blocked = "claude is not signed in";
-  const { id } = insertAgent(d.db, { brief: "a fallback", runtime: "claude" });
-  const a = agentOf(d.db, id);
-  await (a && applyRuntimeFallbackIfNeeded(d, a));
-  expect(runtimeFallbackOf(d.db, id)).toBe("claude");
-  // Its pi session, idle between turns.
-  seeding(d.db).run("update agent set session = 'ses_pi' where id = ?", [id]);
-  seeding(d.db).run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
-    [id, clock().toISOString()]
-  );
-  pi.sessions.set("ses_pi", { running: false });
-  // Unchecked or still blocked: it stays on pi.
-  seeding(d.db).run("delete from runtime_block");
-  await returnFromFallbacks(d);
-  await writeRuntimeBlocks(d);
-  await returnFromFallbacks(d);
-  expect(agentOf(d.db, id)).toMatchObject({ runtime: "pi", session: "ses_pi" });
-  // Claude runs again: home, a fresh session at its next wake, the pi one parked.
-  claude.blocked = undefined;
-  await writeRuntimeBlocks(d);
-  await returnFromFallbacks(d);
-  expect(agentOf(d.db, id)).toMatchObject({ runtime: "claude", session: null });
-  expect(runtimeFallbackOf(d.db, id)).toBeNull();
-  expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
-  // Its fallback pi session is stopped on return (life#2681).
-  expect(pi.stopped).toEqual(["ses_pi"]);
-});
-
-// fallback-keeps-model (round 4, gap 1): pi can't run his chosen model, so the fallback clears it; the trip home
-// restores the model and effort he chose, none of a parked session being reused.
-test("fallback-keeps-model: an agent on his chosen model falls back to pi and comes home on that model and effort", async () => {
-  const claude = fakeRuntime();
-  const pi = fakeRuntime();
-  const d: AgentService = {
-    db: agentService.db,
-    runtimes: { claude: claude.runtime, pi: pi.runtime },
-  };
-  claude.blocked = "claude is not signed in";
-  const { id } = insertAgent(d.db, { brief: "his model", runtime: "claude" });
-  seeding(d.db).run(
-    "update agent set model = 'opus', effort = 'high' where id = ?",
-    [id]
-  );
-  const a = agentOf(d.db, id);
-  expect(await (a && applyRuntimeFallbackIfNeeded(d, a))).toMatchObject({
-    effort: null,
-    model: null,
-    runtime: "pi",
-  });
-  expect(agentOf(d.db, id)).toMatchObject({ effort: null, model: null });
-  claude.blocked = undefined;
-  await writeRuntimeBlocks(d);
-  await returnFromFallbacks(d);
+  openAssignment(d, id, { openedBy: "owner", said: "Test: do it" });
+  await wakeDue(d);
   expect(agentOf(d.db, id)).toMatchObject({
-    effort: "high",
-    model: "opus",
-    runtime: "claude",
+    model: "made-up-model",
+    options: JSON.stringify(options),
+    runtime: "codex",
   });
+  expect(pi.said).toEqual([]);
+  expect(codex.said).toEqual([]);
 });
 
-// The trip home tells the first turn back home which runtime ran it meanwhile; later turns are not told.
-test("the first turn back home is told which runtime ran it and to check the workspace; later turns are not", async () => {
-  const claude = fakeRuntime();
-  const pi = fakeRuntime();
-  const d: AgentService = {
-    db: agentService.db,
-    runtimes: { claude: claude.runtime, pi: pi.runtime },
-  };
-  claude.blocked = "claude is not signed in";
-  const { id } = insertAgent(d.db, { brief: "a trip home", runtime: "claude" });
-  openAssignment(d, id, { openedBy: "owner" });
-  const a = agentOf(d.db, id);
-  await (a && applyRuntimeFallbackIfNeeded(d, a));
-  seeding(d.db).run("update agent set session = 'ses_trip' where id = ?", [id]);
-  seeding(d.db).run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', '', ?)",
-    [id, clock().toISOString()]
-  );
-  pi.sessions.set("ses_trip", { running: false });
-  claude.blocked = undefined;
-  await writeRuntimeBlocks(d);
-  await returnFromFallbacks(d);
-  const home = agentOf(d.db, id);
-  const s = currentAssignmentOf(d.db, id);
-  if (!(home && s)) {
-    throw new Error("no agent or assignment");
-  }
-  const told = movedLinesOf(d, null, home).join("\n");
-  expect(told).toContain("you are back on it from pi");
-  expect(told).toContain("read `git status` and `git diff` first");
-  // A session stored without a link: none said.
-  expect(told).toContain("where you stood.");
-  // A first turn back two days on, after a long wait, is still told.
-  setSystemTime(new Date(clock().getTime() + 2 * 24 * 60 * 60 * 1000));
-  try {
-    expect(movedLinesOf(d, null, home).join("\n")).toContain(
-      "you are back on it from pi"
-    );
-  } finally {
-    setSystemTime();
-  }
-  // A second fallback's first pi turn gets the workspace check, never "back on it from pi".
-  const again = movedLinesOf(d, null, {
-    ...home,
-    runtime: "pi",
-    session: null,
-  }).join("\n");
-  expect(again).not.toContain("back on it");
-  expect(again).toContain("read `git status` and `git diff` first");
-  // Its first session home started: nothing more told.
-  seeding(d.db).run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",
-    [id, new Date(clock().getTime() + 1000).toISOString()]
-  );
-  expect(movedLinesOf(d, null, { ...home, session: null })).toEqual([]);
-});
-
-// old-move-not-fallback (life#2187): only the trip home parks `'fallback'`; his move's switch parks `'runtime'`, and the
-// agent's first turn on its new runtime is never told it is back from a fallback, however old that move.
-test("old-move-not-fallback: a switch at his word is never told as a trip home; the trip home parks 'fallback'", async () => {
-  const claude = fakeRuntime();
-  const pi = fakeRuntime();
-  const d: AgentService = {
-    db: agentService.db,
-    runtimes: { claude: claude.runtime, pi: pi.runtime },
-  };
-  const { id } = insertAgent(d.db, { brief: "a moved one", runtime: "claude" });
-  openAssignment(d, id, { openedBy: "owner" });
-  seeding(d.db).run("update agent set session = 'ses_claude' where id = ?", [
-    id,
-  ]);
-  seeding(d.db).run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_claude', '', ?)",
-    [id, clock().toISOString()]
-  );
-  d.db.transaction(() => switchAgentRuntime(d.db, id, "pi", null))();
-  const moved = agentOf(d.db, id);
-  const s = currentAssignmentOf(d.db, id);
-  if (!(moved && s)) {
-    throw new Error("no agent or assignment");
-  }
-  expect(movedLinesOf(d, null, moved)).toEqual([]);
-  // The trip home parks its pi session `'fallback'`, still reusable by a switch back.
-  seeding(d.db).run(
-    "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', ?)",
-    [id, clock().toISOString()]
-  );
-  seeding(d.db).run("update agent set session = 'ses_pi' where id = ?", [id]);
-  seeding(d.db).run(
-    "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
-    [id, new Date(clock().getTime() + 1000).toISOString()]
-  );
-  pi.sessions.set("ses_pi", { running: false });
-  await writeRuntimeBlocks(d);
-  await returnFromFallbacks(d);
-  expect(
-    d.db
-      .query<{ why_ended: string }, [string]>(
-        "select why_ended from session where ref = ?"
-      )
-      .get("ses_pi")?.why_ended
-  ).toBe("fallback");
-  expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
-  const home = agentOf(d.db, id);
-  expect(movedLinesOf(d, null, home ?? moved).join("\n")).toContain(
-    "you are back on it from pi"
-  );
+test("old-move-not-fallback: a turn is told only of a move at his word, never of a trip home", () => {
+  expect(movedLinesOf(agentService, null)).toEqual([]);
+  expect(movedLinesOf(agentService, "ask_unknown")).toEqual([]);
 });
 
 // The loop guard (`roleStartBlockOf` for `"worker"`): a worker whose first turn never began is not registered again until a newer
@@ -481,26 +250,6 @@ test("an ended worker that never began blocks a new one until an ask newer than 
   ).toBeUndefined();
 });
 
-describe("codex parity", () => {
-  it("codex-block-stays-visible: even a new agent never switches to pi", async () => {
-    const codex = fakeRuntime();
-    codex.blocked = "codex is signed out";
-    const d: AgentService = {
-      db: agentService.db,
-      runtimes: { codex: codex.runtime, pi: fakeRuntime().runtime },
-    };
-    expect(await startBlockOf(d, { runtime: "codex" })).toBe(codex.blocked);
-    const { id } = insertAgent(d.db, { brief: "a task", runtime: "codex" });
-    const fresh = agentOf(d.db, id);
-    expect(
-      fresh && (await applyRuntimeFallbackIfNeeded(d, fresh))
-    ).toMatchObject({
-      runtime: "codex",
-    });
-    expect(agentOf(d.db, id)?.runtime).toBe("codex");
-  });
-});
-
 test("effectless standing owner instructions reach both main-session and matter worker sessions via inForce", () => {
   rmSync(INSTRUCTIONS, { force: true });
   try {
@@ -509,6 +258,7 @@ test("effectless standing owner instructions reach both main-session and matter 
       scope: "all",
       text: "Whenever Test asks for code changes, follow Test's coding workflow",
     });
+    standUp(agentService, "main", "answer his words");
     const main = agentInRole(agentService.db, "main");
     const { id: workerId } = insertAgent(agentService.db, {
       brief: "Handle matter work",

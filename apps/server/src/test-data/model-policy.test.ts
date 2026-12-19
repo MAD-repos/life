@@ -10,16 +10,11 @@ import { PROCESSING_STEPS } from "../host/night/processing-steps";
 // biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
 import * as spending from "../host/outputs/spending";
 import { reserved, spareQuota } from "../memory/runs/schedule";
-import {
-  billingBasisOf,
-  engineOfRuntime,
-  PROVIDERS,
-  runtimeOfEngine,
-} from "../models/llm";
+import { billingBasisOf, PROVIDERS } from "../models/llm";
 import { TIERS } from "../models/model-call";
 import { claudeQuotaOf } from "../models/providers/claude";
 
-test("provider registration supplies every tier, spend basis and runtime without caller branches", (): void => {
+test("provider registration supplies every tier and spend basis without caller branches", (): void => {
   expect(Object.keys(PROVIDERS).sort()).toStrictEqual(
     [...Engine.options].sort()
   );
@@ -31,19 +26,13 @@ test("provider registration supplies every tier, spend basis and runtime without
     expect(provider.integration).toBeDefined();
   }
   expect(billingBasisOf("unknown")).toBeUndefined();
-  expect(runtimeOfEngine()).toBe("pi");
-  expect(engineOfRuntime()).toBeUndefined();
-  expect(engineOfRuntime("claude")).toBe("claude");
-  expect(engineOfRuntime("pi")).toBeUndefined();
   const before = PROVIDERS.allmodels;
   PROVIDERS.allmodels = {
     ...before,
     basis: "estimatedListPriceCost",
-    runtime: "codex",
   };
   try {
     expect(billingBasisOf("allmodels")).toBe("estimatedListPriceCost");
-    expect(runtimeOfEngine("allmodels")).toBe("codex");
   } finally {
     PROVIDERS.allmodels = before;
   }

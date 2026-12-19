@@ -248,7 +248,7 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
 
 test("what his agents did beyond reading is an act, with the words he gave its assignment; an act no turn holds is not", () => {
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: { defaultSelection: { instanceId: "claude", model: "default" } },
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
@@ -323,7 +323,7 @@ test("what his agents did beyond reading is an act, with the words he gave its a
 
 test("acts-keep-their-turn: an act a runtime's hook named by its own session id (Claude's session, Codex's thread) is found through the T3 thread it ran in", () => {
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: { defaultSelection: { instanceId: "claude", model: "default" } },
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });

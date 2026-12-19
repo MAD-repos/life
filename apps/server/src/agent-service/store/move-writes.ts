@@ -55,14 +55,14 @@ export const markMoveCompleted = (
     ask,
   ]);
 
-/** Records the origin runtime/model/effort/session/link on runtime-switch move `ask` at commit. */
+/** Records the origin runtime/model/options/session/link on runtime-switch move `ask` at commit. */
 export const recordMoveRuntimeOrigin = (
   db: Database,
   ask: string,
   from: {
-    effort: string | null;
     link: string | null;
     model: string | null;
+    options: string | null;
     runtime: string;
     session: string | null;
   },
@@ -70,8 +70,8 @@ export const recordMoveRuntimeOrigin = (
 ) =>
   runWrite(
     db,
-    "update move set from_runtime = ?, from_model = ?, from_effort = ?, from_session = ?, from_link = ?, moved_at = ? where ask = ?",
-    [from.runtime, from.model, from.effort, from.session, from.link, at, ask]
+    "update move set from_runtime = ?, from_model = ?, from_options = ?, from_session = ?, from_link = ?, moved_at = ? where ask = ?",
+    [from.runtime, from.model, from.options, from.session, from.link, at, ask]
   );
 
 /** Rolls back a runtime-switch move: restores `agent`, `matter_work.session`, `session` rows, and marks current assignment due now. */
@@ -82,9 +82,9 @@ export function rollbackRuntimeMove(
   reason: string
 ) {
   setAgentRuntime(db, m.agent_id, m.from_runtime ?? "", {
-    effort: m.from_effort,
     link: m.from_link,
     model: m.from_model,
+    options: m.from_options,
     ref: m.from_session,
   });
   runWrite(

@@ -22,10 +22,11 @@ import {
   addAgent,
   addAssignment,
   recordNativeSessions,
-  recordRuntimeFallback,
   switchAgentSession,
 } from "./agent-session-writes";
 import { claimTurn, rollbackUnbegunTurn } from "./turn-writes";
+
+const OPTIONS = JSON.stringify([{ id: "effort", value: "high" }]);
 
 const openMemoryAgentService = () => {
   const db = new Database(":memory:");
@@ -40,11 +41,11 @@ test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agen
     addAgent(db, {
       brief: "Worker",
       createdAt: at,
-      effort: "high",
       folder: "/tmp/agt_1",
       id: "agt_1",
       model: "opus",
       name: null,
+      options: OPTIONS,
       role: null,
       runtime: "claude",
     });
@@ -64,43 +65,30 @@ test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agen
     db.run(
       "update agent set session = 'ses_old', link = 'link_old' where id = 'agt_1'"
     );
-    recordRuntimeFallback(
-      db,
-      { effort: "high", id: "agt_1", model: "opus", runtime: "claude" },
-      "pi",
-      at
-    );
-    expect(matterWorkOf(db, "matter_1")?.session).toBeNull();
+    expect(matterWorkOf(db, "matter_1")?.session).toBe("ses_old");
 
     switchAgentSession(db, {
       agentId: "agt_1",
       at: "2026-12-10T02:00:00.000Z",
-      effort: "high",
       model: "opus",
-      parkedAs: "fallback",
+      options: OPTIONS,
       reusable: null,
-      runtime: "claude",
+      runtime: "studio",
     });
     expect(agentOf(db, "agt_1")).toMatchObject({
-      effort: "high",
       model: "opus",
-      runtime: "claude",
+      options: OPTIONS,
+      runtime: "studio",
       session: null,
     });
+    expect(matterWorkOf(db, "matter_1")?.session).toBeNull();
     expect(
       db
         .query<{ why_ended: string | null }, []>(
           "select why_ended from session where ref = 'ses_old'"
         )
         .get()?.why_ended
-    ).toBe("fallback");
-    expect(
-      db
-        .query<{ n: number }, []>(
-          "select count(*) as n from runtime_fallback where agent_id = 'agt_1'"
-        )
-        .get()?.n
-    ).toBe(0);
+    ).toBe("runtime");
   } finally {
     db.close();
   }
@@ -113,11 +101,11 @@ test("case agent-service-store-sql-ownership-core: markAssignmentDueNow preserve
     addAgent(db, {
       brief: "Worker",
       createdAt: at,
-      effort: null,
       folder: "/tmp/agt_2",
       id: "agt_2",
       model: null,
       name: null,
+      options: null,
       role: null,
       runtime: "pi",
     });

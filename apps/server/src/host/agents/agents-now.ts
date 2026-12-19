@@ -1,3 +1,4 @@
+import type { SelectionOption } from "../../core/model-selection";
 import type { Database } from "bun:sqlite";
 import {
   agentRowsOnMatter,
@@ -21,14 +22,13 @@ import {
   currentAssignmentOf,
   filtersOf,
   MAX_ACTIVE,
-  modelOf,
+  agentSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
   isWaitingSwitch,
   latestMoveOf,
   movePhaseOf,
   runtimeBlocksOf,
-  runtimeFallbackOf,
 } from "../../agent-service-reads/move-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import type { AgentRole } from "../../core/agent-role";
@@ -104,7 +104,6 @@ export interface AgentNow {
   amber: string[];
   /** Its quiet line's words (docs/glossary.md): what it said it does now; null before it gave one. */
   doing: string | null;
-  effort: string | null;
   /** When it said it expects the work done (ISO), with `doing`; null: not said. */
   eta: string | null;
   /** Whether it does its job, in plain words (`agentHealthOf`). */
@@ -119,11 +118,14 @@ export interface AgentNow {
   link: string | null;
   /** The matter he chose for its current assignment (`matter_id`), its whole subject when it has one; null: none. */
   matterId: string | null;
+  /** Its model (`agentSelectionOf`): its own, else its setting's on its instance; null: the instance's default. */
   model: string | null;
   /** The first line of its working document: what it took its subject to be. */
   notes: string;
   /** Why its first turn never began, when it did not (it was ended). */
   notStarted: string | null;
+  /** Its model's options, by T3's ids (`agentSelectionOf`); none: the model's defaults. */
+  options: SelectionOption[] | null;
   /** How it ended, when it did. */
   outcome: string | null;
   /** Its standing role (`main`), or null for any worker. */
@@ -289,14 +291,11 @@ function healthOf(
   now: number,
   f: Pick<HealthFacts, "amber" | "notStarted" | "status">
 ) {
-  const home = runtimeFallbackOf(db, a.id);
-  const homeBlock = home && around.blocks[home];
   const isActive = f.status === "running" || f.status === "waiting";
   return agentHealthOf(
     {
       ...f,
       failedInARow: failedInARowOf(db, a.id),
-      fellBack: homeBlock ? `${home} can't run (${homeBlock})` : null,
       runtime: a.runtime,
       runtimeBlock: around.blocks[a.runtime],
       waitingSince: isActive ? waitingSinceOf(db, a.id) : undefined,
@@ -350,6 +349,7 @@ function nowOf(
     { isForWakes, last, now, status }
   );
   const runtimeSwitch = switchOf(db, a.id, now);
+  const selection = agentSelectionOf(a);
   return {
     ...subject,
     health: healthOf(db, a, around, now, {
@@ -357,7 +357,6 @@ function nowOf(
       notStarted: subject.notStarted,
       status,
     }),
-    ...modelOf(a),
     id: a.id,
     lastTurn: last
       ? {
@@ -368,6 +367,8 @@ function nowOf(
         }
       : null,
     link: a.link,
+    model: selection.model,
+    options: selection.options ?? null,
     outcome: a.outcome,
     role: a.role,
     runtime: a.runtime,

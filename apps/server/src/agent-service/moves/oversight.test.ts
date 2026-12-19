@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   agentOf,
   currentAssignmentOf,
-  modelOf,
+  agentSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import {
@@ -51,8 +51,11 @@ test("his word starts a worker, named, in its own folder, with no role", async (
     role: null,
     status: "active",
   });
-  // The runtime's default model, from the agent service's settings, until his word changes it.
-  expect(a && modelOf(a)).toEqual({ effort: null, model: "test-model" });
+  // The default selection's model, from the agent service's settings, until his word changes it.
+  expect(a && agentSelectionOf(a)).toEqual({
+    instanceId: "claude",
+    model: "test-model",
+  });
   // Its own listening waits: the matter tests below wake only matters.
   seeding(agentService.db).run(
     "update assignment set wait_until = ? where agent_id = ?",
@@ -118,13 +121,14 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
   await applied({
     action: "change_model",
     agent,
-    effort: "high",
     model: "other",
+    options: [{ id: "effort", value: "high" }],
   });
   const changed = agentOf(agentService.db, agent);
-  expect(changed && modelOf(changed)).toEqual({
-    effort: "high",
+  expect(changed && agentSelectionOf(changed)).toEqual({
+    instanceId: "claude",
     model: "other",
+    options: [{ id: "effort", value: "high" }],
   });
 
   expect((await applied({ action: "resume", agent }))?.error).toBe(
@@ -350,7 +354,7 @@ test("the agent service off breaks no read: each says so, and his word is refuse
 });
 
 test("its store unreadable, the reads say so and the report still has its section", async () => {
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: {} });
   agentService.db.close();
   for (const f of ["", "-wal", "-shm"]) {
     rmSync(`${AGENT_SERVICE_STORE}${f}`, { force: true });

@@ -40,7 +40,6 @@ type LogKind =
   | "agent-service.net"
   | "agent-service.queued"
   | "agent-service.runtime"
-  | "agent-service.runtime_fallback"
   | "agent-service.session_open"
   | "agent-service.session_taken_back"
   | "agent-service.store_step"

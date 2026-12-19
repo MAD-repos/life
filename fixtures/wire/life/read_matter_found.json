@@ -6,7 +6,6 @@
     {
       "amber": [],
       "doing": null,
-      "effort": "medium",
       "eta": null,
       "health": {
         "verdict": "fine",
@@ -23,6 +22,12 @@
       "model": "model-one",
       "notes": "Gran's watch: the shop quotes by Friday.",
       "notStarted": null,
+      "options": [
+        {
+          "id": "effort",
+          "value": "medium"
+        }
+      ],
       "outcome": null,
       "role": null,
       "runtime": "claude",
@@ -35,7 +40,6 @@
     {
       "amber": [],
       "doing": null,
-      "effort": "medium",
       "eta": null,
       "health": {
         "verdict": "attention",
@@ -52,6 +56,12 @@
       "model": null,
       "notes": "Gran's watch: the shop quotes by Friday.",
       "notStarted": null,
+      "options": [
+        {
+          "id": "effort",
+          "value": "medium"
+        }
+      ],
       "outcome": null,
       "role": null,
       "runtime": "claude",

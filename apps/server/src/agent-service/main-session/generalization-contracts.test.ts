@@ -288,7 +288,7 @@ const setupFallbackAfterRestart = async () => {
   const t = setup();
   const { agentService, fake } = t;
   agentService.runtimes = { fake: fake.runtime, pi: fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
   const id = register(agentService, {
     brief: "Test: synthetic errand helper",
     runtime: "fake",

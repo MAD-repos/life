@@ -13,10 +13,12 @@ import {
   openAssignmentOfMatter,
   readCursor,
   runtimeOf,
+  selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
 import { AgentRole } from "../../core/agent-role";
+import { selectionKeyOf } from "../../core/model-selection";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
@@ -43,7 +45,11 @@ import {
 } from "../assignments/assignment-writes";
 import { standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
-import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
+import {
+  blockOf,
+  runtimeFor,
+  startBlockOf,
+} from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   closeOpenAssignment,
@@ -53,7 +59,6 @@ import {
 } from "../store/agent-service-writes";
 import {
   clearQuietLine,
-  clearRuntimeFallback,
   recordAgentChange,
   resumeAgent,
   stopAgent,
@@ -171,6 +176,9 @@ export function startOnHisWords(
   if (repeat !== undefined && repeat !== "") {
     return { id: repeat };
   }
+  if (!runtime) {
+    return { error: "no agent choice is set: pick one in Settings › Agents" };
+  }
   if (!runtimeFor(agentService, runtime)) {
     return {
       error: runtimeChoiceError(agentService),
@@ -186,10 +194,10 @@ export function startOnHisWords(
   }
   const id = register(agentService, {
     brief,
-    effort: c.effort,
     folder: c.folder,
     model: c.model,
     name: c.name,
+    options: c.options,
     runtime,
   });
   return { id };
@@ -217,8 +225,8 @@ const writeColumns = ({ db }: AgentService, id: string, c: AgentChange) =>
   c.action === "rename"
     ? updateAgentProfile(db, id, { name: c.name ?? null })
     : updateAgentProfile(db, id, {
-        effort: c.effort ?? null,
         model: c.model ?? null,
+        options: c.options ? JSON.stringify(c.options) : null,
       });
 
 /** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
@@ -500,43 +508,41 @@ export async function applyAgentChanges(agentService: AgentService) {
 }
 
 /**
- * His runtime setting for a standing role (`roleRuntimes`, else `defaultRuntime`: `runtimeOf`) followed (his word of 9 Dec
- * 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`), its standing agent is switched to it
- * as by his `hand_over` (one move, `setting:<role>:<runtime>:<at>`, its refusal kept), so a switch of his own away from
- * the setting is never undone. First seen, it is only recorded; on the runtime already, a fallback to it is kept.
+ * His selection setting for a standing role (`roleSelections`, else `defaultSelection`: `selectionOf`) followed (his word
+ * of 9 Dec 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`, its `selectionKeyOf`),
+ * its standing agent is switched to its instance as by his `hand_over` (one move, `setting:<role>:<instance>:<at>`, its
+ * refusal kept), so a switch of his own away from the setting is never undone; on that instance already, its model and
+ * options follow the setting at its next turn (`agentSelectionOf`). First seen, it is only recorded.
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const { db } = agentService;
   for (const role of AgentRole.options) {
-    const want = runtimeOf({ role });
+    const want = selectionOf({ role });
+    const wantKey = want ? selectionKeyOf(want) : "none";
     const seen = db
       .query<{ runtime: string }, [string]>(
         "select runtime from role_runtime_seen where role = ?"
       )
       .get(role)?.runtime;
-    if (seen === want) {
+    if (seen === wantKey) {
       continue;
     }
     const a = seen ? standingAgentOf(db, role) : undefined;
-    const isSwitch = a && a.runtime !== want;
+    const isSwitch = a && want && a.runtime !== want.instanceId;
     const blocked = isSwitch
       ? // biome-ignore lint/performance/noAwaitInLoops: a few roles, a runtime's block asked only on a change
-        await runtimeFor(agentService, want)?.block()
+        await blockOf(agentService, want.instanceId)
       : undefined;
     const done = db.transaction(() => {
-      upsertRoleRuntimeSeen(db, role, want, now());
-      if (!(a && isSwitch)) {
-        // The setting now names the runtime it fell back to: it stays there.
-        if (a) {
-          clearRuntimeFallback(db, a.id);
-        }
+      upsertRoleRuntimeSeen(db, role, wantKey, now());
+      if (!(a && want && isSwitch)) {
         return null;
       }
-      const ask = `setting:${role}:${want}:${now()}`;
+      const ask = `setting:${role}:${want.instanceId}:${now()}`;
       const r = recordReassignmentOrRuntimeSwitch(
         agentService,
         ask,
-        { action: "hand_over", agent: a.id, runtime: want },
+        { action: "hand_over", agent: a.id, runtime: want.instanceId },
         { blocked }
       );
       recordAgentChange(db, {

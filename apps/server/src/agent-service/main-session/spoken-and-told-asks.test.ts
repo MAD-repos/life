@@ -82,7 +82,7 @@ const spoken = (
 function agentServiceOf() {
   const s = setup();
   s.agentService.runtimes = { pi: s.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
   const lines = existsSync(LEDGER)
     ? readFileSync(LEDGER, "utf8").split("\n").length - 1
     : 0;
@@ -338,7 +338,7 @@ test("a spoken ask from over an hour ago never starts a turn: it ends with a lin
 test("his words told to one agent go there; its agent ended, to a worker the agent service registers, with no role", async () => {
   const d = agentServiceOf();
   d.s.agentService.runtimes.claude = d.s.fake.runtime;
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "claude", model: "default" } } });
   const events = () =>
     d.s.agentService.db
       .query<{ assignment_id: string; event_id: string; payload: string }, []>(
@@ -456,7 +456,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
         : []
     );
     expect(reasons).toHaveLength(2);
-    expect(reasons.every((why) => why.includes("no runtime"))).toBe(true);
+    expect(reasons.every((why) => why.includes("not an instance the agent service runs"))).toBe(true);
   } finally {
     pushes.mockRestore();
     logged.mockRestore();

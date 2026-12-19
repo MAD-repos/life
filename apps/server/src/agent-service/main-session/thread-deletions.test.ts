@@ -43,7 +43,7 @@ const TURN = turnRef(JOB, 0, AT);
 
 beforeEach(() => {
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: { defaultSelection: { instanceId: "claude", model: "default" } },
     sources: ["voice"],
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
@@ -195,7 +195,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
 test("an answer arriving after its entry was deleted writes nothing onto it", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
   const { answer } = await askedOf(
     t,
     "Forget what I said about the key",

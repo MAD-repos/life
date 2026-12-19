@@ -40,10 +40,9 @@ import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
 import { insertAgent } from "../assignments/assignment-writes";
 import {
   isSessionDone,
-  returnFromFallbacks,
   runtimeFor,
   switchAgentRuntime,
-} from "../runtimes/runtime-fallback";
+} from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   endWhenIdle,
@@ -256,7 +255,7 @@ function commitMatterMove(
   })();
 }
 
-/** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
+/** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and options cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
 function commitSwitch(
   agentService: AgentService,
   m: MoveRow,
@@ -362,7 +361,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   }
 }
 
-/** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, effort and session; due now for the old holder. */
+/** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, options and session; due now for the old holder. */
 function rollback(
   agentService: AgentService,
   m: MoveRow,
@@ -499,7 +498,7 @@ function endLeftHolders({ db }: AgentService) {
   }
 }
 
-/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended, and the agents on pi by the fallback go home when it runs (`returnFromFallbacks`). */
+/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended. */
 export async function advanceReassignmentsAndRuntimeSwitches(
   agentService: AgentService
 ) {
@@ -510,7 +509,6 @@ export async function advanceReassignmentsAndRuntimeSwitches(
       : advanceCommit(agentService, m));
   }
   endLeftHolders(agentService);
-  await returnFromFallbacks(agentService);
 }
 
 /** Writes why each runtime can't run now (`Runtime.block`, null: it can), once a poll: the host's reads offer a move only to one that runs. */

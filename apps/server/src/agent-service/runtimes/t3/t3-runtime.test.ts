@@ -63,6 +63,7 @@ function fakeT3(
   const exited = Promise.withResolvers<number | null>();
   const client: T3Client = {
     close: () => undefined,
+    config: () => Promise.resolve({ providers: [] }),
     createProject: (projectId, title, workspaceRoot) => {
       calls.push({
         kind: "project",
@@ -274,6 +275,11 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   model: "gpt-test",
   power: "full",
   rules: "Test rules.",
+  selection: {
+    instanceId: "codex",
+    model: "gpt-test",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  },
   title: "Life",
   ...over,
 });

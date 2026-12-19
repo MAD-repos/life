@@ -14,7 +14,7 @@ import type {
   SpendProvider,
   TurnSpent,
 } from "../../memory/runs/spends";
-import { providerOfRuntime, spendOfTurn } from "../../memory/runs/spends";
+import { spendOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
 import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
@@ -265,7 +265,8 @@ export function withAgentSpending(read: RegisteredAgents) {
       ...a,
       spending: {
         ...turnSpendingOf(turns.filter((t) => t.agent_id === a.id)),
-        provider: providerOfRuntime(a.runtime),
+        /** The T3 instance its turns ran on: who bills them is T3's to say. */
+        provider: a.runtime,
         since: sessions.find((s) => s.agent_id === a.id)?.started_at ?? null,
       },
     })),

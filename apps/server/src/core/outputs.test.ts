@@ -6,9 +6,9 @@ import { setSettings } from "./settings";
 afterEach(() => setSettings({ agentService: null }));
 
 test("his switch turns the whole agent service on and off", () => {
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: {} });
   expect(isOn("agentService")).toBe(true);
-  setSettings({ agentService: { off: true, runtimes: {} } });
+  setSettings({ agentService: { off: true } });
   expect(isOn("agentService")).toBe(false);
   expect(off("agentService")).toBe(
     "Run agents is off (settings: agentService)"
@@ -34,6 +34,5 @@ test("every production reader of the agent service's switch goes through `OUTPUT
   expect(hits.toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
     "core/outputs.ts",
     "core/settings.ts",
-    "host/setup/init.ts",
   ]);
 });

@@ -212,6 +212,7 @@ const agentOf = (k: string, over: Partial<Agent> = {}): Agent => ({
   model: null,
   power: "full",
   // A long multilingual brief with a tail marker, past Codex's 4,000-byte context entry.
+  selection: { instanceId: "codex", model: null },
   rules: `You are ${sentinel(k)}.\n${`${["Règle:", "規則は", "守る", "—", "правило", "соблюдать."].join(" ")} `.repeat(120)}\nTAIL-${k}-END`,
   title: `Agent ${k}`,
   ...over,

@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 test("store-step-park-reported: a store step that failed since the helper started turns the card red with its error, days later too (#2630); one before does not", async () => {
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: {} });
   const live = spyOn(await import("../../core/lock"), "holder").mockReturnValue(
     {
       note: "",

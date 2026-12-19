@@ -1,4 +1,5 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, onTestFinished, test } from "bun:test";
+import { setSettings } from "../../core/settings";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
@@ -259,6 +260,10 @@ describe("whose sign-in card", () => {
 
   test("the main session, his token, a paired agent and Life itself are refused, on an open matter or none", async () => {
     const { agentService } = setup();
+    setSettings({
+      agentService: { defaultSelection: { instanceId: "fake", model: "default" } },
+    });
+    onTestFinished(() => setSettings({ agentService: null }));
     standUp(agentService, "main", "answer his words");
     const main = agentToolCallerOf(
       agentService,

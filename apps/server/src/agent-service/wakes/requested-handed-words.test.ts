@@ -83,7 +83,7 @@ const questionId = (id: string | undefined): string => {
 const enableTestRuntime = (t: Fixture): void => {
   t.agentService.runtimes.claude = t.fake.runtime;
   setSettings({
-    agentService: { ...readSettings().agentService, defaultRuntime: "claude" },
+    agentService: { ...readSettings().agentService, defaultSelection: { instanceId: "claude", model: "default" } },
   });
 };
 

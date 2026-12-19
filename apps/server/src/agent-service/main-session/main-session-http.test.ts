@@ -6,6 +6,7 @@ import {
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
+import { setSettings } from "../../core/settings";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { flush, reply, setup } from "../test-support/test-agent-service";
 
@@ -50,6 +51,9 @@ describe("main session HTTP", (): void => {
   it("local main session: his words by the local key stream NDJSON lines then the answer; no words keeps the session; a wrong key is refused; on its turn every other registered agent tool is refused", async (): Promise<void> => {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
+    setSettings({
+      agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+    });
     const fetchAgentTool = agentToolRequestHandler(t.agentService);
     const post = postToSession(fetchAgentTool);
     expect((await post({ words: "Hi" }, "wrong")).status).toBe(UNAUTHORIZED);

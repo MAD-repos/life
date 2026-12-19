@@ -47,7 +47,7 @@ const FILE_ID = /^file_[0-9a-f]{64}$/;
 let db: Database;
 beforeEach(() => {
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: { defaultSelection: { instanceId: "claude", model: "default" } },
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   db = openAgentServiceStore();

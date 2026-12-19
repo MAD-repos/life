@@ -9,6 +9,10 @@ struct MatterCodingStrip: View {
     let work: Matter.Work
     let isOwnerHolding: Bool
     let openLink: ((URL) -> Void)?
+    @Environment(LifeStore.self) private var life: LifeStore?
+
+    /// Its program as T3 names it now, else its instance id.
+    private var runtimeLabel: String { (life?.agents.value?.choices ?? []).label(of: agent.runtime) }
 
     private var statusLine: String {
         if isOwnerHolding { return "Paused while you’re handling it" }
@@ -17,10 +21,6 @@ struct MatterCodingStrip: View {
         case .parked: return GlanceCopy.stopped
         case .idle, .unknown: return "Between turns"
         }
-    }
-
-    private var isCodingWorktree: Bool {
-        agent.runtimeName == .pi && agent.role == nil
     }
 
     private var detailText: String? {
@@ -49,7 +49,7 @@ struct MatterCodingStrip: View {
                     .foregroundStyle(Palette.fg)
                     .accessibleLineLimit()
                 Spacer(minLength: 0)
-                Text(agent.runtimeName.name)
+                Text(runtimeLabel)
                     .font(.metaStrong)
                     .foregroundStyle(Palette.muted)
                     .padding(.horizontal, Metrics.Spacing.s)
@@ -61,15 +61,6 @@ struct MatterCodingStrip: View {
                 .font(.line)
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if isCodingWorktree {
-                Text("life/\(agent.id)")
-                    .font(.codeInline)
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, Metrics.Spacing.s)
-                    .padding(.vertical, Metrics.Spacing.xs)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
-            }
 
             if let detailText {
                 MarkdownView(text: detailText, paragraph: .body15)

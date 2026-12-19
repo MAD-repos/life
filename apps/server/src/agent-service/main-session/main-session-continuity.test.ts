@@ -38,15 +38,14 @@ afterEach(() => setSettings({ agentService: null }));
 const opened = async (
   isRequestsOnly: boolean
 ): Promise<{ t: TestAgentService; worker: string }> => {
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "claude", model: "default" } } });
   const t = setup();
   const worker = await t.waiting();
   t.queue(worker, "stale-news");
   advance(30 * MIN);
   setSettings({
     agentService: {
-      defaultRuntime: "claude",
-      runtimes: {},
+      defaultSelection: { instanceId: "claude", model: "default" },
       ...(isRequestsOnly ? { requestedWorkSince: ahead(0) } : {}),
     },
   });

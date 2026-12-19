@@ -51,7 +51,7 @@ const threadHolding = (
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { claude: t.fake.runtime };
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "claude", model: "default" } } });
 });
 afterAll(() => setSettings({ agentService: null }));
 

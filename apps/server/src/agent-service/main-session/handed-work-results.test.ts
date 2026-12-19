@@ -55,7 +55,7 @@ interface Case {
 }
 
 const opened = (isRequestsOnly: boolean): Case => {
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "claude", model: "default" } } });
   const t = setup();
   t.agentService.runtimes.claude = t.fake.runtime;
   // The made-up ledger is the file's: this store starts after what the cases before it asked.
@@ -72,8 +72,7 @@ const opened = (isRequestsOnly: boolean): Case => {
   advance(MIN);
   setSettings({
     agentService: {
-      defaultRuntime: "claude",
-      runtimes: {},
+      defaultSelection: { instanceId: "claude", model: "default" },
       ...(isRequestsOnly ? { requestedWorkSince: ahead(0) } : {}),
     },
   });

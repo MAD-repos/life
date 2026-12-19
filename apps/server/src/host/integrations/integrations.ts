@@ -1,7 +1,6 @@
 // The integrations (`docs/glossary.md`), served to setup, `/status/integrations`, `read_integrations`, and `bun life bridge`.
 // Nothing is stored here: every read is cached in process under the snapshot's keys.
 
-import { runtimeOf } from "../../agent-service-reads/agent-service-read";
 import { cached, cachedNonBlockingState } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
@@ -10,8 +9,7 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
-import { isOn } from "../../core/outputs";
-import { isOwnLife, systemZone } from "../../core/platform";
+import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { localDate } from "../../memory/time/zone-store";
 import {
@@ -21,13 +19,10 @@ import {
   SOURCES,
 } from "../../memory/units/sources";
 import {
-  engineOfRuntime,
   providerOf,
   readEngine,
   readEngineCheck,
 } from "../../models/llm";
-import type { CodexReadiness } from "../../models/runtime-auth";
-import { readCodexReadiness } from "../../models/runtime-auth";
 import { payments } from "../../payments/backend";
 import type {
   Descriptor,
@@ -619,8 +614,6 @@ export function aiFactsOf(
 }
 
 export interface IntegrationsDeps {
-  /** Injectable agent login and trust check. */
-  readCodexAgentReadiness?: () => Promise<CodexReadiness>;
   /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
   readEngineCheck?: typeof readEngineCheck;
   /** Optional voice status probe (default keeps cached `voiceStatus`). */
@@ -642,21 +635,6 @@ const readVoiceStatusFor = (
     ? cached("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
-const readCodexAgentBlockOf = async (
-  deps: IntegrationsDeps
-): Promise<string | undefined> => {
-  const readiness = await (deps.readCodexAgentReadiness?.() ??
-    readCodexReadiness({ isOwn: isOwnLife() }));
-  const isReady =
-    readiness.installed &&
-    readiness.signedIn &&
-    readiness.trusted !== false &&
-    readiness.verified !== false;
-  return isReady
-    ? undefined
-    : `${readiness.failure ?? "signed_out"}: ${readiness.message ?? "Codex not ready"}`;
-};
-
 /**
  * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments
  * while they are on, then each messaging network. Served to the host app's setup window and the phone.
@@ -669,18 +647,9 @@ export async function integrationsNow(
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const runtime = runtimeOf({});
-  const isRunningAgents = isOn("agentService");
-  const shouldCheckCodex = runtime === "codex" && isRunningAgents;
-  const agentServiceEngine =
-    shouldCheckCodex || !isRunningAgents ? undefined : engineOfRuntime(runtime);
-  const needsAgentServiceEngine =
-    agentServiceEngine && agentServiceEngine !== engine;
   const [
     reads,
     engineCheck,
-    agentServiceCheck,
-    codexBlock,
     state,
     paused,
     paymentsRead,
@@ -688,10 +657,6 @@ export async function integrationsNow(
   ] = await Promise.all([
     readIntegrationReads(now),
     readEngineCheckFor(engine, deps),
-    needsAgentServiceEngine
-      ? readEngineCheckFor(agentServiceEngine, deps)
-      : Promise.resolve(undefined),
-    shouldCheckCodex ? readCodexAgentBlockOf(deps) : Promise.resolve(undefined),
     readBackfillState(),
     pausedImportsNow(),
     readPayments(now),
@@ -700,21 +665,6 @@ export async function integrationsNow(
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
-  if (agentServiceCheck && agentServiceEngine) {
-    requirements.push(
-      ...aiFactsOf(
-        agentServiceCheck,
-        providerOf(agentServiceEngine).integration
-      ).requirements
-    );
-  }
-  if (shouldCheckCodex) {
-    requirements.push({
-      kind: "sign_in",
-      with: "codexAgentService",
-      done: !codexBlock,
-    });
-  }
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>

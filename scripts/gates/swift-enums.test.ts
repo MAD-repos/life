@@ -22,11 +22,6 @@ const SOURCE_PATTERN_9 = /"(?<capture1>[a-zA-Z]+)"/gu;
 const KIND_PATTERN_2 = /kind: "(?<capture1>[a-zA-Z]+)"/gu;
 const CONTROLOF_PATTERN = /export function controlOf(?<capture1>.*?)\n}\n/s;
 const SOURCE_PATTERN_10 = /"(?<capture1>[a-z]+)"/gu;
-const LET_OFFERED_RUNTIMENAME_PATTERN =
-  /let offered: \[RuntimeName\] = \[(?<capture1>[^\]]*)\]/u;
-const SOURCE_PATTERN_11 = /\.(?<capture1>\w+)/gu;
-const RUNTIMENAME_ENUM_PATTERN =
-  /RuntimeName = z\.enum\(\[(?<capture1>[^\]]*)\]\)/u;
 const STATIC_LET_HEADING_PATTERN = /static let heading = "(?<capture1>[^"]+)"/u;
 const SETUP_INTERVIEW_PATTERN = /SETUP_INTERVIEW = "(?<capture1>[^"]*)"/u;
 const STATIC_LET_SETUPINTERVIEWTAB_PATTERN =
@@ -260,16 +255,6 @@ const kinds = words(
 const settings = readText(
   "apps/ios/LifeWire/Sources/LifeWire/Models/SettingsView.swift"
 );
-const runtime = readText(
-  "apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift"
-);
-const offered = new Set(
-  [
-    ...(LET_OFFERED_RUNTIMENAME_PATTERN.exec(runtime)?.[1] ?? "").matchAll(
-      SOURCE_PATTERN_11
-    ),
-  ].map((m: RegExpExecArray): string => m[1] ?? "")
-);
 const constant = (file: string, pattern: RegExp): string => {
   const value = pattern.exec(readText(file))?.[1];
   if (value === undefined) {
@@ -372,27 +357,6 @@ describe("swift-enum-parity: computed wire 10", (): void => {
     }
   });
 });
-describe("swift-enum-parity: computed wire 11", (): void => {
-  it("swift-enum-parity: computed wire 11", (): void => {
-    expect(offered).toStrictEqual(
-      quoted("core/runtimes.ts", RUNTIMENAME_ENUM_PATTERN)
-    );
-  });
-});
-describe("swift-enum-parity: computed wire 12", (): void => {
-  it("swift-enum-parity: computed wire 12", (): void => {
-    expect(client("RuntimeName").has("dsh")).toBe(false);
-  });
-});
-describe("swift-enum-parity: computed wire 13", (): void => {
-  it("swift-enum-parity: computed wire 13", (): void => {
-    for (const name of offered) {
-      expect(runtime).toMatch(
-        new RegExp(`case \\.${name}:\\s*\\[\\s*Model\\(`)
-      );
-    }
-  });
-});
 describe("swift-enum-parity: computed wire 14", (): void => {
   it("swift-enum-parity: computed wire 14", (): void => {
     expect(server("memory/units/unit-lines.ts")).toContain(
@@ -454,7 +418,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "6a44e1adbdc1b33a76220eded03a95ff057377207dc2d5b87c783b86b5c0f6cd"
+      "05c015675e6dd6680e21765a72a2edabf2b4222b48521895b54ea565dae9d3cd"
     );
   });
 });

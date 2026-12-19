@@ -136,7 +136,7 @@ const runTraceTurn = async () => {
     },
   };
   const service: AgentService = { db, runtimes: { pi: runtime } };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
   handler = agentToolRequestHandler(service);
   try {
     const answer = await askLife(

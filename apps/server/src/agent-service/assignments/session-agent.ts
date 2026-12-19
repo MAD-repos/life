@@ -1,7 +1,8 @@
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
-import { modelOf } from "../../agent-service-reads/agent-service-read";
+import { agentSelectionOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
@@ -55,7 +56,7 @@ export function sessionTitleOf(
   }
   const cut =
     matter.length > MATTER_TITLE_MAX
-      ? `${matter.slice(0, MATTER_TITLE_MAX - 1).trimEnd()}…`
+      ? `${sliceWellFormedOf(matter, MATTER_TITLE_MAX - 1).trimEnd()}…`
       : matter;
   return `${base} · ${cut}`;
 }
@@ -94,9 +95,6 @@ export function readAssignmentMatterTitle(
     return undefined;
   }
 }
-
-/** The main and Siri sessions' effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
-const MAIN_EFFORT = "low";
 
 /** Turn `start.turnId`'s credential, refused unless it is this agent's on this assignment; none outside a turn. */
 const turnGrantOf = (
@@ -145,7 +143,7 @@ function powerOfSession(
 }
 
 /**
- * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
+ * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, selection, standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
  * turn's credential carries (`AgentPower`).
  */
 export function sessionAgentFor(
@@ -153,7 +151,8 @@ export function sessionAgentFor(
   a: AgentRow,
   start: SessionStart = { session: a.session }
 ): SessionAgent {
-  const model = modelOf(a);
+  const selection = agentSelectionOf(a);
+  const effort = selection.options?.find((o) => typeof o.value === "string");
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&
@@ -163,10 +162,11 @@ export function sessionAgentFor(
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
   return {
-    ...model,
+    effort: typeof effort?.value === "string" ? effort.value : null,
+    model: selection.model,
+    selection,
     ...(a.role === "main"
       ? {
-          effort: model.effort ?? MAIN_EFFORT,
           isMainSession: true,
           ...(grant
             ? {
@@ -176,7 +176,6 @@ export function sessionAgentFor(
             : {}),
         }
       : {}),
-    ...(a.role === "siri" ? { effort: model.effort ?? MAIN_EFFORT } : {}),
     agentToolConnection: agentToolConnectionOf(
       a.id,
       grant?.key,

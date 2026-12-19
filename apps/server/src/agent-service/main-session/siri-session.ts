@@ -16,10 +16,7 @@ import { readSiriBrief, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import {
-  applyRuntimeFallbackIfNeeded,
-  runtimeFor,
-} from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { storedAnswerOf } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
@@ -103,7 +100,7 @@ async function answerSiri(
     return failOnOwnReason("Waiting for the selected runtime and model");
   }
   const { s } = place;
-  const a = await applyRuntimeFallbackIfNeeded(agentService, place.a);
+  const { a } = place;
   const runtime = runtimeFor(agentService, a.runtime);
   if (!runtime) {
     return failOnOwnReason(`no runtime ${a.runtime}`);

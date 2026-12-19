@@ -44,7 +44,6 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   const agent = {
     amber: [],
     doing: null,
-    effort: "medium",
     eta: null,
     health: { verdict: "fine" as const, why: [] as string[] },
     id: "agt_000000000001",
@@ -58,6 +57,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     model: "model-one",
     notes: "Gran's watch: the shop quotes by Friday.",
     notStarted: null,
+    options: [{ id: "effort", value: "medium" }],
     outcome: null,
     role: null,
     runtime: "claude",
@@ -377,6 +377,30 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
         { ...waiting, matter: null },
       ],
       agentService: "ok",
+      choices: [
+        {
+          instanceId: "studio",
+          label: "Studio",
+          models: [
+            {
+              id: "model-one",
+              name: "Model one",
+              options: [
+                {
+                  id: "effort",
+                  label: "Effort",
+                  role: "reasoning",
+                  type: "select",
+                  values: [
+                    { id: "low", label: "Low" },
+                    { id: "medium", isDefault: true, label: "Medium" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
       health: {
         verdict: "broken",
         why: ["No main session: Ask Life can't answer."],

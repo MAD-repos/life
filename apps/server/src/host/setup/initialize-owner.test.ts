@@ -98,7 +98,7 @@ test("init seeds where he is by the phone's zone first", async () => {
   expect(JSON.parse(line ?? "{}").tz).toBe("Asia/Jakarta");
 }, 20_000);
 
-test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the agent service on Claude", () => {
+test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the agent service on its own choice", () => {
   const agentService = { key: "agentService", value: true };
   expect(engineChangesOf("codex")).toStrictEqual(
     engineChangesOf("claude").map((row) =>
@@ -108,7 +108,6 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   expect(engineChangesOf("claude")).toEqual([
     agentService,
     { key: "engine", value: "claude" },
-    { key: "agentService.defaultRuntime", value: null },
   ]);
   const cap = {
     key: "budget.monthlyUsd",
@@ -117,7 +116,6 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   expect(engineChangesOf("both")).toEqual([
     agentService,
     { key: "engine", value: "openrouter" },
-    { key: "agentService.defaultRuntime", value: "claude" },
     cap,
   ]);
   // A budget already set is kept; `initialChangesOf` seeds zero-setup sources (`told-life`, `agent`) once.
@@ -130,7 +128,6 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   ).toEqual([
     agentService,
     { key: "engine", value: "openrouter" },
-    { key: "agentService.defaultRuntime", value: null },
     { key: "memoryLanguage", value: "French" },
     { key: "sources", value: [...DEFAULT_SOURCES] },
   ]);
@@ -157,9 +154,8 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
   const before = readSettings();
   try {
     const agentService = {
-      defaultRuntime: "codex" as const,
+      defaultSelection: { instanceId: "codex", model: "sample" },
       off: true,
-      runtimes: { codex: { model: "sample" } },
     };
     setSettings({ agentService, budget: { monthlyUsd: 40 } });
     await changeSetting(
@@ -171,22 +167,12 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
     expect(readSettings().agentService).toEqual(agentService);
     expect(readSettings().engine).toBe("claude");
     expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
-    expect(
-      engineChangesOf("both", { agentService: { runtimes: {} } })
-    ).toContainEqual({
-      key: "agentService.defaultRuntime",
-      value: "claude",
-    });
-    expect(
-      engineChangesOf("both", { agentService: { off: true, runtimes: {} } })
-    ).not.toContainEqual({
-      key: "agentService.defaultRuntime",
-      value: "claude",
-    });
-    expect(engineChangesOf("both", { agentService })).not.toContainEqual({
-      key: "agentService.defaultRuntime",
-      value: "claude",
-    });
+    // His agents' choice is his pick from T3's catalog: no engine pick names one.
+    for (const before of [{ agentService: {} }, { agentService }]) {
+      expect(
+        engineChangesOf("both", before).some((c) => c.key.startsWith("agentService."))
+      ).toBe(false);
+    }
     expect(engineChangesOf("openrouter", { agentService })).toEqual([
       { key: "engine", value: "openrouter" },
       { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },

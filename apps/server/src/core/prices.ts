@@ -180,9 +180,23 @@ export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
     .filter((r) => r.item === item && r.from <= day)
     .toSorted((a, b) => b.from.localeCompare(a.from))[0];
 
-/** Whether `item` (`<runtime>:<model>`) has a row of its own in force on `day`; one without is priced at its runtime's dearest (`listUsdOf`). */
+/**
+ * `item`'s token row (`<instance>:<model>`) in force on `day`: its own, else its model's under any prefix (an agent's
+ * T3 instance names no provider of Life's, `claudeAgent:claude-opus-5-5` reads `claude:claude-opus-5-5`'s).
+ */
+const tokenRowOn = (item: string, day: string) => {
+  const model = item.slice(item.indexOf(":") + 1);
+  return (
+    priceOn(TOKEN_PRICES, item, day) ??
+    TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
+      .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+      .find((r) => r !== undefined)
+  );
+};
+
+/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at its runtime's dearest (`listUsdOf`). */
 export const isPricedOn = (item: string, day: string) =>
-  priceOn(TOKEN_PRICES, item, day) !== undefined;
+  tokenRowOn(item, day) !== undefined;
 
 /** The dearest row of `item`'s runtime (its `<runtime>:` prefix) in force on `day`: what an unpriced model of it costs, never nothing. */
 const dearestOn = (item: string, day: string) => {
@@ -202,7 +216,7 @@ export function listUsdOf(
   day: string,
   t: { cached: number; input: number; output: number }
 ) {
-  const p = priceOn(TOKEN_PRICES, item, day) ?? dearestOn(item, day);
+  const p = tokenRowOn(item, day) ?? dearestOn(item, day);
   return (
     p &&
     ((t.input - t.cached) * p.input +

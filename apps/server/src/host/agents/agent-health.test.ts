@@ -14,7 +14,6 @@ afterAll(() => setSystemTime());
 const fine: HealthFacts = {
   amber: [],
   failedInARow: 0,
-  fellBack: null,
   notStarted: null,
   runtime: "claude",
   runtimeBlock: null,
@@ -51,22 +50,6 @@ test("not listening, a blocked runtime, three failures: each said once, broken f
     expect.stringMatching(NOT_LISTENING),
     "Its last turn ended without saying what it waits for.",
   ]);
-});
-
-test("an agent that fell back to pi works, and says why once in its health: attention, never broken", () => {
-  expect(
-    agentHealthOf(
-      {
-        ...fine,
-        fellBack: "claude can't run (claude is not signed in)",
-        runtime: "pi",
-      },
-      NOW
-    )
-  ).toEqual({
-    verdict: "attention",
-    why: ["Runs on pi: claude can't run (claude is not signed in)."],
-  });
 });
 
 test("the agent service: off, a standing role missing", () => {

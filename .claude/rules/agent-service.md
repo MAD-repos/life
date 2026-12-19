@@ -30,7 +30,7 @@ on requested work admits later matches and deadlines. Keep suspended assignments
 Re-point selects a distinct assignment for each matter. Its history and replies stay with that assignment.
 Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
 A worker's result wakes only the assignment that explicitly waits for it on a current request (`isAwaitedResult`).
-Keep automatic work off. Never fall back to another runtime.
+Keep automatic work off. Never fall back to another runtime. An agent's own pick of a T3 instance stands, whatever the defaults say; only an instance T3's catalog no longer lists holds its work (`isRequestedRuntime`).
 
 ## The life of a turn
 
@@ -141,7 +141,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
-  the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
+  the start's instance check `runtime-for.ts`) and its runtimes, T3 instances of the one embedded T3 (selections from T3's catalog, `t3-catalog.ts`; no fallback) (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, Life's Codex home, Life's Claude instance, Pi's extension; the owner's ruling
   of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). Life's Claude sessions read none of his Claude settings, hooks, plugins or account connectors (his instruction file, skills and user-scope MCP servers only, below), run on
   the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check follows Life's `--setting-sources=` through the pin's setting sources patch, the owner's ruling of 18 Dec 2026; T3's adapter still reads that folder's settings for its own choices, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up while an act finds no turn; the turn names its thread before T3 is handed the prompt) so the action log finds the turn. It runs his asks of the main

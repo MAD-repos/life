@@ -25,8 +25,7 @@ export function setupOversight() {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
     agentService: {
-      defaultRuntime: "claude",
-      runtimes: { claude: { model: "test-model" } },
+      defaultSelection: { instanceId: "claude", model: "test-model" },
     },
   });
   const fake = fakeRuntime();

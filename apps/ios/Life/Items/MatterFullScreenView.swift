@@ -172,7 +172,7 @@ struct MatterFullScreenView: View {
         // 6. Its worker
         if let agent = matter.worker {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                MatterSectionHeading(agent.runtimeName == .pi ? "Coding progress" : "Agent progress")
+                MatterSectionHeading("Agent progress")
                 MatterCodingStrip(
                     agent: agent,
                     work: matter.work,

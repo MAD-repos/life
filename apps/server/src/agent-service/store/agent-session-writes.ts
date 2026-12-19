@@ -18,7 +18,7 @@ import {
 } from "./agent-service-writes";
 
 // Store write transitions for `agent`, `assignment` creation/repoint, `anchor`, `session` switches,
-// `agent_change`, `native_session`, `runtime_block`, `runtime_fallback`, `role_runtime_seen`, and `quiet_line` clear.
+// `agent_change`, `native_session`, `runtime_block`, `role_runtime_seen`, and `quiet_line` clear.
 // Move rows and move/resume rollbacks live in `move-writes.ts`.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
@@ -28,25 +28,26 @@ export const addAgent = (
   a: {
     brief: string;
     createdAt: string;
-    effort: string | null;
     folder: string;
     id: string;
     model: string | null;
     name: string | null;
+    /** Its model's options, as stored (a JSON array of `SelectionOption`): null leaves its setting's. */
+    options: string | null;
     role: AgentRole | null;
     runtime: string;
   }
 ) =>
   runWrite(
     db,
-    "insert into agent (id, brief, runtime, folder, model, effort, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
+    "insert into agent (id, brief, runtime, folder, model, options, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
     [
       a.id,
       a.brief,
       a.runtime,
       a.folder,
       a.model,
-      a.effort,
+      a.options,
       a.name,
       a.role,
       a.createdAt,
@@ -102,26 +103,26 @@ export function repointAssignmentToMatter(
   runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 
-/** Updates `agent`'s runtime, model, effort, session, and link. */
+/** Updates `agent`'s runtime (its T3 instance), model, options, session, and link. */
 export function setAgentRuntime(
   db: Database,
   id: string,
   runtime: string,
   target?: {
-    effort?: string | null;
     link?: string | null;
     model?: string | null;
+    options?: string | null;
     ref?: string | null;
   } | null
 ) {
   const sessionRef = target?.ref ?? null;
   runWrite(
     db,
-    "update agent set runtime = ?, model = ?, effort = ?, session = ?, link = ? where id = ?",
+    "update agent set runtime = ?, model = ?, options = ?, session = ?, link = ? where id = ?",
     [
       runtime,
       target?.model ?? null,
-      target?.effort ?? null,
+      target?.options ?? null,
       sessionRef,
       target?.link ?? null,
       id,
@@ -146,16 +147,15 @@ export const endFullSession = (
 /**
  * Canonical agent session switch: updates `agent`, parks the current open
  * `session` row (`parkedAs`), optionally reopens a verified `reusable` parked session, forgets shown steps on all
- * assignments of `agentId`, and clears any `runtime_fallback` row.
+ * assignments of `agentId`.
  */
 export function switchAgentSession(
   db: Database,
   s: {
     agentId: string;
     at: string;
-    effort?: string | null;
     model?: string | null;
-    parkedAs: "fallback" | "runtime";
+    options?: string | null;
     reusable: ParkedSession | null;
     runtime: string;
   }
@@ -164,17 +164,17 @@ export function switchAgentSession(
     db,
     s.agentId,
     s.runtime,
-    s.reusable ?? { effort: s.effort ?? null, model: s.model ?? null }
+    s.reusable ?? { model: s.model ?? null, options: s.options ?? null }
   );
   runWrite(
     db,
-    "update session set ended_at = ?, why_ended = ? where agent_id = ? and ended_at is null",
-    [s.at, s.parkedAs, s.agentId]
+    "update session set ended_at = ?, why_ended = 'runtime' where agent_id = ? and ended_at is null",
+    [s.at, s.agentId]
   );
   if (s.reusable) {
     runWrite(
       db,
-      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended in ('runtime', 'fallback')",
+      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended = 'runtime'",
       [s.agentId, s.reusable.ref, s.runtime]
     );
   }
@@ -185,40 +185,15 @@ export function switchAgentSession(
     .all(s.agentId)) {
     forgetShownSteps(db, row.id);
   }
-  runWrite(db, "delete from runtime_fallback where agent_id = ?", [s.agentId]);
 }
 
-/** Records a fallback to `toRuntime` on an agent with no session yet (`agent`, `matter_work`, `runtime_fallback`). */
-export function recordRuntimeFallback(
-  db: Database,
-  a: {
-    effort: string | null;
-    id: string;
-    model: string | null;
-    runtime: string;
-  },
-  toRuntime: string,
-  at: string
-) {
-  setAgentRuntime(db, a.id, toRuntime);
-  runWrite(
-    db,
-    "insert or replace into runtime_fallback (agent_id, from_runtime, from_model, from_effort, at) values (?, ?, ?, ?, ?)",
-    [a.id, a.runtime, a.model, a.effort, at]
-  );
-}
-
-/** Removes any pending fallback record for `agentId`. */
-export const clearRuntimeFallback = (db: Database, agentId: string) =>
-  runWrite(db, "delete from runtime_fallback where agent_id = ?", [agentId]);
-
-/** Updates editable profile columns on `agent`: `name`, `model`/`effort`, or `brief`. */
+/** Updates editable profile columns on `agent`: `name`, `model`/`options` (stored JSON), or `brief`. */
 export function updateAgentProfile(
   db: Database,
   id: string,
   patch:
     | { brief: string }
-    | { effort: string | null; model: string | null }
+    | { model: string | null; options: string | null }
     | { name: string | null }
 ) {
   if ("name" in patch) {
@@ -226,9 +201,9 @@ export function updateAgentProfile(
   } else if ("brief" in patch) {
     runWrite(db, "update agent set brief = ? where id = ?", [patch.brief, id]);
   } else {
-    runWrite(db, "update agent set model = ?, effort = ? where id = ?", [
+    runWrite(db, "update agent set model = ?, options = ? where id = ?", [
       patch.model,
-      patch.effort,
+      patch.options,
       id,
     ]);
   }
@@ -280,7 +255,7 @@ export const recordAgentChange = (
     [c.ask, c.agentId, c.error ?? null, c.appliedAt]
   );
 
-/** Records the last seen runtime setting for standing `role`. */
+/** Records the last seen selection setting for standing `role` (`selectionKeyOf`, or `none`). */
 export const upsertRoleRuntimeSeen = (
   db: Database,
   role: AgentRole,

@@ -946,60 +946,34 @@
     }
   },
   {
-    "key": "agentService.defaultRuntime",
-    "label": "Default runtime",
+    "key": "agentService.defaultSelection",
+    "label": "Agents run on",
     "section": "agents",
     "choices": [
       {
-        "label": "Follows AI",
+        "label": "None",
         "value": null
-      },
-      {
-        "label": "Claude",
-        "value": "claude"
-      },
-      {
-        "label": "Codex",
-        "value": "codex"
-      },
-      {
-        "label": "Pi",
-        "value": "pi"
       }
     ],
     "rules": ["leaves"],
     "info": {
-      "title": "Default runtime",
-      "what": "The default program new registered agents run in.",
-      "effect": "Pick a specific runtime to pin all new agents there, or leave it on Follows AI to track your main provider.",
-      "default": "Follows AI, so changing your AI provider updates new agents automatically.",
-      "note": "Agents send workspace and context data to their chosen runtime's provider."
-    },
-    "hasLiveDefault": true
+      "title": "Agents run on",
+      "what": "The program, model and options new agents run on, picked from what your agent programs offer now.",
+      "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
+      "default": "None: pick one before agents start.",
+      "note": "Agents send workspace and context data to the provider of the program you pick."
+    }
   },
   {
-    "key": "agentService.roleRuntimes",
-    "label": "Runtime per role",
+    "key": "agentService.roleSelections",
+    "label": "Per role",
     "section": "agents",
     "rules": ["leaves"],
     "info": {
-      "title": "Runtime per role",
-      "what": "Overrides the runtime for specific standing agent roles.",
-      "effect": "For example, run coding workers on one runtime while keeping research or everyday roles on another.",
-      "default": "Follows default, so every role uses your Default runtime."
-    },
-    "hasLiveDefault": true
-  },
-  {
-    "key": "agentService.runtimes",
-    "label": "Models and effort",
-    "section": "agents",
-    "rules": ["leaves"],
-    "info": {
-      "title": "Models and effort",
-      "what": "Sets the preferred model and reasoning effort for each runtime.",
-      "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
-      "default": "Each runtime's standard balanced model and effort."
+      "title": "Per role",
+      "what": "Overrides what a standing agent runs on, such as Ask Life's.",
+      "effect": "For example, keep Ask Life quick on a lighter model while other agents use a deeper one.",
+      "default": "Every role follows Agents run on."
     }
   },
 

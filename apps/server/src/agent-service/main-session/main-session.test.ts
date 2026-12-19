@@ -65,7 +65,7 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
 });
 afterAll(() => setSettings({ agentService: null }));
 
@@ -322,7 +322,7 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   expect(t.fake.kept).toEqual([]);
 });
 
-test("the main session with no session, its runtime unable to run, answers on pi and keeps its home runtime (#1314)", async () => {
+test("the main session whose runtime can't run answers why, on no other runtime, and stays on its own", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const id = main()?.id ?? "";
   const claude = fakeRuntime();
@@ -332,22 +332,12 @@ test("the main session with no session, its runtime unable to run, answers on pi
     "update agent set runtime = 'claude', session = null where id = ?",
     [id]
   );
-  const answer = askLife(t.agentService, { words: "Again" }, () => undefined);
-  for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await flush();
-  }
-  const ref = t.fake.said.at(-1)?.ref ?? "";
-  t.fake.hear(ref, { kind: "words", text: "On pi." });
-  t.fake.exit(ref);
-  expect(await answer).toEqual(reply("On pi."));
+  const said = t.fake.said.length;
+  const answer = await askLife(t.agentService, { words: "Again" }, () => undefined);
+  expect(JSON.stringify(answer)).toContain("Test: claude can't run");
   expect(claude.said).toEqual([]);
-  expect(agentOf(t.agentService.db, id)?.runtime).toBe("pi");
-  expect(
-    t.agentService.db
-      .query("select from_runtime from runtime_fallback where agent_id = ?")
-      .get(id)
-  ).toEqual({ from_runtime: "claude" });
+  expect(t.fake.said).toHaveLength(said);
+  expect(agentOf(t.agentService.db, id)?.runtime).toBe("claude");
 });
 
 test("his word never re-points the main session: it takes no other subject", async () => {

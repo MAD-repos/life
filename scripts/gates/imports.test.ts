@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -569,33 +569,6 @@ test("nothing outside the agent service imports it", () => {
     ])
   ).toEqual(["apps/server/src/agent-service-reads/x.ts"]);
   expect(outsideAgentServiceImportersOf(codeOf())).toEqual([]);
-});
-
-// One runtime choice for a start (`agent-service/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
-// the agent service asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the agent service.
-const builtInRuntimeImportersOf = (
-  among: Iterable<[string, string]>
-): string[] =>
-  importers(["BUILT_IN_RUNTIME"], "core/runtimes", new Map(among)).filter(
-    (f) =>
-      f.startsWith("apps/server/src/agent-service/") &&
-      !f.startsWith("apps/server/src/agent-service/runtimes/")
-  );
-describe("the agent service's runtime choice", () => {
-  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the agent service only under agent-service/runtimes/", () => {
-    const named = 'import { BUILT_IN_RUNTIME } from "../../core/runtimes";';
-    expect(
-      builtInRuntimeImportersOf([
-        ["apps/server/src/agent-service/wakes/x.ts", named],
-        ["apps/server/src/agent-service/runtimes/x.ts", named],
-        [
-          "apps/server/src/models/x.ts",
-          'import { BUILT_IN_RUNTIME } from "../core/runtimes";',
-        ],
-      ])
-    ).toStrictEqual(["apps/server/src/agent-service/wakes/x.ts"]);
-    expect(builtInRuntimeImportersOf(texts())).toStrictEqual([]);
-  });
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its

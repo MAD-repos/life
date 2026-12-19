@@ -18,7 +18,7 @@ import { openAgentServiceStore } from "./agent-service-writes";
 // have him in Jakarta (UTC+7) until 6 Oct 2026.
 
 rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+setSettings({ agentService: { defaultSelection: { instanceId: "claude", model: "default" } } });
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({ agentService: null });

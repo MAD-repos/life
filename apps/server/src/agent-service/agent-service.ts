@@ -12,7 +12,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
-import type { RuntimeName } from "../core/runtimes";
 import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
@@ -21,6 +20,7 @@ import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import type { Runtime } from "./runtimes/contract";
+import { CLAUDE_INSTANCE } from "./runtimes/t3/t3-claude-home";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
@@ -34,12 +34,13 @@ import { runStoreSteps } from "./store/store-step";
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /**
- * The runtimes the agent service drives, by name: Codex, Claude Code and Pi through the one embedded T3 server (the
- * owner's ruling of 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime
- * X the agent service drives").
+ * The runtime the agent service drives for each T3 instance, by instance id (`ModelSelection.instanceId`); any other id
+ * answers absence (`runtimeFor`, `blockOf`: refused visibly, never run elsewhere). Integration seam: until
+ * `t3-runtime.ts` runs any instance from `Agent.selection`, these are its three named runtimes, keyed by the instance
+ * each runs on; then this becomes one runtime for every instance T3 lists.
  */
-export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
-  claude: T3_RUNTIMES.runtime("claude"),
+export const RUNTIMES: Record<string, Runtime> = {
+  [CLAUDE_INSTANCE]: T3_RUNTIMES.runtime("claude"),
   codex: T3_RUNTIMES.runtime("codex"),
   pi: T3_RUNTIMES.runtime("pi"),
 };

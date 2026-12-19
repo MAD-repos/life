@@ -22,7 +22,7 @@ const COMMAND = /\(not shell syntax\): (.+?)\. On Test's words/;
 test("Ask Life reads the catalog with the helper and changes it only on his words", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } } });
   const store = designCatalogAt();
   const before = store.read();
   const words = "Make the answer body font larger.";

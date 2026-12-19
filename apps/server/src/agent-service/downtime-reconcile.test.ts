@@ -41,7 +41,7 @@ const toldEventsOf = (agentService: AgentService) =>
 test("downtime-wakes-once: a restart after downtime wakes each waiting worker once with all it missed, never a stopped one, and never twice", async () => {
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
-    setSettings({ agentService: { defaultRuntime: "codex", runtimes: {} } });
+    setSettings({ agentService: { defaultSelection: { instanceId: "codex", model: "default" } } });
     const t = setup();
     t.agentService.runtimes.codex = t.fake.runtime;
     saveSpokenAndForwardedOwnerAsksCursor(t.agentService.db, {

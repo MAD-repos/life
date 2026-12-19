@@ -25,8 +25,7 @@ let t: TestAgentService;
 const open = (isRequestsOnly: boolean): void => {
   setSettings({
     agentService: {
-      defaultRuntime: "claude",
-      runtimes: {},
+      defaultSelection: { instanceId: "claude", model: "default" },
       ...(isRequestsOnly ? { requestedWorkSince: ahead(0) } : {}),
     },
   });

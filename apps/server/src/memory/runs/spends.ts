@@ -1,6 +1,5 @@
 import type { Engine } from "../../core/engine";
 import { HOUR_PRICES, isPricedOn, listUsdOf, priceOn } from "../../core/prices";
-import { capabilitiesOf } from "../../core/runtimes";
 import { billingBasisOf } from "../../models/llm";
 import type { ReadCounts, Tokens } from "../../models/model-call";
 import type { RouterSpent } from "../../models/runtime-auth";
@@ -25,9 +24,6 @@ export type SpendProvider =
   | (typeof SPEND_PROVIDERS)[number];
 export type Basis = "meteredUsageCost" | "estimatedListPriceCost";
 
-/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); missing or conflicting evidence stays unknown. */
-export const providerOfRuntime = (runtime: string | null): SpendProvider =>
-  capabilitiesOf(runtime ?? "")?.spentWith ?? "unknown";
 export type SpendKind =
   | "night"
   | "daytime"
@@ -198,7 +194,7 @@ const turnCostOf = (
 
 /**
  * An agent's turn: its runtime's tokens (the agent service keeps cache reads apart from `tokens_in`: input counts them here),
- * billed when its provider is (pi on OpenRouter: its dollars, or not reported without them), else equivalent at its
+ * billed when it reported its dollars (a metered instance), else equivalent at its
  * model's list price; one with no model, or no usage, has none.
  */
 export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
@@ -208,10 +204,9 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
     input: (t.tokens_in ?? 0) + (t.tokens_cached ?? 0),
     output: t.tokens_out ?? 0,
   };
-  const provider = providerOfRuntime(t.model?.split(":")[0] ?? t.runtime);
-  const isBilled =
-    billingBasisOf(provider) === "meteredUsageCost" ||
-    (provider === "unknown" && t.cost_usd !== null);
+  // Life names no agent provider (T3 does): a turn is metered when it reported the dollars it was billed, else priced at list.
+  const provider: SpendProvider = "unknown";
+  const isBilled = typeof t.cost_usd === "number";
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,

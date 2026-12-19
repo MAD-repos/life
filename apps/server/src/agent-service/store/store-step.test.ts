@@ -216,7 +216,7 @@ describe("the old shape", () => {
   });
 
   it("native-session adds the runtimes' own session ids, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 3);
+    const { dir, path } = freshAt(STORE_VERSION - 4);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("drop table native_session");
     db.run(
@@ -242,7 +242,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 4);
+    const { dir, path } = freshAt(STORE_VERSION - 5);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -286,7 +286,7 @@ describe("the old shape", () => {
   // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
   // `tokens_in` too. Made-up agents, sessions and counts.
   it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(STORE_VERSION - 3);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into session (agent_id, runtime, ref, link, started_at) values
@@ -351,7 +351,7 @@ describe("the old shape", () => {
   // Regression case shared-instructions-identity: sessions opened while every agent's brief shared one provider file
   // never resume. Made-up agents and sessions.
   it("end-shared-instruction-sessions ends every open session and clears each agent's, once, behind its own copy", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into agent (id, brief, runtime, folder, session, link, status, created_at) values
@@ -404,6 +404,90 @@ describe("the old shape", () => {
       ).toHaveLength(1);
     } finally {
       upgraded.close();
+    }
+  });
+
+  // Regression case selection-not-runtime: a v15 store's runtime names become T3 instance ids, an effort that
+  // instance's option, and the fallback's table goes. Made-up agents; the open turn gets only its own row's rename.
+  it("selections-from-runtimes maps runtime names to T3 instances and efforts to options, and drops the fallback", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run("alter table agent drop column options");
+    db.run("alter table agent add column effort text");
+    db.run("alter table move drop column from_options");
+    db.run("alter table move add column from_effort text");
+    db.run(
+      "create table runtime_fallback (agent_id text primary key, from_runtime text not null, from_model text, from_effort text, at text not null)"
+    );
+    db.run(
+      `insert into agent (id, brief, runtime, folder, model, effort, status, created_at) values
+        ('agt_c', 'b', 'claude', '/tmp/c', 'made-up-claude', 'high', 'active', '2026-12-18T09:00:00Z'),
+        ('agt_x', 'b', 'codex', '/tmp/x', null, 'medium', 'active', '2026-12-18T09:00:00Z'),
+        ('agt_p', 'b', 'pi', '/tmp/p', null, null, 'active', '2026-12-18T09:00:00Z')`
+    );
+    db.run(
+      "insert into runtime_fallback (agent_id, from_runtime, at) values ('agt_p', 'codex', '2026-12-18T10:00:00Z')"
+    );
+    db.run(
+      "insert into move (ask, agent_id, to_runtime, from_runtime, from_effort, asked_at, moved_at) values ('ask_1', 'agt_x', 'codex', 'claude', 'low', '2026-12-18T12:59:00Z', '2026-12-18T13:00:00Z')"
+    );
+    db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, runtime) values (1, 'agt_c', 'asg_c', 'tick', '2026-12-18T14:00:00Z', '2026-12-18T14:01:00Z', 'claude'), (2, 'agt_x', 'asg_x', 'tick', '2026-12-18T14:02:00Z', null, 'codex')"
+    );
+    db.run(
+      "insert into role_runtime_seen (role, runtime, seen_at) values ('main', 'codex', '2026-12-18T09:00:00Z')"
+    );
+    db.run(
+      "insert into runtime_block (runtime, why, checked_at) values ('codex', 'signed out', '2026-12-18T09:00:00Z')"
+    );
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+      expect(hasTable(upgraded, "runtime_fallback")).toBe(false);
+      expect(
+        upgraded.query("select id, runtime, model, options from agent order by id").all()
+      ).toStrictEqual([
+        {
+          id: "agt_c",
+          model: "made-up-claude",
+          options: '[{"id":"effort","value":"high"}]',
+          runtime: "claudeAgent",
+        },
+        { id: "agt_p", model: null, options: null, runtime: "pi" },
+        {
+          id: "agt_x",
+          model: null,
+          options: '[{"id":"reasoningEffort","value":"medium"}]',
+          runtime: "codex",
+        },
+      ]);
+      expect(
+        upgraded.query("select to_runtime, from_runtime, from_options from move").all()
+      ).toStrictEqual([
+        {
+          from_options: '[{"id":"effort","value":"low"}]',
+          from_runtime: "claudeAgent",
+          to_runtime: "codex",
+        },
+      ]);
+      expect(
+        upgraded.query("select id, ended_at, runtime from turn order by id").all()
+      ).toStrictEqual([
+        { ended_at: "2026-12-18T14:01:00Z", id: 1, runtime: "claudeAgent" },
+        { ended_at: null, id: 2, runtime: "codex" },
+      ]);
+      expect(upgraded.query("select * from role_runtime_seen").all()).toEqual([]);
+      expect(upgraded.query("select * from runtime_block").all()).toEqual([]);
+    } finally {
+      upgraded.close();
+      clean.close();
     }
   });
 

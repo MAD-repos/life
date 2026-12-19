@@ -19,7 +19,7 @@ import { isReadsOnlyRole } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
-import { runtimeFor } from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import {
   activeTurnCredentialOf,
   issueTurnCredential,
@@ -62,7 +62,10 @@ export const revalidateSelectedEvents = (
 };
 
 export interface ClaimTurnInput {
-  agent: Pick<AgentRow, "effort" | "id" | "model" | "runtime" | "session">;
+  agent: Pick<
+    AgentRow,
+    "id" | "model" | "options" | "role" | "runtime" | "session"
+  >;
   assignmentId: string;
   /** Optional guard run inside the claim transaction (e.g. rechecking `dueOf`). Return false to refuse claiming. */
   canClaim?: () => boolean;

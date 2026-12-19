@@ -7,18 +7,18 @@ import Wire
 private let apps = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-/// The runtimes the Start sheet offers are the ones the server names (`RuntimeName`, `core/runtimes.ts`), each lists at least
-/// one model to launch with, and a runtime the app does not know reads as `unknown`, never a failure.
-@Test func runtimeNamesAreTheServers() throws {
-    let source = try String(
-        contentsOf: apps.appending(
-            path: "server/src/core/runtimes.ts"), encoding: .utf8)
-    let named = try #require(source.firstMatch(of: /RuntimeName = z\.enum\(\[([^\]]*)\]\)/)).output.1
-    let server = Set(named.matches(of: /"([a-z]+)"/).map { String($0.output.1) })
-    #expect(server == Set(RuntimeName.offered.map(\.rawValue)))
-    #expect(RuntimeName.offered.allSatisfy { !$0.models.isEmpty })
-    #expect(RuntimeName(rawValue: "dsh") == nil)
-    #expect(try JSONDecoder().decode(RuntimeName.self, from: Data(#""dsh""#.utf8)) == .unknown)
+/// What an agent runs on comes from T3's catalog as Life serves it (`choices`), never a list of the phone's: an instance
+/// the phone has never heard of decodes and is offered like any other, and its label stands for it.
+@Test func agentChoicesAreServed() throws {
+    let read = try JSONDecoder.wire.decode(
+        RegisteredAgents.self, from: Data(wireText("life/read_registered_agents.json").utf8))
+    let choice = try #require(read.choices.first)
+    #expect(read.choices.label(of: choice.instanceId) == choice.label)
+    #expect(read.choices.label(of: "never-heard-of") == "never-heard-of")
+    #expect(choice.models.first?.reasoning?.values?.isEmpty == false)
+    let options = try JSONDecoder().decode(
+        [SelectionOption].self, from: Data(#"[{"id":"effort","value":"high"},{"id":"fast","value":true}]"#.utf8))
+    #expect(options == [.init(id: "effort", value: .string("high")), .init(id: "fast", value: .bool(true))])
 }
 
 /// Life's enums the phone decodes are the ones Life's server writes (`apps/server/src`), read from its sources: a new value

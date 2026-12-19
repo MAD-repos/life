@@ -12,6 +12,7 @@ import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
+import { RETIRED_RUNTIME_INSTANCES } from "../../agent-service-reads/retired-runtimes";
 import { RETIRED_RUNTIMES } from "../runtimes/contract";
 import { writing } from "./agent-service-writes";
 
@@ -50,6 +51,31 @@ const T3_CACHE_FIX_MERGED_AT = "2026-12-18T16:40:15.000Z";
 const T3_CACHE_COUNTED_TWICE = `from turn where ended_at is not null and julianday(ended_at) < julianday('${T3_CACHE_FIX_MERGED_AT}')
   and tokens_cached > 0 and tokens_in >= tokens_cached
   and exists (select 1 from session s where s.ref = turn.session and s.runtime = 'codex' and s.link like 't3-thread:%')`;
+
+/** Every stored runtime name, as the T3 instance it ran on: one `case` over `col` (`RETIRED_RUNTIME_INSTANCES`). */
+const instanceCaseOf = (col: string) =>
+  `case ${col} ${Object.entries(RETIRED_RUNTIME_INSTANCES)
+    .map(([name, i]) => `when '${name}' then '${i.instanceId}'`)
+    .join(" ")} else ${col} end`;
+
+/** An effort `effort` stored beside runtime `runtime`, as T3's options of that instance (a JSON array), else null. */
+const optionsCaseOf = (runtime: string, effort: string) =>
+  `case when ${effort} is null then null ${Object.entries(
+    RETIRED_RUNTIME_INSTANCES
+  )
+    .map(
+      ([name, i]) =>
+        `when ${runtime} = '${name}' then json_array(json_object('id', '${i.effort}', 'value', ${effort}))`
+    )
+    .join(" ")} else null end`;
+
+const RUNTIME_COLUMNS = [
+  ["agent", "runtime"],
+  ["session", "runtime"],
+  ["turn", "runtime"],
+  ["move", "to_runtime"],
+  ["move", "from_runtime"],
+] as const;
 
 /** Post-v8 live store steps; pre-v8 conversion stays explicit and offline. */
 export const STORE_STEPS: readonly StoreStep[] = [
@@ -176,6 +202,36 @@ export const STORE_STEPS: readonly StoreStep[] = [
         "select 1 from session where ended_at is null or why_ended in ('runtime', 'fallback') limit 1",
         "select 1 from move where from_session is not null limit 1",
       ].some((q) => db.query(q).get() !== null),
+  },
+  {
+    // Agents run on a T3 selection, as T3 names it (an instance, a model, its options; `core/model-selection.ts`), never a
+    // runtime name of Life's, and nothing falls back (the owner's word of 19 Dec 2026: "hard migrations if needed").
+    // Each stored runtime name becomes its T3 instance id; an effort becomes that instance's option; the fallback's
+    // table goes (an agent on pi by the fallback stays there, his to move); the roles' last-seen settings are forgotten,
+    // so their next look only records. Delete once run on his installations, with `retired-runtimes.ts`.
+    change: (db) => {
+      db.run(
+        `alter table agent add column options text`
+      );
+      db.run(
+        `update agent set options = ${optionsCaseOf("runtime", "effort")}`
+      );
+      db.run("alter table agent drop column effort");
+      db.run("alter table move add column from_options text");
+      db.run(
+        `update move set from_options = ${optionsCaseOf("from_runtime", "from_effort")}`
+      );
+      db.run("alter table move drop column from_effort");
+      for (const [table, col] of RUNTIME_COLUMNS) {
+        db.run(`update ${table} set ${col} = ${instanceCaseOf(col)}`);
+      }
+      db.run("delete from runtime_block");
+      db.run("delete from role_runtime_seen");
+      db.run("drop table if exists runtime_fallback");
+    },
+    id: "selections-from-runtimes",
+    isBefore: (db) =>
+      hasColumn(db, "agent", "effort") || hasTable(db, "runtime_fallback"),
   },
 ];
 

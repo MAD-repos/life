@@ -128,17 +128,19 @@ public struct AgentSettingChange: Encodable, Sendable, Equatable {
     public let agent: String
     public let runtime: String?
     public let model: String?
-    public let effort: String?
+    /// The T3 options it runs with, as T3 names them; nil keeps its own.
+    public let options: [SelectionOption]?
     public let said: String
 
     public static func status(_ isActive: Bool, agent: String, said: String) -> Self {
-        .init(action: isActive ? "resume" : "stop", agent: agent, runtime: nil, model: nil, effort: nil, said: said)
+        .init(action: isActive ? "resume" : "stop", agent: agent, runtime: nil, model: nil, options: nil, said: said)
     }
-    public static func runtime(_ runtime: RuntimeName, agent: String) -> Self {
-        .init(action: "hand_over", agent: agent, runtime: runtime.rawValue, model: nil, effort: nil, said: runtime.name)
+    /// The whole agent to T3 instance `choice` (`read_registered_agents`' `choices`).
+    public static func runtime(_ choice: AgentChoice, agent: String) -> Self {
+        .init(action: "hand_over", agent: agent, runtime: choice.instanceId, model: nil, options: nil, said: choice.label)
     }
-    public static func model(_ model: String?, effort: String?, agent: String, said: String) -> Self {
-        .init(action: "change_model", agent: agent, runtime: nil, model: model, effort: effort, said: said)
+    public static func model(_ model: String?, options: [SelectionOption]?, agent: String, said: String) -> Self {
+        .init(action: "change_model", agent: agent, runtime: nil, model: model, options: options, said: said)
     }
 }
 

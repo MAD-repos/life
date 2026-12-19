@@ -57,7 +57,7 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} }, phone: { siri: true } });
+  setSettings({ agentService: { defaultSelection: { instanceId: "pi", model: "default" } }, phone: { siri: true } });
 });
 afterAll(() => setSettings({ agentService: null, phone: null }));
 

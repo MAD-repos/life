@@ -132,11 +132,11 @@ test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs
 
 test("a switch keeps its part: the agent service off and on again, the connector off keeps its address, an add-on's part goes with it", async (): Promise<void> => {
   await set("agentService", true);
-  expect(readSettings().agentService).toStrictEqual({ runtimes: {} });
-  await set("agentService.defaultRuntime", "codex");
-  await set("agentService.defaultRuntime", null);
+  expect(readSettings().agentService).toStrictEqual({});
+  await set("agentService.defaultSelection", { instanceId: "codex", model: "made-up-model" });
+  await set("agentService.defaultSelection", null);
   // The agent service stays on with nothing else set.
-  expect(readSettings().agentService).toStrictEqual({ runtimes: {} });
+  expect(readSettings().agentService).toStrictEqual({});
   await set("agentService", false);
   expect(readSettings().agentService).toMatchObject({ off: true });
   await set("connector", false);
@@ -424,10 +424,10 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
 
 test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async (): Promise<void> => {
   await set("agentService", false);
-  await expect(set("agentService.defaultRuntime", "codex")).rejects.toThrow(
+  await expect(set("agentService.defaultSelection", { instanceId: "codex", model: "made-up-model" })).rejects.toThrow(
     "Not done: `agentService` is off"
   );
-  await expect(set("agentService.defaultRuntime", null)).rejects.toThrow(
+  await expect(set("agentService.defaultSelection", null)).rejects.toThrow(
     "Not done: `agentService` is off"
   );
   expect(readSettings().agentService).toMatchObject({ off: true });
@@ -589,8 +589,7 @@ test("structured-settings-editors: mail and every composite value exposes editab
     "pastCalendar",
     "payments.payWith",
     "deviceNames",
-    "agentService.roleRuntimes",
-    "agentService.runtimes",
+    "agentService.roleSelections",
     "agentService.claudeLogin",
     "personal.histories",
   ]) {
@@ -660,9 +659,10 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
     agentService: {
       agentsRepo: "/tmp/agents",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
-      defaultRuntime: "codex",
-      roleRuntimes: { main: "codex" },
-      runtimes: { codex: { effort: "low", model: "sample" } },
+      defaultSelection: { instanceId: "codex", model: "default" },
+      roleSelections: {
+        main: { instanceId: "codex", model: "sample", options: [{ id: "reasoningEffort", value: "low" }] },
+      },
     },
   });
   setSettings({

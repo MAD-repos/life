@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { readAgentChoices } from "./agent-choices";
 import {
   initiativeSince,
   isAgentRepliesOn,
@@ -33,7 +34,6 @@ import type {
 } from "./agent-service-read";
 import {
   agentOf,
-  modelOf,
   openAssignments,
   readCursor,
   selectQueuedEvents,
@@ -409,19 +409,14 @@ export const isClosedSubject = (
 ): boolean =>
   typeof s.matter_id === "string" && isClosedMatter(s.matter_id, matterNow);
 
-/** During a provider change no work may slip through an old profile or a rollback. */
-export const isRequestedRuntime = (a: AgentRow): boolean => {
-  const service = settings().agentService;
-  if (!(service?.requestedWorkSince && service.defaultRuntime)) {
-    return true;
-  }
-  const chosen =
-    (a.role && service.roleRuntimes?.[a.role]) ?? service.defaultRuntime;
-  const config = service.runtimes?.[chosen];
-  const actual = modelOf(a);
-  return (
-    a.runtime === chosen &&
-    (!config?.model || config.model === actual.model) &&
-    (!config?.effort || config.effort === actual.effort)
-  );
-};
+/**
+ * Whether agent `a` may take requested work on what it runs on: its own pick stands, whatever the defaults say (the
+ * owner's choice decides); only an instance T3's catalog no longer lists (removed or signed out, `AGENT_CHOICES`) holds it.
+ * Before Life first read the catalog nothing is held: the turn's own check (`requireT3Selection`) refuses visibly.
+ */
+export const isRequestedRuntime = (
+  a: Pick<AgentRow, "runtime">,
+  choices = readAgentChoices()
+): boolean =>
+  !(settings().agentService?.requestedWorkSince && choices) ||
+  choices.instances.some((i) => i.instanceId === a.runtime);
