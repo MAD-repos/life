@@ -38,7 +38,10 @@ import {
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { matterWatchOf } from "../../memory/matters/matter-document";
-import { stepOfRef } from "../../memory/matters/matter-events";
+import {
+  isEligibleForMatterReview,
+  stepOfRef,
+} from "../../memory/matters/matter-events";
 import {
   readMatterById,
   readMergedInto,
@@ -186,9 +189,10 @@ export function endStepsOfWork(
   if (res.events.length === 0 && refused.length > 0) {
     return { error: `Not done: ${refused.join("; ")}.` };
   }
+  const now = res.matters.get(m.id);
   return {
     ended: res.events.flatMap((e) => (e.kind === "step_ended" ? [e.step] : [])),
-    isMatterClosed: res.matters.get(m.id)?.lifecycle === "closed",
+    isMatterClosed: !!now && !isEligibleForMatterReview(now),
     ...(refused.length > 0 && { refused }),
   };
 }
