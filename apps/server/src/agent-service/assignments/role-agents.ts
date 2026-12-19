@@ -16,7 +16,7 @@ import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
-import { startBlockOf } from "../runtimes/runtime-fallback";
+import { NO_AGENT_CHOICE, startBlockOf } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { insertAgent, openAssignment, register } from "./assignment-writes";
@@ -38,8 +38,8 @@ export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
 
 /**
  * Registers `role`'s agent on `brief` when none stands, each tick (his word of 22 Nov 2026): with no assignment, so it runs
- * no turn until his words come (`roleAssignmentOf` opens one then). None while its last agent's first turn
- * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full agent service.
+ * no turn until his words come (`roleAssignmentOf` opens one then). None while no agent choice is set, while its last
+ * agent's first turn never began (what comes next for it tries again: `roleStartBlockOf`), or on a full agent service.
  */
 export function standUp(
   agentService: AgentService,
@@ -47,15 +47,17 @@ export function standUp(
   brief: string
 ) {
   const { db } = agentService;
+  const runtime = runtimeOf({ role });
   db.transaction(() => {
     if (
+      runtime &&
       !(
         standingAgentOf(db, role) ||
         agentInRole(db, role)?.why_not_started ||
         isFull(db)
       )
     ) {
-      insertAgent(db, { brief, role, runtime: runtimeOf({ role }) });
+      insertAgent(db, { brief, role, runtime });
     }
   })();
 }
@@ -63,7 +65,7 @@ export function standUp(
 /**
  * Why no agent of `role` (or the default worker when `"worker"`) may be registered now, asked outside a transaction
  * (it asks the runtime): the last one's first turn never began (`why_not_started`) and nothing new came since it ended
- * (`newestAt`, read only then: the newest of what waits, or his newest word); or neither its runtime nor pi runs
+ * (`newestAt`, read only then: the newest of what waits, or his newest word); or its selection can't run
  * (`startBlockOf`). None when one stands (nothing to register).
  */
 export async function roleStartBlockOf(
@@ -121,9 +123,14 @@ export function roleAssignmentOf(
   if (a && "status" in a && a.status === "stopped") {
     return { why: `the ${role} agent ${a.id} is stopped` };
   }
-  if (!a && (blocked || isFull(db))) {
+  const runtime = runtimeOf(role === "worker" ? {} : { role });
+  if (!a && (blocked || isFull(db) || !runtime)) {
     return {
-      why: blocked ?? "the agent service keeps 50 agents active at most",
+      why:
+        blocked ??
+        (runtime
+          ? "the agent service keeps 50 agents active at most"
+          : NO_AGENT_CHOICE),
     };
   }
   const id =
@@ -131,8 +138,8 @@ export function roleAssignmentOf(
     register(
       agentService,
       role === "worker"
-        ? { brief: brief ?? readWorkerBrief(), runtime: runtimeOf({}) }
-        : { brief: brief ?? "", role, runtime: runtimeOf({ role }) }
+        ? { brief: brief ?? readWorkerBrief(), runtime: runtime ?? "" }
+        : { brief: brief ?? "", role, runtime: runtime ?? "" }
     );
   return {
     assignment:
@@ -148,7 +155,7 @@ export async function standingPlaceOf(
   agentService: AgentService,
   role: AgentRole,
   brief: string
-): Promise<{ a: AgentRow; s: AssignmentRow } | { why: string }> {
+): Promise<{ a: AgentRow; s: AssignmentRow } | { isHis?: true; why: string }> {
   const { db } = agentService;
   const blocked = await roleStartBlockOf(agentService, role, () =>
     clock().toISOString()
@@ -157,7 +164,13 @@ export async function standingPlaceOf(
     roleAssignmentOf(agentService, role, brief, blocked)
   );
   if ("why" in place) {
-    return place;
+    // His to fix (no choice set, or his pick's own block: signed out, removed): `isHis`, shown to him as it is. A first
+    // turn that never began (`notStartedOf`, also `blocked`) is Life's own reason.
+    const isHis =
+      place.why === NO_AGENT_CHOICE ||
+      (place.why === blocked &&
+        place.why === (await startBlockOf(agentService, { role })));
+    return isHis ? { isHis: true, why: place.why } : place;
   }
   const s = assignmentOf(db, place.assignment);
   const a = s && agentOf(db, s.agent_id);

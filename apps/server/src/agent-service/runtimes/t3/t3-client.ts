@@ -59,7 +59,7 @@ const LIFE_PROJECT_ICON = { color: "violet", kind: "lucide", name: "bot" };
 
 const observed = (what: string) => (error: unknown) => {
   log("agent-service.runtime", {
-    runtime: "codex",
+    runtime: "t3",
     step: what,
     what: "t3.socket_step_failed",
     ...errorOf(error),
@@ -106,12 +106,10 @@ interface Following {
 }
 
 export interface T3Client {
-  /** Current server configuration, including its live instance catalog. */
-  config: () => Promise<unknown>;
-  /** Has T3 check instance `instanceId` again now (`server.refreshProviders`), as T3's own app does. */
-  refreshProvider: (instanceId: string) => Promise<unknown>;
   /** Closes the socket for good: calls in flight fail, followed threads stop. */
   close: () => void;
+  /** Current server configuration, including its live instance catalog. */
+  config: () => Promise<unknown>;
   /** Creates project `projectId` on folder `workspaceRoot`; an existing one is kept. */
   createProject: (
     projectId: string,
@@ -140,6 +138,8 @@ export interface T3Client {
   ) => Promise<{ credential: string; expiresAt: string }>;
   /** Thread `threadId`'s projection now. */
   projection: (threadId: string) => Promise<T3Projection>;
+  /** Has T3 check instance `instanceId` again now (`server.refreshProviders`), as T3's own app does. */
+  refreshProvider: (instanceId: string) => Promise<unknown>;
   /**
    * Gives thread `threadId` its own instructions, revision `revision` (`T3Instructions`), through T3's host channel:
    * only this client, signed in by the bootstrap secret Life alone holds, may set them; T3 hands them to that thread

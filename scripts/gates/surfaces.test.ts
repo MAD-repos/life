@@ -202,8 +202,9 @@ test("source internals, runtime details and Swift stores stay behind their publi
     }
   }
   expect(found).toEqual(CAPS);
+  // regression case: desk-runtime-for-start (the start's instance check, runtime-for.ts, is the one direct runtime lookup)
   const directLookups = service.flatMap(({ file, nodes }) =>
-    file !== `${ROOT}agent-service/runtimes/runtime-fallback.ts` &&
+    file !== `${ROOT}agent-service/runtimes/runtime-for.ts` &&
     directRuntimeLookupsOf(nodes).length > 0
       ? [file]
       : []

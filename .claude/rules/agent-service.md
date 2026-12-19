@@ -37,7 +37,7 @@ on requested work admits later matches and deadlines. Keep suspended assignments
 Re-point selects a distinct assignment for each matter. Its history and replies stay with that assignment.
 Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
 A worker's result wakes only the assignment that explicitly waits for it on a current request (`isAwaitedResult`).
-Keep automatic work off. Never fall back to another runtime.
+Keep automatic work off. Never fall back to another runtime. An agent's own pick of a T3 instance stands, whatever the defaults say; only an instance T3's catalog no longer lists holds its work (its `block`, before any wake; the turn's own check, `requireT3Selection`).
 
 ## The life of a turn
 
@@ -153,7 +153,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   skips the 10 minutes after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
-  the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
+  the start's instance check `runtime-for.ts`) and the one runtime on the embedded T3 for every instance it lists (an agent's
+  selection from T3's catalog, checked before each turn, `t3-catalog.ts`; no fallback) (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, the catalog; the owner's ruling of 18 Dec 2026,
   above). They run on T3's own provider instances, which T3 sets up, signs in, installs and
   updates (the owner's direction of 19 Dec 2026: Life writes no instance), on native homes: his instruction files,

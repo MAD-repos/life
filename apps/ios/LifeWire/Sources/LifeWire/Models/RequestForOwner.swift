@@ -597,9 +597,10 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 }
 
 extension RequestForOwner {
-    /// The agent that asks, in his words: its runtime, else the asker's own name; nil when Life asks itself.
-    public func agentName(runtime: RuntimeName?) -> String? {
-        if let runtime { return runtime.name }
+    /// The agent that asks, in his words: its program's label (`AgentChoice.label`), else the asker's own name; nil when
+    /// Life asks itself.
+    public func agentName(runtime: String?) -> String? {
+        if let runtime { return runtime }
         return asker.caseInsensitiveCompare("life") == .orderedSame ? nil : asker
     }
 
@@ -779,8 +780,8 @@ extension RequestForOwner {
 
     /// The program of the registered agent that asked it (`agent`), while the phone still lists that agent; nil for
     /// any other ask, which then shows no program rather than a guessed one.
-    public func askingRuntime(among agents: [RegisteredAgent]) -> RuntimeName? {
-        agent.flatMap { id in agents.first { $0.id == id }?.runtimeName }
+    public func askingRuntime(among agents: [RegisteredAgent]) -> String? {
+        agent.flatMap { id in agents.first { $0.id == id }?.runtime }
     }
 
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).

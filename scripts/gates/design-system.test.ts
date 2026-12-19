@@ -61,7 +61,7 @@ const RULES: Record<string, RegExp> = {
     /(?:horizontalSpacing|verticalSpacing|spacing):\s*(?!0\b)-?\d+(?:\.\d+)?/g,
   // The design's `Spinner`, never the system's bars.
   spinner: /ProgressView\(/g,
-  // An agent shows its program's mark (`RuntimeName.mark`), never a star.
+  // An agent shows its program's mark, never a star.
   star: /"sparkles?"/g,
   width: new RegExp(String.raw`frame\([^)]*[Ww]idth: *${NUMBER}`, "g"),
 };

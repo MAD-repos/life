@@ -46,6 +46,15 @@ export interface AgentService {
   db: Database;
   /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
+  /**
+   * The embedded T3's runtimes (`T3_RUNTIMES`): one for any instance id, refused from T3's live catalog, and the
+   * owner's choices written from it. None given (a test): `runtimes` alone.
+   */
+  instances?: {
+    refreshChoices: () => Promise<unknown>;
+    runtime: (instanceId: string) => Runtime;
+  };
+  /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
 }

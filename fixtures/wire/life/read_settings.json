@@ -1888,64 +1888,24 @@
     {
       "choices": [
         {
-          "label": "Follows AI",
+          "label": "None",
           "value": null
-        },
-        {
-          "label": "Claude",
-          "value": "claude"
-        },
-        {
-          "label": "Codex",
-          "value": "codex"
-        },
-        {
-          "label": "Pi",
-          "value": "pi"
         }
       ],
       "control": {
         "kind": "pills"
       },
       "default": null,
-      "hasLiveDefault": true,
       "info": {
-        "default": "Follows AI, so changing your AI provider updates new agents automatically.",
-        "effect": "Pick a specific runtime to pin all new agents there, or leave it on Follows AI to track your main provider.",
-        "note": "Agents send workspace and context data to their chosen runtime's provider.",
-        "title": "Default runtime",
-        "what": "The default program new registered agents run in."
+        "default": "None: pick one before agents start.",
+        "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
+        "note": "Agents send workspace and context data to the provider of the program you pick.",
+        "title": "Agents run on",
+        "what": "The program, model and options new agents run on, picked from what your agent programs offer now."
       },
       "isChanged": false,
-      "key": "agentService.defaultRuntime",
-      "label": "Default runtime",
-      "rules": ["leaves"],
-      "section": "agents",
-      "value": null
-    },
-    {
-      "control": {
-        "editor": {
-          "items": {
-            "choices": ["claude", "codex", "pi"],
-            "kind": "choice"
-          },
-          "keys": ["main", "siri"],
-          "kind": "map"
-        },
-        "kind": "page"
-      },
-      "default": null,
-      "hasLiveDefault": true,
-      "info": {
-        "default": "Follows default, so every role uses your Default runtime.",
-        "effect": "For example, run coding workers on one runtime while keeping research or everyday roles on another.",
-        "title": "Runtime per role",
-        "what": "Overrides the runtime for specific standing agent roles."
-      },
-      "isChanged": false,
-      "key": "agentService.roleRuntimes",
-      "label": "Runtime per role",
+      "key": "agentService.defaultSelection",
+      "label": "Agents run on",
       "rules": ["leaves"],
       "section": "agents",
       "value": null
@@ -1959,9 +1919,9 @@
                 "editor": {
                   "kind": "text"
                 },
-                "key": "effort",
-                "label": "Effort",
-                "required": false
+                "key": "instanceId",
+                "label": "Instance Id",
+                "required": true
               },
               {
                 "editor": {
@@ -1970,28 +1930,136 @@
                 "key": "model",
                 "label": "Model",
                 "required": false
+              },
+              {
+                "editor": {
+                  "items": {
+                    "fields": [
+                      {
+                        "editor": {
+                          "kind": "text"
+                        },
+                        "key": "id",
+                        "label": "Id",
+                        "required": true
+                      },
+                      {
+                        "editor": {
+                          "kind": "union",
+                          "variants": [
+                            {
+                              "kind": "text"
+                            },
+                            {
+                              "kind": "boolean"
+                            }
+                          ]
+                        },
+                        "key": "value",
+                        "label": "Value",
+                        "required": true
+                      }
+                    ],
+                    "kind": "object"
+                  },
+                  "kind": "list"
+                },
+                "key": "options",
+                "label": "Options",
+                "required": false
               }
             ],
             "kind": "object"
           },
-          "keys": ["claude", "codex", "pi"],
+          "keys": ["main", "siri"],
           "kind": "map"
         },
         "kind": "page"
       },
-      "default": {},
+      "default": null,
       "info": {
-        "default": "Each runtime's standard balanced model and effort.",
-        "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
-        "title": "Models and effort",
-        "what": "Sets the preferred model and reasoning effort for each runtime."
+        "default": "Every role follows Agents run on.",
+        "effect": "For example, keep Ask Life quick on a lighter model while other agents use a deeper one.",
+        "title": "Per role",
+        "what": "Overrides what a standing agent runs on, such as Ask Life's."
       },
       "isChanged": false,
-      "key": "agentService.runtimes",
+      "key": "agentService.roleSelections",
+      "label": "Per role",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
+      "control": {
+        "editor": {
+          "items": {
+            "fields": [
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "model",
+                "label": "Model",
+                "required": false
+              },
+              {
+                "editor": {
+                  "items": {
+                    "fields": [
+                      {
+                        "editor": {
+                          "kind": "text"
+                        },
+                        "key": "id",
+                        "label": "Id",
+                        "required": true
+                      },
+                      {
+                        "editor": {
+                          "kind": "union",
+                          "variants": [
+                            {
+                              "kind": "text"
+                            },
+                            {
+                              "kind": "boolean"
+                            }
+                          ]
+                        },
+                        "key": "value",
+                        "label": "Value",
+                        "required": true
+                      }
+                    ],
+                    "kind": "object"
+                  },
+                  "kind": "list"
+                },
+                "key": "options",
+                "label": "Options",
+                "required": false
+              }
+            ],
+            "kind": "object"
+          },
+          "kind": "map"
+        },
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Each program's own default model and effort.",
+        "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
+        "title": "Models and effort",
+        "what": "Sets the preferred model and reasoning effort for each agent program."
+      },
+      "isChanged": false,
+      "key": "agentService.instanceDefaults",
       "label": "Models and effort",
       "rules": ["leaves"],
       "section": "agents",
-      "value": {}
+      "value": null
     },
     {
       "caption": "Full folder path",

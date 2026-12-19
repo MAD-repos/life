@@ -25,6 +25,7 @@ import { newId } from "../../core/hash";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { SelectionOption } from "../../core/model-selection";
 import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { requestedWorkSince } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
@@ -51,7 +52,7 @@ import { sourcesOfMatter } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
-import { runtimeFor } from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import { revokeAgentTurnCredentials } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -191,10 +192,10 @@ export function insertAgent(
   db: AgentService["db"],
   a: {
     brief: string;
-    effort?: string;
     folder?: string;
     model?: string;
     name?: string;
+    options?: readonly SelectionOption[];
     role?: AgentRole;
     runtime: string;
   }
@@ -204,11 +205,11 @@ export function insertAgent(
   addAgent(db, {
     brief: a.brief,
     createdAt: clock().toISOString(),
-    effort: a.effort ?? null,
     folder,
     id,
     model: a.model ?? null,
     name: a.name ?? null,
+    options: a.options ? JSON.stringify(a.options) : null,
     role: a.role ?? null,
     runtime: a.runtime,
   });

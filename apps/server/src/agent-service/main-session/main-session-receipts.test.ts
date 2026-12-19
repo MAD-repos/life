@@ -28,7 +28,9 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   rmSync(TOLD_LIFE, { force: true });
 });
 afterAll(() => setSettings({ agentService: null }));

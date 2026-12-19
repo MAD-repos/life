@@ -55,7 +55,7 @@ const card = () =>
         to: "Kit Moreau",
       })
   );
-const SIGNS_IN: true = true;
+const SIGNS_IN = true as const;
 /** Marks his answer to card `id` taken by a made-up turn of its agent. */
 const takeAnswer = (db: Database, id: string) => {
   db.run(
@@ -89,7 +89,9 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
   expect(read(id).state).toBe("answered");
   // Its agent's turn took the answer: no Undo.
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
   });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
@@ -311,7 +313,9 @@ test("Undo of his sign-in stays open after its worker took it (it closes the bro
   const { id } = await card();
   await answerSubmittedRequest(id, ["wait"]);
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
   });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });

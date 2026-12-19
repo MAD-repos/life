@@ -28,7 +28,7 @@ import { isHoldingNews } from "../assignments/held-news";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
-import { runtimeFor } from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";

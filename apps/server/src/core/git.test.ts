@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codeAt, commitPaths, gitOut } from "./git";
+import { codeAt, commitPaths, gitOut, readBranch } from "./git";
 
 test("a commit to the server's code is new code: the always-on services restart on it", () => {
   const repo = mkdtempSync(join(tmpdir(), "life-code-"));
@@ -73,4 +73,36 @@ test("commitPaths takes each path literally, commits a tracked folder gone whole
   expect(gitOut(repo, ["diff", "--name-only"])).toBe(
     "project-test-x/AGENTS.md"
   );
+});
+
+test("a checkout's branch is read from its HEAD, a worktree's through the file naming its git folder; none elsewhere", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-branch-"));
+  try {
+    const clone = join(root, "clone");
+    mkdirSync(join(clone, ".git"), { recursive: true });
+    writeFileSync(
+      join(clone, ".git", "HEAD"),
+      "ref: refs/heads/fix-the-gate\n"
+    );
+    const worktree = join(root, "worktree");
+    const gitDir = join(clone, ".git", "worktrees", "worktree");
+    mkdirSync(gitDir, { recursive: true });
+    mkdirSync(worktree);
+    writeFileSync(join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+    writeFileSync(join(gitDir, "HEAD"), "ref: refs/heads/made-up/branch\n");
+    const detached = join(root, "detached");
+    mkdirSync(join(detached, ".git"), { recursive: true });
+    writeFileSync(join(detached, ".git", "HEAD"), `${"a1".repeat(20)}\n`);
+    expect(
+      [
+        clone,
+        worktree,
+        detached,
+        join(clone, "inside"),
+        join(root, "none"),
+      ].map(readBranch)
+    ).toEqual(["fix-the-gate", "made-up/branch", null, null, null]);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });

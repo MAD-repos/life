@@ -7,10 +7,14 @@ import { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
+import {
+  InstanceId,
+  SelectionOption,
+  SettingSelection,
+} from "./model-selection";
 import { LIFE_STATE_DIR } from "./paths";
 import { HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
-import { RuntimeName } from "./runtimes";
 import { SourceName } from "./source-name";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
@@ -147,13 +151,15 @@ export const Settings = z
     describePhotos: z.object({ from: z.iso.date() }).strict().optional(),
     /**
      * The agent service (`apps/server/src/agent-service/`): Life starts and wakes his registered agents. Absent means off: the app starts
-     * no agent service helper and no agent service code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
-     * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
-     * out, the engine's own runtime (`runtimeOfEngine`: Claude's or Codex's sign-in, else pi, which every install has).
-     * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
-     * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
-     * that can't run falls to pi (`agent-service/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
-     * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
+     * no agent service helper and no agent service code runs. `defaultSelection`: what a start that names none runs on, a
+     * T3 selection as T3 names it (`ModelSelection`: an instance, a model, its options; no model: the instance's default), picked from T3's live catalog
+     * (`agent-service-reads/agent-choices.ts`); none set, a start that names none is refused until he picks one.
+     * `roleSelections`: per standing role (`AgentRole`), what its agent starts on when the start names none; a role left
+     * out, and every worker, takes `defaultSelection` (the owner's word of 22 Nov 2026). A selection T3 no longer offers
+     * refuses visibly; nothing runs in its place. Changing either switches the standing agent it names a new instance
+     * for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026). `instanceDefaults`: per T3
+     * instance, the model and options an agent on it runs with when neither it nor the role's or default selection on
+     * that instance names one (his "Models and effort").
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
@@ -173,9 +179,20 @@ export const Settings = z
           })
           .strict()
           .optional(),
-        defaultRuntime: RuntimeName.optional(),
+        defaultSelection: SettingSelection.optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
+        instanceDefaults: z
+          .record(
+            InstanceId,
+            z
+              .object({
+                model: z.string().trim().min(1).optional(),
+                options: z.array(SelectionOption).optional(),
+              })
+              .strict()
+          )
+          .optional(),
         initiative: z
           .object({
             since: z.iso.datetime(),
@@ -183,18 +200,7 @@ export const Settings = z
           })
           .strict()
           .optional(),
-        roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
-        runtimes: z
-          .partialRecord(
-            RuntimeName,
-            z
-              .object({
-                effort: z.string().min(1).optional(),
-                model: z.string().min(1).optional(),
-              })
-              .strict()
-          )
-          .default({}),
+        roleSelections: z.partialRecord(AgentRole, SettingSelection).optional(),
       })
       .strict()
       .optional(),

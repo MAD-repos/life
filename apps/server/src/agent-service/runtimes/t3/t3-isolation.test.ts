@@ -195,14 +195,13 @@ const sentinel = (k: string) => `SENTINEL-${k}-7Q`;
 const agentOf = (k: string, over: Partial<Agent> = {}): Agent => ({
   // A permanent key arms no tool bridge: this test is about instructions alone.
   agentToolConnection: { key: `permanent-${k}`, url: "http://127.0.0.1:1/mcp" },
-  effort: null,
   folder: join(dir, "work"),
   id: `agt_${k}`,
   inForce: `Standing instruction for ${sentinel(k)}.`,
   isMainSession: false,
-  model: null,
   power: "full",
   // A long multilingual brief with a tail marker, past Codex's 4,000-byte context entry.
+  selection: { instanceId: "codex", model: null },
   rules: `You are ${sentinel(k)}.\n${`${["Règle:", "規則は", "守る", "—", "правило", "соблюдать."].join(" ")} `.repeat(120)}\nTAIL-${k}-END`,
   title: `Agent ${k}`,
   ...over,
@@ -322,7 +321,6 @@ for (const provider of ["codex", "claude"] as const) {
       const runtimes = t3RuntimesOf({
         ...REAL_T3_RUNTIME_DEPS,
         clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
-        defaultModel: (r) => (r === "codex" ? "gpt-fake" : "claude-sonnet-4-5"),
         holdTurnSession: () => true,
         // An agent runs only with tool hooks on (`readT3Refusal`): one that lets every call through.
         prepare: () =>
@@ -340,25 +338,32 @@ for (const provider of ["codex", "claude"] as const) {
           return server;
         },
       });
-      const rt = runtimes.runtime(provider);
+      // On T3's own instance, at the model it offers by default.
+      const selection = {
+        instanceId: provider === "codex" ? "codex" : "claudeAgent",
+        model: null,
+      };
+      const agentOn = (k: string, over: Partial<Agent> = {}) =>
+        agentOf(k, { selection, ...over });
+      const rt = runtimes.runtime(selection.instanceId);
       try {
         // Both start orders, overlapping: B's instructions are set while A's turn runs, and the other way round.
         const [a, b] = await Promise.all([
-          rt.start(agentOf("A"), "MSG-A-1 first brief"),
+          rt.start(agentOn("A"), "MSG-A-1 first brief"),
           Bun.sleep(200).then(() =>
-            rt.start(agentOf("B"), "MSG-B-1 first brief")
+            rt.start(agentOn("B"), "MSG-B-1 first brief")
           ),
         ]);
         const [c, d] = await Promise.all([
-          rt.start(agentOf("D"), "MSG-D-1 first brief"),
-          rt.start(agentOf("C"), "MSG-C-1 first brief"),
+          rt.start(agentOn("D"), "MSG-D-1 first brief"),
+          rt.start(agentOn("C"), "MSG-C-1 first brief"),
         ]);
         const ended = await Promise.all([a, b, c, d].map((r) => r.ended));
         expect(ended.map((e) => e.ok)).toEqual([true, true, true, true]);
         // A follow-up on each of A and B while the other's turn runs.
         const [a2, b2] = await Promise.all([
-          rt.send(agentOf("A"), a.ref, "MSG-A-2 follow-up"),
-          rt.send(agentOf("B"), b.ref, "MSG-B-2 follow-up"),
+          rt.send(agentOn("A"), a.ref, "MSG-A-2 follow-up"),
+          rt.send(agentOn("B"), b.ref, "MSG-B-2 follow-up"),
         ]);
         await Promise.all([a2.ended, b2.ended]);
         // A changed priority reaches A's next turn, after the server restarts (T3 holds nothing across it).
@@ -366,7 +371,7 @@ for (const provider of ["codex", "claude"] as const) {
         await server?.exited;
         await Bun.sleep(500);
         const a3 = await rt.send(
-          agentOf("A", {
+          agentOn("A", {
             inForce: `Changed priority for ${sentinel("A")}: PRIORITY-FLIGHT-FIRST.`,
           }),
           a.ref,

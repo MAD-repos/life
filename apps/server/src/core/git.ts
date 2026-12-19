@@ -1,5 +1,5 @@
-import { existsSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 // Git, run synchronously: one command, the code a checkout holds, the files it scans, a commit of named paths.
 
@@ -89,3 +89,25 @@ export const codeAt = (root: string) =>
     "HEAD:prompts",
     "HEAD:assets",
   ]).stdout.toString();
+
+/**
+ * The branch checked out at `folder` (a clone or a worktree: its `.git` folder, or the file naming it), read from its
+ * HEAD without running git; null when `folder` is no checkout's root or its HEAD is detached.
+ */
+export function readBranch(folder: string): string | null {
+  try {
+    const dotGit = join(folder, ".git");
+    const gitDir = statSync(dotGit).isDirectory()
+      ? dotGit
+      : resolve(
+          folder,
+          readFileSync(dotGit, "utf8")
+            .replace(/^gitdir:\s*/u, "")
+            .trim()
+        );
+    const head = readFileSync(join(gitDir, "HEAD"), "utf8");
+    return /^ref: refs\/heads\/(.+)$/mu.exec(head)?.[1]?.trim() ?? null;
+  } catch {
+    return null;
+  }
+}

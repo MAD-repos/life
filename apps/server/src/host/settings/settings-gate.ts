@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  readAgentChoices,
+  selectionChoicesOf,
+} from "../../agent-service-reads/agent-choices";
 import { SECOND } from "../../core/clock";
 import { off } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
@@ -438,6 +442,16 @@ const overlayRowOf = (
   }
   if (overlay && d.key === "openrouter.speed") {
     return { caption: overlay.speedCaption, choices: d.choices };
+  }
+  if (d.key === "agentService.defaultSelection") {
+    // What T3 offers now (`AgentChoices`), never a list of Life's.
+    return {
+      caption: d.caption,
+      choices: [
+        ...(d.choices ?? []),
+        ...selectionChoicesOf(readAgentChoices()),
+      ],
+    };
   }
   return { caption: d.caption, choices: d.choices };
 };

@@ -12,7 +12,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
-import type { RuntimeName } from "../core/runtimes";
 import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
@@ -20,7 +19,6 @@ import { dayNow } from "../memory/time/zone-store";
 import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
-import type { Runtime } from "./runtimes/contract";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
@@ -32,17 +30,6 @@ import { runStoreSteps } from "./store/store-step";
 
 // The agent service's helper, `life agent-service`: its own process (Life.app's supervisor keeps it while `agentService` is set), its own lock in
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
-
-/**
- * The runtimes the agent service drives, by name: Codex, Claude Code and Pi through the one embedded T3 server (the
- * owner's ruling of 18 Dec 2026, `t3-runtime.ts`); any other name answers absence (`runtimeFor`, `blockOf`: "no runtime
- * X the agent service drives").
- */
-export const RUNTIMES: Partial<Record<RuntimeName, Runtime>> = {
-  claude: T3_RUNTIMES.runtime("claude"),
-  codex: T3_RUNTIMES.runtime("codex"),
-  pi: T3_RUNTIMES.runtime("pi"),
-};
 
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
@@ -143,7 +130,12 @@ export async function openAgentService(): Promise<AgentService> {
     console.error(`${clock().toISOString()} agent service: ${String(error)}`);
     return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
-  const d: AgentService = { db, runtimes: RUNTIMES };
+  const d: AgentService = {
+    db,
+    // Any instance id runs on the embedded T3; one its catalog doesn't list refuses (`block`, each turn's check).
+    instances: T3_RUNTIMES,
+    runtimes: {},
+  };
   await reconcileAgentService(d);
   startAgentToolServer(d);
   return d;

@@ -11,14 +11,14 @@
       },
       "notes": "Lease renewal.",
       "outcome": null,
-      "runtime": "claude",
+      "runtime": "claudeAgent",
       "status": "waiting",
       "statusSince": "2026-11-19T14:02:00",
       "steps": [],
-      "title": "Get the lease signed and back to Hélène Aubert",
+      "title": "Get the lease signed and back to H\u00e9l\u00e8ne Aubert",
       "wait": {
         "isDefault": false,
-        "reason": "Hélène sends the signed lease.",
+        "reason": "H\u00e9l\u00e8ne sends the signed lease.",
         "until": "2026-11-21T18:00:00"
       },
       "wakesOn": [
@@ -27,8 +27,8 @@
           "kind": "message",
           "party": {
             "kind": "person",
-            "name": "Hélène Aubert",
-            "ref": "person:helène_aubert"
+            "name": "H\u00e9l\u00e8ne Aubert",
+            "ref": "person:hel\u00e8ne_aubert"
           }
         },
         {
@@ -55,7 +55,7 @@
           "broken": "unknown_person",
           "calls": true,
           "kind": "message",
-          "personAsWritten": "Léa Marchetti"
+          "personAsWritten": "L\u00e9a Marchetti"
         },
         {
           "calls": true,
@@ -71,8 +71,8 @@
           "kind": "message",
           "party": {
             "kind": "person",
-            "name": "Hélène Aubert",
-            "ref": "person:helène_aubert"
+            "name": "H\u00e9l\u00e8ne Aubert",
+            "ref": "person:hel\u00e8ne_aubert"
           },
           "words": "bail"
         },
@@ -125,7 +125,8 @@
       },
       "name": "Errands agent",
       "short": "Errands",
-      "role": null
+      "role": null,
+      "options": null
     },
     {
       "amber": [],
@@ -198,10 +199,54 @@
         "tokens": 2200000
       },
       "name": "Halden house agent",
-      "short": "Halden house"
+      "short": "Halden house",
+      "options": null
     }
   ],
   "agentService": "ok",
   "helper": "running",
-  "refused": []
+  "refused": [],
+  "choices": [
+    {
+      "instanceId": "claudeAgent",
+      "label": "Claude",
+      "models": [
+        {
+          "id": "sample-large",
+          "isDefault": true,
+          "name": "Sample Large",
+          "options": [
+            {
+              "id": "effort",
+              "label": "Effort",
+              "role": "reasoning",
+              "type": "select",
+              "values": [
+                {
+                  "id": "low",
+                  "label": "Low"
+                },
+                {
+                  "id": "high",
+                  "isDefault": true,
+                  "label": "High"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "instanceId": "codex",
+      "label": "Codex",
+      "models": [
+        {
+          "id": "sample-fast",
+          "name": "Sample Fast",
+          "options": []
+        }
+      ]
+    }
+  ]
 }

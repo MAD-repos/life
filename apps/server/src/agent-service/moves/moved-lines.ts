@@ -1,7 +1,5 @@
-import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import {
-  parkedBeforeOf,
   runtimeWordOf,
   shortNameOf,
   unfinishedMoves,
@@ -27,43 +25,11 @@ const moveLineOf = (
     ...(link ? { link } : {}),
   });
 
-/**
- * What agent `to`'s first turn back on its home runtime after the fallback is told (`returnFromFallbacks`): which
- * runtime ran it meanwhile (unless that is its runtime now: a second fallback) and that session's link; none on any
- * other turn.
- */
-function returnedLinesOf(agentService: AgentService, to: AgentRow) {
-  const parked = to.session ? null : parkedBeforeOf(agentService.db, to.id);
-  if (!parked) {
-    return [];
-  }
-  // A second fallback parks a session on the runtime it runs on now: no "back on it" line.
-  return [
-    ...(parked.runtime === to.runtime
-      ? []
-      : [
-          moveLineOf(
-            "backHome",
-            {
-              from: runtimeWordOf(parked.runtime),
-              runtime: runtimeWordOf(to.runtime),
-            },
-            parked.link
-          ),
-        ]),
-    moveLineOf("workspaceFirst", {}),
-  ];
-}
-
-/** What holder `to`'s turn is told of a move or a return: move `ask`'s handover while its first turn hasn't begun, else the first turn back from the fallback (`returnedLinesOf`). */
-export function movedLinesOf(
-  agentService: AgentService,
-  ask: string | null,
-  to: AgentRow
-) {
+/** What a move's new holder's turn is told: move `ask`'s handover while its first turn hasn't begun; nothing on any other turn. */
+export function movedLinesOf(agentService: AgentService, ask: string | null) {
   const { db } = agentService;
   if (!ask) {
-    return returnedLinesOf(agentService, to);
+    return [];
   }
   const m = unfinishedMoves(db).find((x) => x.ask === ask);
   const from = m && agentOf(db, m.agent_id);

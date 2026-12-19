@@ -2,8 +2,8 @@
   "agents": [
     {
       "amber": [],
+      "branch": "fix-the-gate",
       "doing": null,
-      "effort": "medium",
       "eta": null,
       "health": {
         "verdict": "fine",
@@ -20,6 +20,12 @@
       "model": "model-one",
       "notes": "Gran's watch: the shop quotes by Friday.",
       "notStarted": null,
+      "options": [
+        {
+          "id": "effort",
+          "value": "medium"
+        }
+      ],
       "outcome": null,
       "role": null,
       "runtime": "claude",
@@ -47,8 +53,8 @@
     },
     {
       "amber": [],
+      "branch": null,
       "doing": null,
-      "effort": "medium",
       "eta": null,
       "health": {
         "verdict": "attention",
@@ -65,6 +71,12 @@
       "model": null,
       "notes": "Gran's watch: the shop quotes by Friday.",
       "notStarted": null,
+      "options": [
+        {
+          "id": "effort",
+          "value": "medium"
+        }
+      ],
       "outcome": null,
       "role": null,
       "runtime": "claude",
@@ -152,10 +164,41 @@
     }
   ],
   "agentService": "ok",
+  "choices": [
+    {
+      "instanceId": "studio",
+      "label": "Studio",
+      "models": [
+        {
+          "id": "model-one",
+          "name": "Model one",
+          "options": [
+            {
+              "id": "effort",
+              "label": "Effort",
+              "role": "reasoning",
+              "type": "select",
+              "values": [
+                {
+                  "id": "low",
+                  "label": "Low"
+                },
+                {
+                  "id": "medium",
+                  "isDefault": true,
+                  "label": "Medium"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "health": {
     "verdict": "broken",
     "why": ["No main session: Ask Life can't answer."]
   },
   "helper": "running",
-  "version": "fc3693ec8abe8e5f"
+  "version": "96078a65a2ecf5ab"
 }

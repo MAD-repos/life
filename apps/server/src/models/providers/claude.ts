@@ -259,5 +259,4 @@ export const claude: Provider = {
   label: "Claude",
   models: CLAUDE_MODELS,
   quota: readClaudeQuota,
-  runtime: "claude",
 };

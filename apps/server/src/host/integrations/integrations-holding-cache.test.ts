@@ -102,8 +102,6 @@ describe("integrations-cold-holding-withholds-howfarback", (): void => {
     }
     try {
       const cold = await integrationsNow(new Date("2026-11-28T12:00:00Z"), {
-        readCodexAgentReadiness: () =>
-          Promise.resolve({ installed: true, signedIn: true }),
         readEngineCheck: () =>
           Promise.resolve({
             credits: 0,

@@ -75,7 +75,11 @@ let book: { mockRestore: () => void };
 beforeAll(async () => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
   agentService = {
     db: openAgentServiceStore(),
     runtimes: { claude: fake.runtime },
@@ -231,8 +235,7 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
   expect(result).toMatchObject({
     agent: null,
     failed: {
-      reason:
-        "claude does not answer: claude: command not found; pi: no runtime pi the agent service drives",
+      reason: "claude does not answer: claude: command not found",
       stage: "agent_service_accepted",
     },
     nothingRunning: true,

@@ -52,7 +52,7 @@ const agentService = Bun.serve({
   port: 0,
 });
 const url = `http://127.0.0.1:${agentService.port}/main-session`;
-setSettings({ agentService: { runtimes: {} } });
+setSettings({ agentService: {} });
 afterAll(() => {
   agentService.stop(true);
   setSettings({ agentService: null });
@@ -112,5 +112,5 @@ test("no words is his presence; an agent service that is off, ends with no answe
     kind: "error",
     what: "Run agents is off (settings: agentService)",
   });
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({ agentService: {} });
 });

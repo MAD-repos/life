@@ -5,7 +5,6 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
-import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
 import { isEntryOpen, SIRI_TAB } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
@@ -28,10 +27,7 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import {
-  applyRuntimeFallbackIfNeeded,
-  runtimeFor,
-} from "../runtimes/runtime-fallback";
+import { blockOf, runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   endFullSession,
@@ -404,21 +400,20 @@ async function answerNow(
   }
   const main = await mainOf(agentService);
   if ("why" in main) {
-    return main.why === MAIN_STOPPED
-      ? failBeforeTurn(MAIN_STOPPED)
+    return main.why === MAIN_STOPPED || "isHis" in main
+      ? failBeforeTurn(main.why)
       : failOnOwnReason(main.why);
   }
-  if (!isRequestedRuntime(main.a)) {
-    return failOnOwnReason("Waiting for the selected runtime and model");
-  }
   const { s } = main;
-  const a = await applyRuntimeFallbackIfNeeded(agentService, main.a);
+  const { a } = main;
   // His switch of its runtime: this turn is its first there, told its move lines, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
+  // An instance that can't run refuses with its reason; nothing runs in its place.
   const runtime = runtimeFor(agentService, a.runtime);
-  if (!runtime) {
-    return failOnOwnReason(`no runtime ${a.runtime}`);
+  const why = await blockOf(agentService, a.runtime);
+  if (why !== undefined || !runtime) {
+    return failBeforeTurn(why ?? `no runtime ${a.runtime}`);
   }
   const state: TurnState = {
     acts: [],
@@ -502,7 +497,7 @@ async function answerNow(
         }
         const isFresh = await freshenSession(db, runtime, a);
         const session = isFresh ? null : a.session;
-        const moved = movedLinesOf(agentService, move, { ...a, session })
+        const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
         if (signal.aborted) {

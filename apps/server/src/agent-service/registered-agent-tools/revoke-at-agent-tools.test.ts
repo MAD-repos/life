@@ -21,7 +21,9 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   writeSecret(
     "oauth",
     JSON.stringify({

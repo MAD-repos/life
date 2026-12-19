@@ -180,29 +180,51 @@ export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
     .filter((r) => r.item === item && r.from <= day)
     .toSorted((a, b) => b.from.localeCompare(a.from))[0];
 
-/** Whether `item` (`<runtime>:<model>`) has a row of its own in force on `day`; one without is priced at its runtime's dearest (`listUsdOf`). */
-export const isPricedOn = (item: string, day: string) =>
-  priceOn(TOKEN_PRICES, item, day) !== undefined;
+/**
+ * `item`'s token row (`<instance>:<model>`) in force on `day`: its own, else its model's under any prefix (an agent's
+ * T3 instance names no provider of Life's, `claudeAgent:claude-opus-5-5` reads `claude:claude-opus-5-5`'s).
+ */
+const tokenRowOn = (item: string, day: string) => {
+  const model = item.slice(item.indexOf(":") + 1);
+  return (
+    priceOn(TOKEN_PRICES, item, day) ??
+    TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
+      .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+      .find((r) => r !== undefined)
+  );
+};
 
-/** The dearest row of `item`'s runtime (its `<runtime>:` prefix) in force on `day`: what an unpriced model of it costs, never nothing. */
+/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at its runtime's dearest (`listUsdOf`). */
+export const isPricedOn = (item: string, day: string) =>
+  tokenRowOn(item, day) !== undefined;
+
+/**
+ * What an unpriced model costs on `day`, never nothing: the dearest row in force of `item`'s prefix (`<runtime>:`), else,
+ * for a prefix with none (a T3 instance id like `claudeAgent:`), the dearest row in force of all.
+ */
 const dearestOn = (item: string, day: string) => {
-  const runtime = item.slice(0, item.indexOf(":") + 1);
-  return TOKEN_PRICES.filter((r) => runtime && r.item.startsWith(runtime))
-    .map((r) => priceOn(TOKEN_PRICES, r.item, day))
-    .filter((r) => r !== undefined)
-    .toSorted((a, b) => b.input + b.output - (a.input + a.output))[0];
+  const prefix = item.slice(0, item.indexOf(":") + 1);
+  const dearest = (rows: typeof TOKEN_PRICES) =>
+    rows
+      .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+      .filter((r) => r !== undefined)
+      .toSorted((a, b) => b.input + b.output - (a.input + a.output))[0];
+  return (
+    dearest(TOKEN_PRICES.filter((r) => prefix && r.item.startsWith(prefix))) ??
+    dearest(TOKEN_PRICES)
+  );
 };
 
 /**
- * What `tokens` cost at `item`'s list price on `day`; a model with no row of its own at its runtime's dearest (an
- * unpriced model is never free); undefined when its runtime has no row that day. Input counts its cached part.
+ * What `tokens` cost at `item`'s list price on `day`; a model with no row of its own at its prefix's dearest, else the
+ * dearest of all (`dearestOn`: an unpriced model is never free); undefined before every row. Input counts its cached part.
  */
 export function listUsdOf(
   item: string,
   day: string,
   t: { cached: number; input: number; output: number }
 ) {
-  const p = priceOn(TOKEN_PRICES, item, day) ?? dearestOn(item, day);
+  const p = tokenRowOn(item, day) ?? dearestOn(item, day);
   return (
     p &&
     ((t.input - t.cached) * p.input +

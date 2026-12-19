@@ -151,7 +151,9 @@ beforeEach(async () => {
   );
   rmSync(OWNER_REQUESTS, { force: true });
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
   });
 });
 afterEach(() => {

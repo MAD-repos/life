@@ -34,7 +34,7 @@ import Wire
 
     // Matching starting switch -> moving (both with and without pendingAsk).
     let starting = try agent(withSwitch: ["ask": "ask_new", "to": "codex", "phase": "starting", "at": NSNull()])
-    #expect(starting.runtimeSwitch?.toRuntime == .codex)
+    #expect(starting.runtimeSwitch?.to == "codex")
     #expect(starting.switchStatus(pendingAsk: "ask_new") == (.moving, false))
     #expect(starting.switchStatus(pendingAsk: nil) == (.moving, false))
 

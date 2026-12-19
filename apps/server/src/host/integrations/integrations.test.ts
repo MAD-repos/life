@@ -158,8 +158,6 @@ test("Telegram with no keys yet waits on him, with the key's words; signed in wi
 describe("google setup", () => {
   it("explains send and write access before sign-in", async () => {
     const rows = await integrationsNow(new Date("2026-12-14T00:00:00.000Z"), {
-      readCodexAgentReadiness: () =>
-        Promise.resolve({ installed: true, signedIn: true }),
       readEngineCheck: () =>
         Promise.resolve({
           credits: 0,

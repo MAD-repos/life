@@ -1,6 +1,8 @@
+import type { SelectionOption } from "../../core/model-selection";
+
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
-// T3 implements it for `codex`, `claude` and `pi` (`runtimes/t3/t3-runtime.ts`); any
-// other name answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
+// T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
+// an instance it doesn't drive answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
 // service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
 // session's runs (`talk`) share one session kept open across them.
 
@@ -73,8 +75,6 @@ export type AgentPower = "full" | "reads";
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
   agentToolConnection: { key: string; traceId?: string; url: string };
-  /** Its effort and model (`modelOf`): null leaves the runtime's own default. */
-  effort: string | null;
   folder: string;
   /** Rechecks this exact managed turn grant against the service that issued it. */
   hasTurnGrant?: () => boolean;
@@ -91,11 +91,20 @@ export interface Agent {
    * his instruction files, skills and MCP servers, as his own sessions see them, never his own hooks or plugins.
    */
   isMainSession?: boolean;
-  model: string | null;
   /** What this turn may do (`AgentPower`): `reads` runs with its tool servers alone, whatever the Life. */
   power: AgentPower;
   /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime as standing instructions. */
   rules?: string;
+  /**
+   * What it runs on (`agentSelectionOf`): a T3 instance, its model (null: the instance's default) and options, checked
+   * against T3's live catalog before the prompt (`requireT3Selection`, `t3/t3-catalog.ts`), refused when T3 no longer
+   * offers it; never another in its place.
+   */
+  selection: {
+    instanceId: string;
+    model: string | null;
+    options?: SelectionOption[];
+  };
   title: string;
 }
 

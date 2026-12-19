@@ -1,42 +1,110 @@
 import { z } from "zod";
+import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
+import { clock } from "../../../core/clock";
+import { writeJson } from "../../../core/files";
+import type {
+  ModelSelection,
+  SelectionOption,
+} from "../../../core/model-selection";
+import { AGENT_CHOICES } from "../../../core/paths";
 
-const Provider = z
+// T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider
+// instance): Life lists the instances that are ready and signed in, with their models and each model's options, and
+// names no driver. A selection is checked against it before a turn starts; an instance or model it no longer lists
+// refuses, visibly, and nothing is picked in its place.
+
+const Descriptor = z
   .object({
-    instanceId: z.string(),
-    driver: z.string(),
-    displayName: z.string(),
-    status: z.string(),
-    message: z.string().optional(),
+    id: z.string(),
+    label: z.string(),
+    options: z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            isDefault: z.boolean().optional(),
+            label: z.string(),
+          })
+          .passthrough()
+      )
+      .optional(),
+    role: z.string().optional(),
+    type: z.string(),
+  })
+  .passthrough();
+type Descriptor = z.infer<typeof Descriptor>;
+
+const Model = z
+  .object({
+    capabilities: z
+      .object({
+        optionDescriptors: z.array(Descriptor).optional(),
+        optionProfileId: z.string().optional(),
+      })
+      .passthrough()
+      .nullish(),
+    isDefault: z.boolean().optional(),
+    name: z.string(),
+    slug: z.string(),
+  })
+  .passthrough();
+
+const Instance = z
+  .object({
     auth: z.object({ status: z.string() }).passthrough(),
-    models: z.array(
-      z.object({ slug: z.string(), name: z.string() }).passthrough()
-    ),
+    displayName: z.string().optional(),
+    driver: z.string(),
     /**
      * Life's T3 patches 0004 and 0006: whether the driver runs `toolHooks` on every call, takes a thread's host
      * instructions, and keeps the user's own hooks and plugins out under `personalHooksAndPlugins: false`.
      */
     hostHooks: z
       .object({
-        toolHooks: z.boolean(),
         hostInstructions: z.boolean(),
         personalConfigOff: z.boolean().optional(),
+        toolHooks: z.boolean(),
       })
       .optional(),
+    instanceId: z.string(),
+    message: z.string().optional(),
+    models: z.array(Model),
+    status: z.string(),
   })
   .passthrough();
+export type T3CatalogInstance = z.infer<typeof Instance>;
+
 const Config = z
   .object({
-    providers: z.array(Provider),
+    modelCapabilityProfiles: z
+      .record(z.string(), z.array(Descriptor))
+      .optional(),
+    providers: z.array(Instance),
     /** The settings T3 runs on: a settings file it rejected leaves its defaults, without Life's. */
     settings: z
       .object({
-        toolHooks: z.array(z.unknown()).optional(),
         personalHooksAndPlugins: z.boolean().optional(),
+        toolHooks: z.array(z.unknown()).optional(),
       })
       .passthrough()
       .optional(),
   })
   .passthrough();
+type T3Config = z.infer<typeof Config>;
+
+/** What the catalog read needs of a T3 client (`T3Client.config`). */
+export interface T3CatalogClient {
+  config: () => Promise<unknown>;
+}
+
+/** A model's option descriptors, inline or from the config's shared profiles. */
+const descriptorsOf = (
+  m: z.infer<typeof Model>,
+  profiles: Record<string, Descriptor[]> | undefined
+): Descriptor[] =>
+  m.capabilities?.optionDescriptors ??
+  (m.capabilities?.optionProfileId
+    ? (profiles?.[m.capabilities.optionProfileId] ?? [])
+    : []);
 
 /**
  * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
@@ -45,7 +113,7 @@ const Config = z
  * runs on its defaults when it rejects the file). A driver short of any runs no agent of Life's, whatever it is. Pure.
  */
 export function t3RefusalOf(
-  config: z.infer<typeof Config>,
+  config: T3Config,
   instanceId: string
 ): string | undefined {
   const settings = config.settings;
@@ -79,8 +147,169 @@ export function t3RefusalOf(
 
 /** Why instance `instanceId` runs no agent of Life's now (`t3RefusalOf`), read fresh. */
 export async function readT3Refusal(
-  client: { config: () => Promise<unknown> },
+  client: T3CatalogClient,
   instanceId: string
 ) {
   return t3RefusalOf(Config.parse(await client.config()), instanceId);
+}
+
+/**
+ * T3's instances an agent can run on now (`t3RefusalOf` refuses none of them), each model with its option
+ * descriptors. Read fresh on each use: an instance T3 removed never lingers in a copy of Life's.
+ */
+export async function readT3Catalog(client: T3CatalogClient) {
+  const config = Config.parse(await client.config());
+  return config.providers
+    .filter((p) => t3RefusalOf(config, p.instanceId) === undefined)
+    .map((p) => ({
+      displayName: p.displayName,
+      driver: p.driver,
+      instanceId: p.instanceId,
+      models: p.models.map((m) => ({
+        isDefault: m.isDefault === true,
+        name: m.name,
+        options: descriptorsOf(m, config.modelCapabilityProfiles),
+        slug: m.slug,
+      })),
+    }));
+}
+export type T3Catalog = Awaited<ReturnType<typeof readT3Catalog>>;
+
+/** A refusal to run on a selection T3 does not offer now: its words are shown as the start's or turn's block. */
+export class SelectionRefused extends Error {}
+
+/** Why option `o` is not one model `m` takes; none when it is. */
+function optionRefusalOf(
+  o: SelectionOption,
+  descriptors: readonly Descriptor[]
+): string | undefined {
+  const d = descriptors.find((x) => x.id === o.id);
+  if (!d) {
+    return `has no option ${o.id}`;
+  }
+  if (d.type === "boolean") {
+    return typeof o.value === "boolean"
+      ? undefined
+      : `takes on or off for ${o.id}`;
+  }
+  return d.options?.some((v) => v.id === o.value)
+    ? undefined
+    : `has no ${o.id} ${String(o.value)}`;
+}
+
+/**
+ * Selection `s` checked against T3's catalog now, its model the instance's default when it names none; refused
+ * (`SelectionRefused`, the reason in words) when T3 lists no such ready instance, model or option. Never another
+ * instance or model in its place.
+ */
+export async function requireT3Selection(
+  client: T3CatalogClient,
+  s: {
+    instanceId: string;
+    model?: string | null;
+    options?: readonly SelectionOption[];
+  }
+): Promise<ModelSelection> {
+  const instance = (await readT3Catalog(client)).find(
+    (p) => p.instanceId === s.instanceId
+  );
+  if (!instance) {
+    const why = await readT3Refusal(client, s.instanceId);
+    throw new SelectionRefused(
+      `${s.instanceId} can't run agents on T3 now (${why ?? "it just left T3's list"}): pick another in Settings › Agents`
+    );
+  }
+  const name = instance.displayName ?? instance.instanceId;
+  const named = s.model ?? null;
+  const model =
+    named === null
+      ? (instance.models.find((m) => m.isDefault) ?? instance.models[0])
+      : instance.models.find((m) => m.slug === named);
+  if (model === undefined) {
+    throw new SelectionRefused(
+      named === null
+        ? `${name} offers no model`
+        : `${name} no longer offers ${named}: pick another model in Settings › Agents`
+    );
+  }
+  for (const o of s.options ?? []) {
+    const why = optionRefusalOf(o, model.options);
+    if (why !== undefined) {
+      throw new SelectionRefused(`${name} · ${model.name} ${why}`);
+    }
+  }
+  return {
+    instanceId: instance.instanceId,
+    model: model.slug,
+    ...(s.options && s.options.length > 0 ? { options: [...s.options] } : {}),
+  };
+}
+
+/**
+ * T3's own effort ids (`REASONING_EFFORT_OPTION_IDS`, its `client-runtime/src/state/threadExecution.ts` at the pin):
+ * Claude's and Codex's effort selects carry no `role`, only these ids.
+ */
+const REASONING_OPTION_IDS = [
+  "reasoningEffort",
+  "effort",
+  "reasoning",
+  "variant",
+  "reasoning_effort",
+  "thinking_level",
+  "thought_level",
+  "thinking",
+];
+
+/** Whether `d` is the model's reasoning control, as T3 tells it (`isReasoningControl`): marked so, or a known effort select. */
+const isReasoningOf = (d: Descriptor) =>
+  d.type === "select" &&
+  (d.role === "reasoning" || REASONING_OPTION_IDS.includes(d.id));
+
+/** The catalog as the owner picks from it (`AgentChoices`): each instance's words, its models and their options. */
+export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
+  at: clock().toISOString(),
+  instances: catalog.map((p) => ({
+    instanceId: p.instanceId,
+    label: p.displayName ?? p.instanceId,
+    models: p.models.map((m) => ({
+      id: m.slug,
+      ...(m.isDefault ? { isDefault: true } : {}),
+      name: m.name,
+      options: m.options.flatMap((d) =>
+        d.type === "select" || d.type === "boolean"
+          ? [
+              {
+                id: d.id,
+                label: d.label,
+                ...(isReasoningOf(d)
+                  ? { role: "reasoning" as const }
+                  : d.role === "mode"
+                    ? { role: d.role }
+                    : {}),
+                type: d.type,
+                ...(d.type === "select"
+                  ? {
+                      values: (d.options ?? []).map((v) => ({
+                        id: v.id,
+                        isDefault: v.isDefault === true ? true : undefined,
+                        label: v.label,
+                      })),
+                    }
+                  : {}),
+              },
+            ]
+          : []
+      ),
+    })),
+  })),
+});
+
+/** Reads T3's catalog and keeps it as the owner's choices (`AGENT_CHOICES`), for his settings and agents' pages. */
+export async function refreshAgentChoices(
+  client: T3CatalogClient,
+  path = AGENT_CHOICES
+) {
+  const choices = agentChoicesOf(await readT3Catalog(client));
+  writeJson(path, choices);
+  return choices;
 }

@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { rmSync } from "node:fs";
 import {
   agentInRole,
   currentAssignmentOf,
@@ -9,6 +10,9 @@ import {
   recentOwnerAsksBefore,
   threadEntriesAskedIn,
 } from "../../agent-service-reads/thread-reads";
+import { clock } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { AGENT_CHOICES } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
@@ -57,7 +61,10 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} }, phone: { siri: true } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+    phone: { siri: true },
+  });
 });
 afterAll(() => setSettings({ agentService: null, phone: null }));
 
@@ -230,6 +237,38 @@ describe("the Siri session's limits", () => {
     const session = sessionAgentFor(db, a, start);
     expect(session.power).toBe("reads");
     expect(session.isMainSession).toBeUndefined();
+    // Quick like the main session: `low` when nothing he set names an effort and T3 offers it (case main-session-quick).
+    writeJson(AGENT_CHOICES, {
+      at: clock().toISOString(),
+      instances: [
+        {
+          instanceId: "pi",
+          label: "Made-up",
+          models: [
+            {
+              id: "default",
+              name: "Default",
+              options: [
+                {
+                  id: "thinking",
+                  label: "Thinking",
+                  role: "reasoning",
+                  type: "select",
+                  values: [{ id: "low", label: "Low" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    try {
+      expect(sessionAgentFor(db, a, start).selection.options).toEqual([
+        { id: "thinking", value: "low" },
+      ]);
+    } finally {
+      rmSync(AGENT_CHOICES, { force: true });
+    }
     expect(session.rules).toContain("You can only read.");
     issueTurnCredential(db, {
       agentId: a.id,

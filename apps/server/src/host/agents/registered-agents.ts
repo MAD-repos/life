@@ -1,3 +1,5 @@
+import type { AgentChoice } from "../../agent-service-reads/agent-choices";
+import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import type {
   AgentServiceRead,
   AssignmentRow,
@@ -293,6 +295,11 @@ export type RegisteredAgent = Omit<
 export interface RegisteredAgents {
   agentService: AgentServiceRead<unknown>["state"];
   agents: RegisteredAgent[];
+  /**
+   * What an agent may run on now: T3's ready, signed-in instances, their models and each model's options (`AgentChoices`,
+   * the agent service's last read of T3's catalog); empty before its first.
+   */
+  choices: AgentChoice[];
   /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session standing. */
   health: Health;
   helper: "running" | "not running";
@@ -319,10 +326,12 @@ export async function readRegisteredAgents(
     { agents: [], owners: {} }
   );
   const helper = holder("agent-service") ? "running" : "not running";
+  const choices = readAgentChoices()?.instances ?? [];
   if (read.state !== "ok") {
     return {
       agentService: read.state,
       agents: [],
+      choices,
       health: agentServiceHealthOf({
         agentService: read.state,
         helper,
@@ -355,6 +364,7 @@ export async function readRegisteredAgents(
       };
     }),
     agentService: "ok",
+    choices,
     health: agentServiceHealthOf({
       agentService: "ok",
       helper,
@@ -378,7 +388,13 @@ function partsOf(
   const last = a.lastTurn;
   return {
     detail: [
-      [a.runtime, a.model, a.effort].filter(Boolean).join(" "),
+      [
+        a.runtime,
+        a.model,
+        ...(a.options ?? []).map((o) => `${o.id} ${String(o.value)}`),
+      ]
+        .filter(Boolean)
+        .join(" "),
       ...(a.wait
         ? [`waits for ${a.wait.reason} until ${localTime(a.wait.until)}`]
         : []),

@@ -93,7 +93,9 @@ test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id 
 test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry refuses auto-replay and endLostTurns settles unwatched main_ask as failed", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   const inFlight = askLife(
     t.agentService,
     { key: "k-cut", words: "Book the flight" },
@@ -142,7 +144,9 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
 test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and refuses a Stop without its key", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   // The queue's Stop: a runtime that can't steer, so the second ask waits its turn.
   t.fake.isSteerless = true;
 
@@ -236,7 +240,9 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
 test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit so thread_entry settles atomically", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   t.fake.holdBegun();
   const pending = askLife(
     t.agentService,

@@ -4,8 +4,8 @@
     "told": "on_its_next_poll"
   },
   "changed": {
-    "requestForOwner": "dec_000000000001",
     "options": ["send"],
+    "requestForOwner": "dec_000000000001",
     "state": "answered"
   },
   "done": [

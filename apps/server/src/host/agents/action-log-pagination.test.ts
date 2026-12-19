@@ -356,7 +356,9 @@ function referenceActionLog(
 }
 
 const testSettings = {
-  agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  agentService: {
+    defaultSelection: { instanceId: "claude", model: "default" },
+  },
 } as const;
 const openTestStore = () => {
   mkdirSync(dirname(storePath), { recursive: true });

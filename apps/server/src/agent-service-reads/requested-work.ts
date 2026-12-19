@@ -25,7 +25,6 @@ import {
 } from "../memory/matters/matter-index-reads";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import type {
-  AgentRow,
   AssignmentRow,
   EventRow,
   SelectedEvent,
@@ -33,7 +32,6 @@ import type {
 } from "./agent-service-read";
 import {
   agentOf,
-  modelOf,
   openAssignments,
   readCursor,
   selectQueuedEvents,
@@ -408,20 +406,3 @@ export const isClosedSubject = (
   matterNow?: (id: string) => string
 ): boolean =>
   typeof s.matter_id === "string" && isClosedMatter(s.matter_id, matterNow);
-
-/** During a provider change no work may slip through an old profile or a rollback. */
-export const isRequestedRuntime = (a: AgentRow): boolean => {
-  const service = settings().agentService;
-  if (!(service?.requestedWorkSince && service.defaultRuntime)) {
-    return true;
-  }
-  const chosen =
-    (a.role && service.roleRuntimes?.[a.role]) ?? service.defaultRuntime;
-  const config = service.runtimes?.[chosen];
-  const actual = modelOf(a);
-  return (
-    a.runtime === chosen &&
-    (!config?.model || config.model === actual.model) &&
-    (!config?.effort || config.effort === actual.effort)
-  );
-};

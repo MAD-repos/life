@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { isModelProviderReachable } from "../../models/llm";
 import {
@@ -294,25 +294,5 @@ test("payments go red once no bank sync worked for 12 hours, as when the watcher
     tone: "bad",
     why: "money: not found",
     word: "can't read",
-  });
-});
-
-describe("codex parity", () => {
-  it("codex-setup-installed: a signed-in memory engine cannot hide a signed-out agent service", () => {
-    expect(
-      integrationHealthOf({
-        kind: "ai",
-        on: true,
-        online: true,
-        host: "chatgpt.com",
-        requirements: [
-          { kind: "sign_in", with: "codex", done: true },
-          { kind: "sign_in", with: "codexAgentService", done: false },
-        ],
-      })
-    ).toMatchObject({
-      state: "waiting_on_user",
-      why: "Sign in to Codex for Life’s agents.",
-    });
   });
 });

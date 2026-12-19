@@ -613,7 +613,6 @@ export const codex: Provider = {
       : { deep: model, fast: model, instant: model, judge: model, main: model };
   },
   quota: codexQuota,
-  runtime: "codex",
 };
 
 export { askCodexWith, codexQuotaWith, readCodexReadiness };

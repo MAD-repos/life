@@ -23,12 +23,15 @@ test("tokens at list price: the cached part of the input at its own rate; an unk
   ).toBeCloseTo(2 + 0.1 + 10);
 });
 
-test("an unpriced model is never free: priced at its runtime's dearest row that day, none for an unknown runtime or before every row", () => {
+test("an unpriced model is never free: priced at its runtime's dearest row that day, an instance with no rows at the dearest of all, none before every row", () => {
   const tokens = { cached: 0, input: 1e6, output: 1e6 };
   // claude:opus is the dearest Claude row, $4 in and $20 out per million.
   expect(listUsdOf("claude:made-up", "2026-11-21", tokens)).toBeCloseTo(24);
   expect(listUsdOf("codex:made-up", "2026-11-21", tokens)).toBeCloseTo(12);
-  expect(listUsdOf("made-up:model", "2026-11-21", tokens)).toBeUndefined();
+  // A T3 instance id names no runtime's rows: an unpriced model on it costs the dearest row in force (claude:opus here).
+  expect(listUsdOf("claudeAgent:made-up", "2026-11-21", tokens)).toBeCloseTo(
+    24
+  );
   expect(listUsdOf("claude:made-up", "2026-01-01", tokens)).toBeUndefined();
 });
 

@@ -425,14 +425,13 @@ function instancesOf(modelsUrl: string) {
 
 const agent = (key: string): Agent => ({
   agentToolConnection: { key, url: "http://127.0.0.1:1/mcp" },
-  effort: null,
   folder: work,
   id: AGENT_ID,
   inForce: "",
   isMainSession: false,
-  model: "claude-sonnet-4-5",
   power: "full",
   rules: "You are a made-up agent.",
+  selection: { instanceId: "claudeAgent", model: "claude-sonnet-4-5" },
   title: "Delegating agent",
 });
 
@@ -471,7 +470,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
     free.stop(true);
     let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
     let client: T3Client | undefined;
-    /** Each usage report priced: `<runtime>:<model>` and its fresh input tokens. */
+    /** Each usage report priced: `<instance>:<model>` and its fresh input tokens. */
     const usage: string[] = [];
     /** What each turn's spending stop heard, by the turn's key. */
     const spent = new Map<string, number>();
@@ -480,7 +479,6 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         client = t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS);
         return client;
       },
-      defaultModel: () => "claude-sonnet-4-5",
       clearRootSessions: () => undefined,
       holdTurnSession: () => true,
       linkRootSession: (child, root) =>
@@ -516,7 +514,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         usage.push(`${runtime}:${model}:${u.tokensIn}`);
         return u.tokensIn;
       },
-    }).runtime("claude");
+    }).runtime("claudeAgent");
     const evidence: string[] = [];
     const runsOf = async (thread: string) =>
       (await client?.projection(thread))?.runs ?? [];
@@ -556,7 +554,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       );
       const ownTokens = Math.max(
         ...usage
-          .filter((u) => u.startsWith("claude:"))
+          .filter((u) => u.startsWith("claudeAgent:"))
           .map((u) => Number(u.split(":").at(-1)))
       );
       expect(childTokens).toBeGreaterThan(0);

@@ -6,10 +6,10 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
+  agentSelectionOf,
   assignmentOf,
   isOwnAssignmentOf,
   lastSweptEnd,
-  modelOf,
   openAssignments,
   openTurn,
   SPENDING_STOP,
@@ -19,7 +19,6 @@ import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-con
 import {
   assignmentForTurn,
   canResumeWork,
-  isRequestedRuntime,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import { clock, HOUR } from "../../core/clock";
@@ -44,11 +43,7 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
-import {
-  applyRuntimeFallbackIfNeeded,
-  blockOf,
-  runtimeFor,
-} from "../runtimes/runtime-fallback";
+import { blockOf, runtimeFor } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
@@ -103,12 +98,7 @@ function dueOf(
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
   if (
-    !(
-      a?.status === "active" &&
-      s?.closed_at === null &&
-      s.agent_id === a.id &&
-      isRequestedRuntime(a)
-    ) ||
+    !(a?.status === "active" && s?.closed_at === null && s.agent_id === a.id) ||
     isWokenOnlyByHisWords(a.role) ||
     openTurn(db, a.id)
   ) {
@@ -315,7 +305,7 @@ async function dispatchWake(
   const isFresh = session === null;
   const moved = [
     ...(requestedWorkSince() === undefined
-      ? movedLinesOf(agentService, move, a)
+      ? movedLinesOf(agentService, move)
       : []),
     ...(said ? [said] : []),
   ];
@@ -370,7 +360,7 @@ const SLOW_BY = HOUR;
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
  * started this tick (an agent whose session runs a turn, of the agent service's or his, or whose runtime is blocked, takes no
- * place; one with no session yet takes pi first, `applyRuntimeFallbackIfNeeded`). Each is read again as its turn is written.
+ * place, its block shown, never run elsewhere). Each is read again as its turn is written.
  */
 export async function wakeDue(agentService: AgentService) {
   const t = clock().getTime();
@@ -397,13 +387,12 @@ export async function wakeDue(agentService: AgentService) {
     if (started === STARTS_PER_TICK) {
       break;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
-    const a = await applyRuntimeFallbackIfNeeded(agentService, d.a, blockOnce);
+    const { a } = d;
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
     if (
       !(
         (await blockOnce(a.runtime)) ||
-        runtimeFor(agentService, a.runtime)?.paused?.(modelOf(a).model)
+        runtimeFor(agentService, a.runtime)?.paused?.(agentSelectionOf(a).model)
       )
     ) {
       started += (await wake(agentService, a, d.s)) ? 1 : 0;

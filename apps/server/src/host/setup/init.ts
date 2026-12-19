@@ -56,9 +56,9 @@ export function normalizePhone(raw: string): string | undefined {
 }
 
 /**
- * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: initialize a never-configured agent service; OpenRouter alone
- * needs no Claude sign-in (the agent service's runtime follows the engine); with `both` the agent service runs on Claude while memory runs
- * on OpenRouter; OpenRouter and both seed a default monthly spend cap when none is set yet.
+ * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: initialize a never-configured agent service (what
+ * its agents run on is his pick from T3's catalog, `agentService.defaultSelection`, never the engine's); `both` runs memory on OpenRouter;
+ * OpenRouter and both seed a default monthly spend cap when none is set yet.
  */
 export function engineChangesOf(
   choice: EngineChoice,
@@ -69,17 +69,6 @@ export function engineChangesOf(
       ? [{ key: "agentService", value: true }]
       : []),
     { key: "engine", value: choice === "both" ? "openrouter" : choice },
-    ...(before.agentService === undefined ||
-    (choice === "both" &&
-      !before.agentService.off &&
-      before.agentService.defaultRuntime === undefined)
-      ? [
-          {
-            key: "agentService.defaultRuntime",
-            value: choice === "both" ? "claude" : null,
-          },
-        ]
-      : []),
     ...((choice === "both" || choice === "openrouter") &&
     before.budget === undefined
       ? [{ key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD }]

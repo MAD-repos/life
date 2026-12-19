@@ -1,16 +1,15 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
-
+import { rmSync } from "node:fs";
 import {
   agentOf,
   assignmentOf,
   openTurn,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  isRequestedRuntime,
-  listeningAssignments,
-} from "../../agent-service-reads/requested-work";
+import { listeningAssignments } from "../../agent-service-reads/requested-work";
 import { HOUR, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { AGENT_CHOICES } from "../../core/paths";
 import {
   readSettings,
   SETTINGS,
@@ -62,6 +61,7 @@ import {
   flush,
   on,
   pastFirstRequest,
+  seeding,
   setup,
   toDo,
   withAgentTools,
@@ -305,14 +305,13 @@ describe("requested-work-restart", () => {
     if (!def) {
       throw new Error("missing setting");
     }
-    const base = { agentService: { runtimes: {} } };
+    const base = { agentService: {} };
     const initial = settingsWithOf(base, def, true);
     advance(HOUR);
     expect(settingsWithOf(initial, def, true)).toStrictEqual(initial);
     const active = settingsWithOf(initial, def, false);
     expect(active).toStrictEqual({
       agentService: {
-        runtimes: {},
         initiative: {
           requestedSince: ahead(-HOUR),
           since: ahead(0),
@@ -322,7 +321,7 @@ describe("requested-work-restart", () => {
     advance(MIN);
     expect(settingsWithOf(active, def, false)).toStrictEqual(active);
     expect(settingsWithOf(active, def, true)).toStrictEqual({
-      agentService: { runtimes: {}, requestedWorkSince: ahead(0) },
+      agentService: { requestedWorkSince: ahead(0) },
     });
   });
 
@@ -461,29 +460,56 @@ describe("requested-work-restart readiness", () => {
     await waitForReply(f, 1);
     expect(readCursor(db, MESSAGE_RECEIVED)).toBe(before);
   });
-  it("holds requests until runtime, model and effort agree with settings", async () => {
+  // Regression case requested-work-own-pick: the owner's pick of an instance decides; requests-only mode holds only an
+  // instance T3 no longer lists. Made-up instances: work agents on one, personal agents on another, both running.
+  it("wakes agents on different instances side by side, never held for differing from the default; a revoked instance holds", async () => {
     const f = await restart();
-    const profile = agentOf(f.t.agentService.db, f.agent);
-    if (!profile) {
-      throw new Error("missing worker");
-    }
+    const { db } = f.t.agentService;
+    f.t.agentService.runtimes = {
+      claudeAgent: f.t.fake.runtime,
+      codex: f.t.fake.runtime,
+    };
+    seeding(db).run("update agent set runtime = 'claudeAgent' where id = ?", [
+      f.agent,
+    ]);
+    const personal = register(f.t.agentService, {
+      brief: "Test brief: personal errands",
+      runtime: "codex",
+    });
+    const personalWork = asgOf(f.t.agentService, personal);
+    markAssignmentDueNow(db, personalWork, "his ask");
     setSettings({
       agentService: {
-        requestedWorkSince: ahead(0),
-        defaultRuntime: "codex",
-        runtimes: { codex: { model: "selected", effort: "medium" } },
+        ...readSettings().agentService,
+        defaultSelection: { instanceId: "elsewhere", model: "made-up-model" },
       },
     });
+    onTestFinished(() => rmSync(AGENT_CHOICES, { force: true }));
+    const choices = (ids: string[]) =>
+      writeJson(AGENT_CHOICES, {
+        at: ahead(0),
+        instances: ids.map((instanceId) => ({
+          instanceId,
+          label: instanceId,
+          models: [],
+        })),
+      });
+    choices(["claudeAgent", "codex"]);
+    const work = agentOf(db, f.agent);
+    const errands = agentOf(db, personal);
+    if (!(work && errands)) {
+      throw new Error("missing agents");
+    }
     await revise(f);
-    expect(f.t.fake.said).toHaveLength(1);
-    const selected = { ...profile, runtime: "codex" };
-    expect(isRequestedRuntime(selected)).toBe(true);
     expect(
-      [
-        { ...selected, model: "other" },
-        { ...selected, effort: "low" },
-      ].some(isRequestedRuntime)
-    ).toBe(false);
+      db
+        .query<{ agent_id: string }, []>(
+          "select distinct agent_id from turn order by agent_id"
+        )
+        .all()
+        .map((r) => r.agent_id)
+        .toSorted((x, y) => x.localeCompare(y))
+    ).toEqual([f.agent, personal].toSorted((x, y) => x.localeCompare(y)));
   });
 });
 

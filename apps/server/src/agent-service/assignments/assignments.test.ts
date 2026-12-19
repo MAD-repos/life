@@ -298,7 +298,7 @@ it("after a turn the agent service commits the agent's home and the assignment's
   writeFileSync(join(repo, "worker", "AGENTS.md"), "Test rules");
   writeFileSync(join(repo, "elsewhere.md"), "not the agent service's");
   const was = settings().agentService;
-  setSettings({ agentService: { agentsRepo: repo, runtimes: {} } });
+  setSettings({ agentService: { agentsRepo: repo } });
   try {
     const { agentService, end } = setup();
     const id = register(agentService, {

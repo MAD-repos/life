@@ -3,7 +3,7 @@
   "agent": "agt_000000000001",
   "ask": "entry_000000000002",
   "failed": null,
-  "model": null,
+  "model": "default",
   "nothingRunning": false,
   "runtime": "claude",
   "stages": [
