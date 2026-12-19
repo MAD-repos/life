@@ -6,7 +6,7 @@
 // source "server", and recognition runs. Nothing here transcribes, buys or stores audio. A turn the
 // phone sampled before the rebuild keeps its sample. The speech service gets the whole Ogg, so a block whose
 // map touches a quiet range (dictation, playback) is never sent, and neither is an old job's audio
-// (sent again by the phone, `PUT /jobs/{id}/audio`): it may hold dictation from before the Mac kept
+// (sent again by the phone in the Dec 2026 backfill): it may hold dictation from before the Mac kept
 // quiet ranges.
 
 import { setImmediate } from "node:timers/promises";

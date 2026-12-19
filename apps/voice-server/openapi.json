@@ -485,12 +485,6 @@
       "BackupStatus": {
         "type": "object",
         "properties": {
-          "jobsWithAudio": {
-            "type": "integer"
-          },
-          "jobsWithoutAudio": {
-            "type": "integer"
-          },
           "latestSnapshotAt": {
             "type": ["string", "null"],
             "format": "date-time"
@@ -515,14 +509,7 @@
             "required": ["lastError", "lastSnapshotAt"]
           }
         },
-        "required": [
-          "jobsWithAudio",
-          "jobsWithoutAudio",
-          "latestSnapshotAt",
-          "packBytes",
-          "packs",
-          "restic"
-        ]
+        "required": ["latestSnapshotAt", "packBytes", "packs", "restic"]
       },
       "IdentityStatus": {
         "type": "object",
@@ -4938,106 +4925,6 @@
           },
           "503": {
             "description": "The pages could not be stored (audio_store_unavailable): nothing was kept",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "device"
-      }
-    },
-    "/jobs/{jobId}/audio": {
-      "put": {
-        "description": "The prepared Ogg Opus of a completed job whose audio the audio store lacks, re-rendered by the phone from its packs (the render is deterministic, so the hash matches). Refused with 409 audio_hash_mismatch unless its sha256 is the job's audioSha256, and 400 invalid_audio unless it lasts the job's duration (1 s tolerance). Stored under the job's key (`jobs/<sha256>.ogg`) and recorded on the job; idempotent. Nothing is admitted, sent or billed. Also for imported old-app recordings: their jobs exist with their sha.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "jobId",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The audio is in the audio store",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "jobId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "objectKey": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["jobId", "objectKey"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Not Ogg Opus of the job's duration",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such job or transcript",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The hash is not the job's, or the job is not completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Over 64 MB",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The audio store is down (audio_store_unavailable)",
             "content": {
               "application/json": {
                 "schema": {

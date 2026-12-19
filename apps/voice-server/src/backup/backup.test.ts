@@ -74,8 +74,11 @@ const pack = (size = 1000) => crypto.getRandomValues(new Uint8Array(size));
 const held = async (app: App) =>
   (await app.request(`/backup/${SOURCE}`, { headers: auth })).json();
 
-function completedJob(seconds = 60, objectKey: string | null = null) {
-  const data = oggOpus(seconds);
+function completedJob(
+  seconds = 60,
+  objectKey: string | null = null,
+  data = oggOpus(seconds)
+) {
   const [job] = env.db
     .insert(transcriptionJobs)
     .values({
@@ -172,70 +175,18 @@ test("source.sqlite keeps one snapshot per date and the last 7 dates", async () 
   expect(app.audioStore.objects.size).toBe(8);
 });
 
-test("a completed job takes its audio back: sha and duration checked, stored once, nothing admitted", async () => {
+test("status counts packs and the latest snapshot", async () => {
   const app = setup();
-  const job = completedJob();
-  const path = `/jobs/${job.id}/audio`;
-  const stored = await put(app, path, job.data);
-  expect(stored.status).toBe(200);
-  expect(await stored.json()).toEqual({
-    jobId: job.id,
-    objectKey: `jobs/${job.sha}.ogg`,
-  });
-  expect(app.audioStore.objects.has(`jobs/${job.sha}.ogg`)).toBe(true);
-  expect((await put(app, path, job.data)).status).toBe(200);
-  expect(app.audioStore.writes).toBe(1);
-
-  // Not this job's audio; a job with a key keeps its own key; unknown and unfinished jobs.
-  expect((await put(app, path, oggOpus(60))).status).toBe(409);
-  const keyed = completedJob(30, "blocks/pendant-1/0-x.ogg");
-  await put(app, `/jobs/${keyed.id}/audio`, keyed.data);
-  expect(app.audioStore.objects.has("blocks/pendant-1/0-x.ogg")).toBe(true);
-  expect((await put(app, `/jobs/${randomUUID()}/audio`, job.data)).status).toBe(
-    404
-  );
-  env.db
-    .update(transcriptionJobs)
-    .set({ state: "queued" })
-    .where(eq(transcriptionJobs.id, keyed.id))
-    .run();
-  expect((await put(app, `/jobs/${keyed.id}/audio`, keyed.data)).status).toBe(
-    409
-  );
-  // The right sha, the wrong length.
-  const short = completedJob(60);
-  env.db
-    .update(transcriptionJobs)
-    .set({ preparedDurationSeconds: 90 })
-    .where(eq(transcriptionJobs.id, short.id))
-    .run();
-  expect((await put(app, `/jobs/${short.id}/audio`, short.data)).status).toBe(
-    400
-  );
-
-  const jobs = env.db.select().from(transcriptionJobs).all();
-  expect(jobs.filter((j) => j.state === "queued")).toHaveLength(1);
-});
-
-test("status counts packs, the latest snapshot and jobs with and without audio store audio", async () => {
-  const app = setup();
-  const job = completedJob();
-  completedJob();
   expect(backupStatus(env.db)).toMatchObject({
-    jobsWithAudio: 0,
-    jobsWithoutAudio: 2,
     latestSnapshotAt: null,
     packBytes: 0,
     packs: 0,
   });
-  await put(app, `/jobs/${job.id}/audio`, job.data);
   await put(app, `/backup/packs/${SOURCE}/p1`, pack(500));
   await put(app, `/backup/packs/${SOURCE}/p2`, pack(700));
   await put(app, `/backup/source-db/${SOURCE}`, pack(100));
   const status = backupStatus(env.db);
   expect(status).toMatchObject({
-    jobsWithAudio: 1,
-    jobsWithoutAudio: 1,
     packBytes: 1200,
     packs: 2,
   });
@@ -432,7 +383,6 @@ test("the archive copy and export never read a whole file into memory", async ()
 });
 
 describe("voice-verified-retry", () => {
-  const ok = 200;
   const badRequest = 400;
   const packPath = `/backup/packs/${SOURCE}/p1`;
   for (const damage of ["missing", "corrupt"]) {
@@ -470,20 +420,6 @@ describe("voice-verified-retry", () => {
     expect(await audio.matches(key, sha, true)).toBe(true);
     await writeFile(join(dir, key), pack(data.length));
     expect(await audio.matches(key, sha, true)).toBe(false);
-  });
-  it("repairs corrupt disk audio without creating work", async () => {
-    const audio = diskAudioStore(dir);
-    const app = createApp(
-      services(testConfig("http://127.0.0.1:1"), env.db, { audio })
-    );
-    const job = completedJob();
-    const key = `jobs/${job.sha}.ogg`;
-    const path = `/jobs/${job.id}/audio`;
-    expect((await put(app, path, job.data)).status).toBe(ok);
-    await writeFile(join(dir, key), pack(job.data.length));
-    expect((await put(app, path, job.data)).status).toBe(ok);
-    expect(await audio.get(key)).toStrictEqual(job.data);
-    expect(countRows(env.db, transcriptionJobs)).toBe(1);
   });
 });
 
@@ -547,11 +483,12 @@ describe("voice backup receipt parity", () => {
     const app = createApp(
       services(testConfig("http://127.0.0.1:1"), env.db, { audio })
     );
-    const job = completedJob();
+    const data = oggOpus(60);
+    const job = completedJob(60, `jobs/${sha256Hex(data)}.ogg`, data);
     mapJob(env.db, job.id, [
       [Date.parse("2020-01-01T00:00Z"), Date.parse("2020-01-01T00:01Z")],
     ]);
-    await put(app, `/jobs/${job.id}/audio`, job.data);
+    await audio.put(`jobs/${job.sha}.ogg`, job.data);
     await put(app, `/backup/packs/${SOURCE}/p1`, pack());
     await put(app, `/backup/source-db/${SOURCE}`, pack());
     return { root, source, job, audio, folder: join(root, "out") };

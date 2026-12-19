@@ -14,22 +14,19 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { BunFile } from "bun";
-import type { AudioStore, Job } from "../store/index";
+import type { AudioStore } from "../store/index";
 import {
   archiveKeptOn,
-  audioKey,
   backupHeld,
   backupsForSource,
   deleteBackupRows,
   insertBackup,
   inTransaction,
-  jobAudioCounts,
   latestSourceSnapshot,
   packCounts,
   reportError,
   sameSourceBackups,
   storeAudio,
-  storeOldJobAudio,
 } from "../store/index";
 import { copyArchive } from "./archive-copy";
 
@@ -208,32 +205,11 @@ export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
   };
 }
 
-// The prepared Ogg of a completed job, re-rendered by the phone. It goes under the job's own key,
-// or `jobs/<sha>.ogg`; the job itself is untouched: nothing is admitted, sent or billed. Null
-// when the audio store failed.
-export async function backfillAudio(
-  db: Db,
-  audio: AudioStore,
-  job: Job,
-  bytes: Uint8Array
-) {
-  const key = job.objectKey ?? audioKey(job.audioSha256);
-  if (!(await storeAudio(audio, key, bytes, job.audioSha256))) {
-    return null;
-  }
-  storeOldJobAudio(db, job.id, key);
-  return key;
-}
-
-// `GET /status`: the packs held, the newest snapshot, and how many completed jobs still lack
-// their audio in the audio store (the P7 backfill's progress).
+// `GET /status`: the packs held and the newest snapshot.
 export function backupStatus(db: Db) {
   const [packs] = packCounts(db);
   const [snapshot] = latestSourceSnapshot(db);
-  const jobs = jobAudioCounts(db);
   return {
-    jobsWithAudio: jobs?.with ?? 0,
-    jobsWithoutAudio: jobs?.without ?? 0,
     latestSnapshotAt: snapshot?.at ? new Date(snapshot.at).toISOString() : null,
     packBytes: packs?.bytes ?? 0,
     packs: packs?.count ?? 0,

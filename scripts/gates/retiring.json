@@ -507,7 +507,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 3,
+    "max": 0,
     "until": "2026-12-11 owner-pinned compatibility: pre-block jobs retain their original audio until an approved archive upgrade replaces their references"
   },
   {
