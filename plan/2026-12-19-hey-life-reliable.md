@@ -1,8 +1,8 @@
-# Hey Life that never silently fails, and a gate that keeps it so [READY]
+# Hey Life that never silently fails, and a gate that keeps it so [IMPLEMENTING]
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: none yet
+Branch: t3/life-reliability-gates
 Thread: T3 Runtime Integration for Life
 PRs: none yet
 
@@ -45,19 +45,19 @@ Read from code on main and from the live ask log of 16 to 18 Dec. Nothing was ru
 
 ## Approach
 
-One builder, after the T3 migration lands: it rewrites the same agent-service files.
+One builder, starting after migration milestones 1 through 5.
 
 The chain test comes first and must fail on main for each bug below before its fix. Fixtures are synthetic.
 
 ## Milestones
 
-- [ ] Chain test · R01. Extend `spoken-and-told-asks.test.ts` with the missing seam: a voice-feed turn, through
+- [x] Chain test · R01. Extend `spoken-and-told-asks.test.ts` with the missing seam: a voice-feed turn, through
   the watcher's ledger write and the agent-service tick, to the `thread.heard` push and a distinct outcome push.
   Cases: his voice, unattributed then named late, steered into a running turn, reaction-only answer, transcript
   lost, agents off, a bystander's "hey Life" (no ask), and a restart or replay of the same wake (one ask).
-- [ ] No silent end · R02. A transcript lost on the wake path ends as the press path's does today
-  (`TRANSCRIPT_UNAVAILABLE`, one failure push). A late name raises a held ask while it is still fresh
-  (`SPOKEN_ASK_FRESH`).
+- [ ] No silent end · R02. Retry transcript outages until recovery. Before detection there is no evidence of an
+  ask. Report overdue fetches in R05. Only an evidenced request can get a failure push. A late owner match
+  raises a held ask whenever it arrives, with no age limit (#3704). An unsure voice still cannot act.
 - [ ] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
 - [ ] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
@@ -95,4 +95,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Brief one builder with R01 once `plan/2026-12-18-finish-t3.md` has landed.
+Fix late attribution and transcript recovery in R02, then the two empty outcomes in R03.
