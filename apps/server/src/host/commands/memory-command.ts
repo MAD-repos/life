@@ -4,7 +4,6 @@ import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
-import { convertOwnerRequests } from "../../memory/owner-requests/convert-owner-requests";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -305,25 +304,6 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     console.log(ownerRequestsText(await readOpenRequests()));
     return 0;
   });
-
-  // One-time, his yes of 19 Dec 2026: run once from the live checkout, then deleted with its converter.
-  addSub(
-    m,
-    "convert-owner-requests",
-    slot,
-    async (v: { dryRun?: boolean }) => {
-      const done = await convertOwnerRequests({ dryRun: v.dryRun });
-      if (done === null) {
-        console.error(
-          "another run holds the memory lock; try again once it ends."
-        );
-        return 1;
-      }
-      console.log(JSON.stringify(done));
-      return 0;
-    },
-    { options: ["--dry-run"] }
-  );
 
   addSub(
     m,

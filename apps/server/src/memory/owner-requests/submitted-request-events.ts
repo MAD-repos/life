@@ -18,7 +18,7 @@ import { Ask } from "./request-submission";
 // biome-ignore lint/performance/noBarrelFile: re-exports canonical path from memory-paths.ts for existing callers
 export { OWNER_REQUESTS } from "../store/memory-paths";
 
-/** The version request records use; earlier lines (the old inbox's, the cards before titles) are skipped. */
+/** The version request records use. */
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
 /** In-memory folded request option shape (adds read-time Life-owned flags for draft "I'll handle it" and "No reply needed"; never stored on disk). */
@@ -158,9 +158,9 @@ export const SendFailed = Sent.omit({ kind: true })
       .object({
         at: isoDateTime,
         by: z.string(),
-        /** Its read id, and every other id read stamped in its second: seen, so none blocks again (`sinceOf`). Lines before 9 Dec 2026 have none. */
-        id: z.string().nullable().optional(),
-        sameSecond: z.array(z.string()).optional(),
+        /** Its read id (null: unknown, every message of its second counts), and every other id read stamped in its second: seen, so none blocks again (`sinceOf`). */
+        id: z.string().nullable(),
+        sameSecond: z.array(z.string()),
         text: z.string(),
       })
       .strict()
@@ -322,10 +322,6 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
 export const LINE_KINDS = SubmittedRequestEvent.options.map(
   (o) => o.shape.kind.value
 );
-/** A line of an earlier version: skipped. */
-const Historical = z.object({ schemaVersion: z.literal([1, 2]) }).loose();
-export const Stored = z.union([SubmittedRequestEvent, Historical]);
-
 export type SubmittedRequestDetails = z.infer<typeof SubmittedRequestDetails>;
 
 /** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft and cursors, which the copy sets. */

@@ -48,16 +48,10 @@ type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 /** How often a send waiting its turn says so (`queued`): his phone's call never goes quiet. */
 const QUEUED_EVERY_MS = 10_000;
 
-/** The second a message blocked a send in (`SendFailed.wrote`), with what was read in it: seen. A line before 9 Dec 2026 names none, so every message of that second counts. */
+/** The second a message blocked a send in (`SendFailed.wrote`), with what was read in it: seen. */
 const blockedAtOf = (l?: SendFailed): Cursor[] =>
   l?.wrote
-    ? [
-        {
-          at: l.wrote.at,
-          id: l.wrote.id ?? null,
-          sameSecond: l.wrote.sameSecond ?? [],
-        },
-      ]
+    ? [{ at: l.wrote.at, id: l.wrote.id, sameSecond: l.wrote.sameSecond }]
     : [];
 
 /**

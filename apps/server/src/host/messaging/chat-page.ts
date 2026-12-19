@@ -511,7 +511,7 @@ const wroteSinceOf = (card: Card, member: Member) => {
   const isSeen =
     lastMs < sinceMs ||
     (lastMs === sinceMs &&
-      (last.id === since.id || (since.sameSecond ?? []).includes(last.id)));
+      (last.id === since.id || since.sameSecond.includes(last.id)));
   return isSeen ? null : { at: last.at };
 };
 

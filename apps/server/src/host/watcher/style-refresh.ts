@@ -27,7 +27,7 @@ import {
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,
-  Stored as RawSubmittedRequestEvent,
+  SubmittedRequestEvent,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
   agentQuestionsNow,
@@ -116,7 +116,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     const requestsForOwner = readLogSince(
       deps.ownerRequestsPath,
       cursor?.requestsForOwner,
-      RawSubmittedRequestEvent,
+      SubmittedRequestEvent,
       "tail"
     );
     cursor = { requestsForOwner: requestsForOwner.cursor, seq: changes.to };

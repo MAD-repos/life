@@ -47,9 +47,6 @@ const NOT_APPENDS: Record<string, string> = {
   // His yes of 17 Dec 2026: v1 → v2 once, whole, under the lock, with a backup; deleted once run on his data.
   "memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2":
     "one-time v2 conversion under the lock",
-  // His yes of 19 Dec 2026: old lines dropped, old cursors filled, once, under the lock, with a backup; deleted once run.
-  "memory/owner-requests/convert-owner-requests.ts:convertOwnerRequests":
-    "one-time conversion to the current schema under the lock",
 };
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];

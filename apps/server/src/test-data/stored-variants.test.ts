@@ -2,10 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeWhole } from "../core/files";
-import {
-  SubmittedRequestEvent as OwnerRequestLine,
-  Stored as StoredOwnerRequestLine,
-} from "../memory/owner-requests/submitted-request-events";
+import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { newestToldLife, TOLD_LIFE } from "../memory/units/told-life";
 import { Correction } from "../records/correction";
 import { LedgerEntry } from "../records/ledger-entry";
@@ -94,14 +91,13 @@ test("retired reads, ledger acts and pre-version labels retain their historical 
   }
 });
 
-test("the existing request reader still accepts and skips old v1/v2 lines; current unknown keys remain errors", () => {
+test("the request reader refuses old v1/v2 lines and current unknown keys", () => {
   for (const schemaVersion of [1, 2] as const) {
     const line = {
       historical: "made-up history",
       kind: "old-request",
       schemaVersion,
     };
-    expect(StoredOwnerRequestLine.parse(line)).toEqual(line);
     expect(OwnerRequestLine.safeParse(line).success).toBe(false);
   }
   const current = {
@@ -113,5 +109,5 @@ test("the existing request reader still accepts and skips old v1/v2 lines; curre
     unexpected: true,
     via: "session",
   };
-  expect(StoredOwnerRequestLine.safeParse(current).success).toBe(false);
+  expect(OwnerRequestLine.safeParse(current).success).toBe(false);
 });

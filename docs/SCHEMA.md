@@ -381,9 +381,6 @@ Where each stands is worked out when read (`agentQuestionsNow`): open, waiting (
 open or its send runs, for `CONTEST_WAIT` or while kept; past it, open with `replaces`), answered, seen (a `seen` look
 and no answer of his), lapsed (its deadline passed) or withdrawn (a card a `merges` names: withdrawn for its asker,
 `replacedBy` that card).
-The file also holds earlier versions' lines, kept and skipped for good: the old decisions page's (schemaVersion 1,
-before 2 Nov 2026: Life's old fact checks, what he answered on that page, his loops' decisions) and the cards before
-titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 Nov 2026).
 
 ## links.jsonl (legacy)
 
