@@ -285,6 +285,42 @@ test("an event after an event's turn waits 10 minutes after it, even with no set
   expect(dueOf()).toMatchObject({ at: ended + 10 * MIN, cause: "event" });
 });
 
+test("an event after his answer's turn that ended on the default wait still waits 10 minutes", async () => {
+  const { agentService, end, queue, turns } = setup();
+  const id = register(agentService, {
+    brief: "Test brief: follow up with Ana",
+    folder: "/tmp",
+    runtime: "fake",
+  });
+  await wakeDue(agentService);
+  // Its turn sets no wait: one reminder, then it ends on the default one.
+  await end(id);
+  await end(id);
+  const s = () => assignmentOf(agentService.db, asgOf(agentService, id));
+  expect(s()?.wait_is_default).toBe(1);
+  expect(turns(id).at(-1)?.cause).not.toBe("event");
+  const ended = Math.max(
+    ...agentService.db
+      .query<{ ended_at: string }, [string]>(
+        "select ended_at from turn where agent_id = ? and ended_at is not null"
+      )
+      .all(id)
+      .map((t) => Date.parse(t.ended_at))
+  );
+  advance(2 * MIN);
+  queue(id, "e1");
+  const row = s();
+  const due =
+    row &&
+    assignmentWakeOf(
+      agentService.db,
+      row,
+      () => false,
+      () => false
+    );
+  expect(due?.at).toBeGreaterThanOrEqual(ended + 10 * MIN);
+});
+
 test("a refused handoff opens nothing on the matter and starts no turn", async () => {
   const { t, worker } = opened();
   const told = await asked(

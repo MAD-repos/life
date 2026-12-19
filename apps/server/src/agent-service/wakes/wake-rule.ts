@@ -388,8 +388,9 @@ export function nextWakeOf(
 }
 
 /**
- * How long after its last turn `last` an event may wake `s`: `EVENT_GAP`, except after a turn his words, his answer or
- * its deadline woke while its explicit wait is current (`hasCurrentWait`): then the first event wakes it once settled.
+ * How long after its last turn `last` an event may wake `s`: `EVENT_GAP`, except after a turn woken at once (`AT_ONCE`, cause
+ * `answer`) or by its deadline while its explicit wait is current (`hasCurrentWait`): then the first event wakes it once
+ * settled, one extra event turn at most per such turn.
  * An event after an event's turn, or its retry, always waits the gap, whatever its settle (SECURITY.md, "Agents").
  */
 const turnGapOf = (

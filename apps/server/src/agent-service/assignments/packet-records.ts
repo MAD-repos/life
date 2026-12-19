@@ -12,6 +12,7 @@ import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-as
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { instructionsNow } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -24,6 +25,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import {
   askerStateOf,
   isDroppedOf,
+  isHiddenByDeletion,
   isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -237,7 +239,7 @@ export async function resumedRecordOf(
 
 /** What became of card `d`, when and by whom, as its asker reads it now: a fact, never an answer it did not get. */
 const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
-  if (d.answer) {
+  if (d.answer !== undefined) {
     const outcome =
       (isDroppedOf(d) && "dropped") ||
       (isTakenOverOf(d) && "taken over") ||
@@ -245,12 +247,13 @@ const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
     return { at: d.answer.at, by: "owner", options: d.answer.options, outcome };
   }
   const w = d.withdrawn;
-  if (w) {
+  if (w !== undefined) {
+    // A withdrawal by its asker and one by Life (a Stop, a finish, a merge, a deletion) are stored alike: its `why` tells.
     const by =
-      (w.byOwner && "owner") ||
+      (w.byOwner === true && "owner") ||
       (w.answeredInChatAt !== undefined && "Life: he wrote in its chat") ||
       (w.replacedBy !== undefined && `Life: replaced by ${w.replacedBy}`) ||
-      "its asker";
+      "its asker or Life";
     return { at: w.at, by, outcome: "withdrawn", why: w.why };
   }
   return { outcome: "lapsed unanswered, still his to answer" };
@@ -269,7 +272,10 @@ const earlierCardsOf = (
   const matterNow = readMergedInto();
   const owners = requestAssignmentsOf(db, all);
   const now = clock();
+  const gone = deletionsNow().refs;
   const lines = all
+    // A card he deleted is never shown again.
+    .filter((d) => !isHiddenByDeletion(gone, d))
     // Settled for its asker: answered, withdrawn or lapsed (the open ones are its pending requests).
     .filter(
       (d) =>

@@ -1,7 +1,8 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
@@ -10,6 +11,8 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
 import {
   endAssignment,
   openAssignment,
@@ -30,8 +33,8 @@ import {
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
-// optional body; his instructions refuse a draft; the same subject is never asked twice unanswered
-// without a real change (on a matter: one of its sources; off one: `changed`).
+// optional body; his instructions refuse a draft; his Drop or take-over refuses the same subject until a source
+// changes; his silence and a withdrawal refuse nothing; the same card twice is a duplicate.
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -396,9 +399,35 @@ test("a requested reminder reaches him once on unchanged sources after a lapsed 
   // What the agent sees at its next decision: each earlier card, when, what became of it and by whom.
   const [earlier] = readPacketRecords(agentService.db, second).earlier;
   expect(earlier).toContain(`"id":"${withdrawn.id}"`);
-  expect(earlier).toContain('"by":"its asker","outcome":"withdrawn"');
+  expect(earlier).toContain('"by":"its asker or Life","outcome":"withdrawn"');
   expect(earlier).toContain(`"id":"${lapsed.id}"`);
   expect(earlier).toContain("lapsed unanswered, still his to answer");
+  // A card he deleted is never shown again.
+  const saved = existsSync(CORRECTIONS) ? readFileSync(CORRECTIONS) : null;
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [withdrawn.id],
+        said: "a".repeat(16),
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const [after] = readPacketRecords(agentService.db, second).earlier;
+    expect(after).not.toContain(`"id":"${withdrawn.id}"`);
+    expect(after).toContain(`"id":"${lapsed.id}"`);
+  } finally {
+    if (saved === null) {
+      rmSync(CORRECTIONS, { force: true });
+    } else {
+      writeFileSync(CORRECTIONS, saved);
+    }
+  }
   setSystemTime();
 });
 
