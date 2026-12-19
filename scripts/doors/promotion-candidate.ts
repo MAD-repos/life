@@ -140,7 +140,7 @@ const pickedCandidateOf = (
  * newer landings stay out; otherwise (a failed pick, an emergency fix) the first main snapshot holding all its fixes,
  * then the first fold holding production. `main` is undefined when the recheck left main.
  */
-const recheckOf = (
+const promotionRecheckOf = (
   io: Io,
   state: PromotionState,
   tips: Tips
@@ -249,6 +249,6 @@ export {
   PICK_TRAILER,
   PICKED_REF,
   pinCandidate,
+  promotionRecheckOf,
   pushCandidate,
-  recheckOf,
 };

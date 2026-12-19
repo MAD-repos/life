@@ -24,8 +24,8 @@ import {
 import {
   dropPickedRef,
   pinCandidate,
+  promotionRecheckOf,
   pushCandidate,
-  recheckOf,
 } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
@@ -472,7 +472,7 @@ const startBatch = async (
   ) {
     return state;
   }
-  const { main, pinned } = recheckOf(io, state, tips);
+  const { main, pinned } = promotionRecheckOf(io, state, tips);
   if (state.pinned !== undefined && state.recheck !== undefined) {
     await io.log(
       pinned === undefined
