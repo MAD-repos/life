@@ -6,6 +6,7 @@ import { filesIn } from "../../core/files";
 import { git } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Correction } from "../../records/correction";
+import { Extracted } from "../../records/extracted";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { INFERRED_USE_AT, InferredPerson } from "../../records/inferred-person";
 import {
@@ -17,7 +18,11 @@ import {
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import { readCorrections } from "../corrections/corrections";
-import { isGone, NO_DELETIONS } from "../corrections/deletions";
+import {
+  isGone,
+  isObservationDeleted,
+  NO_DELETIONS,
+} from "../corrections/deletions";
 import {
   hides,
   hiding,
@@ -54,8 +59,10 @@ import {
   deletedObservationsOf,
   withoutLinesCiting,
 } from "../search/index-rows";
+import { readAppendedList } from "../store/appended-reads";
 import {
   CORRECTIONS,
+  EXTRACTED,
   FACT_CHECK_ANSWERS,
   INFERRED,
   LEDGER,
@@ -473,14 +480,64 @@ function itemOf(
   };
 }
 
-/** The observations cited in page `lines` he deleted (by the index's rows; by id alone with no index). */
-const goneCitesOf = (lines: string[], ctx: Context) => {
-  const ids = lines.flatMap(citesOf);
-  return (
-    readIndex((db) =>
-      deletedObservationsOf(db, ids, ctx.deleted ?? NO_DELETIONS)
-    ) ?? new Set(ids.filter((id) => isGone(id, ctx.deleted ?? NO_DELETIONS)))
-  );
+/**
+ * The observations among `ids` he deleted: by the index's rows (id, message ref, unit, unit hash), and by the ledger's
+ * origins (id, unit, unit hash), so one not indexed yet, or no index at all, is still caught.
+ */
+async function goneObservationsOf(ids: string[], ctx: Context) {
+  if (ids.length === 0) {
+    return new Set<string>();
+  }
+  const d = ctx.deleted ?? NO_DELETIONS;
+  const wanted = new Set(ids);
+  const origins = [...(await readOrigins()).values()]
+    .flat()
+    .filter((o) => wanted.has(o.id));
+  return new Set([
+    ...(readIndex((db) => deletedObservationsOf(db, ids, d)) ?? []),
+    ...ids.filter((id) => isGone(id, d)),
+    ...origins.filter((o) => isObservationDeleted(o, d)).map((o) => o.id),
+  ]);
+}
+
+/** The observations cited in page `lines` he deleted. */
+const goneCitesOf = (lines: string[], ctx: Context) =>
+  goneObservationsOf(lines.flatMap(citesOf), ctx);
+
+/**
+ * The units among `units` a deletion reached: deleted whole, or read under a hash a deletion changed. A quote from one may
+ * hold his deleted words.
+ */
+function deletedUnitsOf(units: string[], ctx: Context) {
+  const d = ctx.deleted ?? NO_DELETIONS;
+  const wanted = new Set(units);
+  // shortcut: a voice chapter is never re-hashed, so a turn deleted inside one is not seen here; upgrade when evidence carries its turn refs.
+  return new Set([
+    ...units.filter((u) => isGone(u, d)),
+    ...(d.oldHashes.size > 0 && wanted.size > 0
+      ? readAppendedList(EXTRACTED, Extracted)
+          .filter((r) => wanted.has(r.unit) && d.oldHashes.has(r.unitHash))
+          .map((r) => r.unit)
+      : []),
+  ]);
+}
+
+/** What a why rests on: a supersession's two observations, or a retired status's `by`. */
+type WhyOf = { by?: string | null; observation?: string; why?: string | null };
+
+/** A why is written from the words of the observations it names: none when he deleted either, their ids kept. */
+const whyNow = <T extends WhyOf>(r: T, gone: ReadonlySet<string>): T =>
+  typeof r.why === "string" &&
+  [r.by, r.observation].some((id) => id && gone.has(id))
+    ? { ...r, why: null }
+    : r;
+
+/** The observation ids an item's why rests on. */
+const whyIdsOf = (it: Item) => {
+  const r = (it.type === "observation.superseded" ? it.record : it.status) as
+    | WhyOf
+    | undefined;
+  return [r?.by, r?.observation].filter((x): x is string => Boolean(x));
 };
 
 export interface ChangeFilter {
@@ -543,14 +600,44 @@ export async function changeFeed(f: ChangeFilter = {}) {
       : []
   );
   const diffs = pageDiffs(commits.map((c) => c.sha));
-  const gone = goneCitesOf(
-    [...diffs.values()].flatMap((x) => [...x.added, ...x.removed]),
+  // His deleted words never show: not on a page line citing a deleted observation, not in the why of a supersession
+  // (or a retired status) touching one, not in an inferred person's quote from a unit a deletion reached. Their ids stay.
+  const gone = await goneObservationsOf(
+    [
+      ...[...diffs.values()].flatMap((x) =>
+        [...x.added, ...x.removed].flatMap(citesOf)
+      ),
+      ...page.items.flatMap((it) => whyIdsOf(it)),
+    ],
     ctx
   );
+  const deletedUnits = deletedUnitsOf(
+    page.items.flatMap((it) =>
+      it.type === "inferred_person"
+        ? (it.record as InferredPerson).evidence.map((e) => e.unit)
+        : []
+    ),
+    ctx
+  );
+  const recordNow = (it: Item) => {
+    if (it.type === "observation.superseded") {
+      return whyNow(it.record as Supersession, gone);
+    }
+    if (it.type === "inferred_person") {
+      const p = it.record as InferredPerson;
+      return {
+        ...p,
+        evidence: p.evidence.map((e) =>
+          deletedUnits.has(e.unit) ? { deleted: true, unit: e.unit } : e
+        ),
+      };
+    }
+    return it.record;
+  };
   return {
     count: page.items.length,
     cursor: page.cursor,
-    items: page.items.map((it) => {
+    items: page.items.map((it): Item => {
       const c = it.record as { path?: string; sha?: string };
       const diff = diffs.get(`${c.sha}:${c.path}`);
       return it.type === "page.changed"
@@ -561,7 +648,11 @@ export async function changeFeed(f: ChangeFilter = {}) {
               removed: withoutLinesCiting(diff.removed, gone),
             }),
           }
-        : it;
+        : {
+            ...it,
+            record: recordNow(it),
+            ...(it.status ? { status: whyNow(it.status as object, gone) } : {}),
+          };
     }),
     observedAt: clock().toISOString(),
     remaining: page.remaining,
@@ -619,12 +710,23 @@ export async function readObservation(id: string) {
   const chat = unit && kindOf(unit.source) === "chat";
   // The page lines citing it, but those also resting on an observation he deleted.
   const citing = ctx.pages.cites.get(id) ?? [];
-  const goneOnPages = goneCitesOf(
+  const goneOnPages = await goneCitesOf(
     citing.map((c) => c.line),
     ctx
   );
   const citingNow = citing.filter(
     (c) => !citesOf(c.line).some((x) => goneOnPages.has(x))
+  );
+  const replaces = [...ctx.retired.values()].filter(
+    (s) => s.by === id && s.observation !== id
+  );
+  const status = observationStatusOf(o, ctx);
+  const goneNamed = await goneObservationsOf(
+    [
+      ...replaces.map((s) => s.observation),
+      ...(status.state === "retired" ? [status.by] : []),
+    ],
+    ctx
   );
   return {
     corrections: [
@@ -654,16 +756,14 @@ export async function readObservation(id: string) {
             : []),
         ]
       : [],
-    replaces: [...ctx.retired.values()].filter(
-      (s) => s.by === id && s.observation !== id
-    ),
+    replaces: replaces.map((s) => whyNow(s, goneNamed)),
     speaker: {
       filed: o.speaker,
       handle,
       name: now.speakerName ?? people.names.get(now.speaker) ?? null,
       now: now.speaker,
     },
-    status: observationStatusOf(o, ctx),
+    status: whyNow(status, goneNamed),
     subjects: now.subjects.map((ref) => {
       const inferredPerson = inferred.get(ref);
       return {

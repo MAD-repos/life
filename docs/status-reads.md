@@ -138,9 +138,9 @@ the owner's request; null for Life's own acts), `run` and `about`. By type:
 | `type` | One item per | Also |
 |---|---|---|
 | `observation.extracted` | line of `observations/*.jsonl` | `status` |
-| `observation.superseded` | supersession | |
+| `observation.superseded` | supersession | `record.why` null when either observation was deleted (written from his deleted words) |
 | `correction.<kind>` | owner correction | `reflected` |
-| `inferred_person` | `people-inferred.jsonl` line | `used` (confidence ≥ 0.5), `current` (latest for one of its names and handles) |
+| `inferred_person` | `people-inferred.jsonl` line | `used` (confidence ≥ 0.5), `current` (latest for one of its names and handles); an evidence item from a unit a deletion reached is `{unit, deleted: true}`, no quote |
 | `ledger.ok` / `ledger.failed` / `ledger.duplicate` | `ledger.jsonl` line: Life's act, or the owner's own change in his to-do list (`record.via` `todo_list`); intents and imports are not in the feed | (`record.error` starting `partial:` on an ok add or edit that lost a field) |
 | `ledger.ask` | an ask for the agent in `ledger.jsonl` | `record.after.confidence` (`high`, `low`), `record.after.conversation` and `turns` for speech; `about` `task:<its id>` |
 | `ledger.update` / `ledger.reply` (and until 20 Oct `ledger.nudge` / `ledger.steer`) | an old agent line in `ledger.jsonl`, none written since 2 Nov 2026 (`record.target`: the ask, or `chat` for a reply on none) | `record.after` (`docs/SCHEMA.md`); `about` `task:<the task>` |
@@ -153,7 +153,7 @@ filter narrows the items, never the cursor's reach: every match is still returne
 
 - **Status** of an observation: `hidden` (the owner said wrong or not important: `correction`, `note`), `gone` (its unit
   no longer exists, a conversation regrouped, or a code rule drops it now), `replaced` (its unit was read again; the
-  newer extraction counts), `retired` (superseded: `by`, `why`; `by` itself when the owner said it is outdated (a fact-check answer or a correction); still
+  newer extraction counts), `retired` (superseded: `by`, `why`, null when `by` was deleted; `by` itself when the owner said it is outdated (a fact-check answer or a correction); still
   indexed, still cited on its page, never new there), or `active`. Retired and active carry `hiddenOn`: pages it is
   hidden on (pages carry importance 2+ only). It is the rule the index and the pages go by (`observationStatusOf`,
   `apps/server/src/memory/observations/observation-status.ts`), so it says what they show. An observation only a frozen section cites (its add-on is off: `isCitedOnlyByFrozen`) keeps its status: the feed leaves its items out and `read_observation` refuses it. An observation is a model's reading of the source with its quote
