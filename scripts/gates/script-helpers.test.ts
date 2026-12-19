@@ -230,10 +230,14 @@ const workflow = z
         needs: z.string(),
         env: z.record(z.string(), z.string()),
       }),
+      publish: jobSchema.extend({
+        if: z.string(),
+        needs: z.array(z.string()),
+      }),
     }),
   })
   .parse(YAML.parse(releaseWorkflow));
-const { release, windows }: typeof workflow.jobs = workflow.jobs;
+const { release, windows, publish }: typeof workflow.jobs = workflow.jobs;
 const version = z
   .object({ id: z.literal("version"), run: z.string() })
   .parse(release.steps[0]);
@@ -328,34 +332,58 @@ describe("release-ref-boundary", () => {
       'git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/production'
     );
     expect(release.steps[check]?.if).toBe("github.event_name == 'push'");
-    const publish = release.steps.find((s) =>
+    expect(
+      release.steps.find((s) => s.run?.includes("dist/approved-notes.md"))?.if
+    ).toBe("github.event_name == 'push'");
+    const create = publish.steps.find((s) =>
       s.run?.includes("gh release create")
     );
-    expect(publish?.run).toContain("--verify-tag");
-    expect(publish?.run).toContain(
-      '--notes-file "$RUNNER_TEMP/approved-notes.md"'
-    );
+    expect(create?.run).toContain("--verify-tag");
+    expect(create?.run).toContain("--notes-file dist/approved-notes.md");
     expect(windows.if).toBe(
-      "github.event_name == 'push' && vars.LIFE_WINDOWS_RELEASE == 'enabled'"
+      "github.event_name == 'workflow_dispatch' || vars.LIFE_WINDOWS_RELEASE == 'enabled'"
     );
   });
-  it("keeps publishing and attestation exclusive to tag pushes", () => {
+  // Regression case: release-one-publish (a Windows failure after the Mac published left `latest` without a feed).
+  it("publishes once, on a tag, after every platform built", () => {
     for (const job of [release, windows]) {
       const checkout = job.steps.find((s) =>
         s.uses?.startsWith("actions/checkout@")
       );
       expect(checkout?.with?.["persist-credentials"]).toBe(false);
-      const publish = job.steps.filter(
-        (s) =>
-          s.uses?.startsWith("actions/attest-") ||
-          s.run?.includes("gh release create") ||
-          s.run?.includes("gh release upload")
-      );
-      expect(publish.map((s) => s.if)).toStrictEqual([
-        "github.event_name == 'push'",
-        "github.event_name == 'push'",
-      ]);
+      expect(
+        job.steps.filter(
+          (s) =>
+            s.uses?.startsWith("actions/attest-") ||
+            s.run?.includes("gh release")
+        )
+      ).toStrictEqual([]);
     }
+    expect(publish.needs).toStrictEqual(["release", "windows"]);
+    expect(publish.if).toContain("github.event_name == 'push'");
+    expect(publish.if).toContain("needs.release.result == 'success'");
+    expect(publish.if).toContain(
+      "(needs.windows.result == 'success' || needs.windows.result == 'skipped')"
+    );
+    const attest = publish.steps.findIndex((s) =>
+      s.uses?.startsWith("actions/attest-")
+    );
+    const create = publish.steps.findIndex((s) =>
+      s.run?.includes("gh release create")
+    );
+    expect(attest).toBeGreaterThanOrEqual(0);
+    expect(attest).toBeLessThan(create);
+  });
+  it("never publishes an unsigned Windows build from a tag", () => {
+    const sign = windows.steps.findIndex((s) =>
+      s.run?.includes("Get-AuthenticodeSignature")
+    );
+    const upload = windows.steps.findIndex(
+      (s) => s.with?.name === "windows-release"
+    );
+    expect(windows.steps[sign]?.if).toBe("github.event_name == 'push'");
+    expect(windows.steps[sign]?.run).toContain("-ne 'Valid'");
+    expect(sign).toBeLessThan(upload);
   });
 });
 describe("release version inputs", () => {

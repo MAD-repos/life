@@ -211,25 +211,27 @@ This signs and notarizes into `dist/`. Only the approved GitHub tag job publishe
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/packaging/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
-### Windows pilot builds
+### Windows builds
 
-For a private x64 pilot, install the locked Windows iroh dependency before cross-compiling.
-Use `LIFE_WINDOWS_LOCAL_SPEECH=1` to include the offline service and its test recording.
-For embedded T3, run `bun scripts/packaging/windows-t3.ts` with the matching Mac build cached,
-then pass its output directory as `LIFE_WINDOWS_T3_BUNDLE` to the Windows packager. Both options
-refuse a public feed. Packaging the runtime does not enable Windows agent routes.
+The release's Mac job stages the Windows copy of its embedded T3 server (`scripts/packaging/windows-t3.ts`) and hands
+it to the Windows job as an artifact. The Windows job builds with local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`) and that
+T3 bundle, installs the result silently and runs the setup and phone-link check. A manual run from `production` does
+all of this as a dry run. On a tag the Windows job runs only with `LIFE_WINDOWS_RELEASE` enabled, and refuses to
+upload unless `Setup.exe` and `life.exe` carry a valid Authenticode signature, which needs Windows signing (not set
+up yet). One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
+loses its Windows feed. With Windows off it publishes the Mac alone.
 
+Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
+dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
+`group: windows`. A passing Mac release does not establish Windows readiness. Record real pairing, provider sign-in
+and restart separately.
 
-Windows and macOS are first-class hosts with separate distribution checks. Use the
-[Windows diagnostic](../.github/workflows/windows-codex.yml) for a synthetic install and phone-link check.
-Record real pairing, provider sign-in and restart separately. Windows signing and the update feed still need
-verification before public distribution. A passing Mac release does not establish Windows readiness.
-
-For an unsigned Windows test copy, use `bun scripts/packaging/windows.ts <version>` with `LIFE_GOOGLE_CLIENT`
-pointing to the same Desktop client document. Keep it outside the checkout. The installer and portable ZIP are in
-`dist/windows/releases`. On other hosts, install the pinned Windows optional dependencies with
-`bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave
-`LIFE_RELEASES_REPO` unset for a manual-update pilot. The Windows diagnostic uses no Google credentials.
+For a local test copy, use `bun scripts/packaging/windows.ts <version>` with `LIFE_GOOGLE_CLIENT` pointing to the
+Desktop client document; add `LIFE_WINDOWS_LOCAL_SPEECH=1`, and `LIFE_WINDOWS_T3_BUNDLE` set to the output of
+`bun scripts/packaging/windows-t3.ts` (it needs the matching Mac build cached). Keep it outside the checkout. The
+installer is in `dist/windows/releases`. On other hosts, install the pinned Windows optional dependencies with
+`bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave `LIFE_RELEASES_REPO`
+unset for a manual-update copy.
 
 ### Release privacy audit
 
@@ -243,7 +245,7 @@ Merge gates run locally. The synthetic jobs (promotion batches, main's Swift cac
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
-`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags. The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),

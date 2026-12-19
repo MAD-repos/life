@@ -50,7 +50,8 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
   - Skill links (`t3-claude-home.ts:149`, `t3-codex-home.ts:149`) use `symlinkSync`, which throws EPERM on Windows
     without Developer Mode. Use a `"junction"` link on Windows. Prove with a skills folder present.
   Then prove a real turn on Windows (one ask answered, one simulated send refused, a restart) before a tag. Pi on
-  Windows is checked explicitly or recorded as blocked. Rewrite `t3-runtime.test.ts`'s Windows case and update
+  Windows is checked explicitly or recorded as blocked. The Windows update loop's idle test (`update.ts` `updateLoopOf`)
+  must count running agent turns, or an update quits Life mid-turn. Rewrite `t3-runtime.test.ts`'s Windows case and update
   `SECURITY.md` ("The Windows launcher supplies no provider instances or tool bridges"). No flag.
 - **Auto-update proof on the AWS Windows PC**: install N built with the feed pointed at a private bucket, publish N+1
   there, confirm Velopack applies it on restart and that speech's environment and T3 survive. Needs spend approval.
@@ -74,6 +75,12 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - Docs and secrets: `SECURITY.md` agents section, `docs/releasing.md` Windows section and secrets list.
 - Ask Life: the existing `prepareT3Providers` tests updated so Windows prepares providers; the real-turn proof above.
 - Signing: `Get-AuthenticodeSignature` on the installed `life.exe` and `Setup.exe` is `Valid`.
+
+## Owner decisions (19 Dec 2026)
+
+- Signing: not now. Tag builds keep Windows off; the signature check makes a tag fail closed if it is turned on.
+- AWS Windows test PC: up to one hour total, in auto-stopped bursts, for the update proof and the send guard.
+- Ask Life proof: the owner's own Claude and Codex logins on the AWS PC, signed out and the instance wiped after.
 
 ## Review
 

@@ -32,7 +32,7 @@ Track installation, provider sign-in, pairing and restart separately on each hos
 
 Active Windows work includes [local transcription](../plan/2026-12-18-windows-local-speech.md),
 [Ask Life with the embedded agent service](../plan/2026-12-18-windows-t3-pilot.md) and
-[signed distribution and updates](releasing.md#windows-pilot-builds). The pilot installer uses manual updates.
+[signed distribution and updates](releasing.md#windows-builds). Tag builds keep Windows off until signing exists; the pilot installer uses manual updates.
 
 The hosted connector relay and public App Store review have separate release checks.
 

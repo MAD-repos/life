@@ -284,13 +284,19 @@ describe("branch dispatch reporting", () => {
       expect(step?.env.CONTEXT).toContain("(filtered)");
     }
     expect(pending.env.STATE).toBe("pending");
-    expect(result.needs).toStrictEqual(["pending", "plan", "check", "compare"]);
+    expect(result.needs).toStrictEqual([
+      "pending",
+      "plan",
+      "check",
+      "compare",
+      "windows",
+    ]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
-      "needs.check.result == 'failure' && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
+      "(needs.check.result == 'failure' || needs.windows.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
-      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && 'success' || 'failure'"
+      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && 'success' || 'failure'"
     );
   });
 });
@@ -797,7 +803,8 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
         z.string(),
         z.object({
           concurrency: concurrencySchema.optional(),
-          "runs-on": z.string(),
+          // A job calling a reusable workflow has none; that workflow's file is checked on its own.
+          "runs-on": z.string().default(""),
         })
       ),
     });

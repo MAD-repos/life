@@ -56,7 +56,7 @@ get future builds automatically.
 
 ## From source
 
-For a Windows build, see [Windows pilot builds](../releasing.md#windows-pilot-builds).
+For a Windows build, see [Windows builds](../releasing.md#windows-builds).
 
 For the Mac build, you need a Mac with Apple silicon on macOS 14 or later that stays on and awake at night, [Bun](https://bun.sh) 1.4,
 Xcode, and `rsvg-convert` (`brew install librsvg`).
