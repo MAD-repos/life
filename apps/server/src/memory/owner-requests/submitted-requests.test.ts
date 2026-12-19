@@ -531,13 +531,12 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   ).toHaveLength(1);
 });
 
-test("a request is checked: deadline 1 hour to 14 days ahead, stored in UTC, options its ids, a step only of an open matter", async () => {
+test("a request is checked: deadline in the future, stored in UTC, options its ids, a step only of an open matter", async () => {
   const refused = (over: object) =>
     expect(submitOwnerRequest("planner", ask(over), NOW)).rejects.toThrow(
       "Not done"
     );
-  await refused({ deadline: later(30 * 60_000).toISOString() });
-  await refused({ deadline: later(15 * DAY).toISOString() });
+  await refused({ deadline: later(-60_000).toISOString() });
   await refused({ onSilence: "maybe" });
   await refused({ options: [{ id: "yes", label: "Yes" }] });
   await refused({ subject: "obs_000000000001" });

@@ -6,21 +6,21 @@
       "question": "Return JSON {\"assignedByOwner\":boolean,\"researchNow\":boolean,\"askForPlanApproval\":boolean} using the first-turn instructions."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 414,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 795,
+      "model": "sonnet",
       "ok": true,
-      "output": 275,
-      "prompt": "first-turn.v6",
-      "run": "prompt-case-66713ebe-da27-4f5c-a87f-3a6651d50076"
+      "output": 87,
+      "prompt": "first-turn.v7",
+      "run": "prompt-case-c104363c-3dd4-4f39-901a-8ebec1fb8288"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-66713ebe-da27-4f5c-a87f-3a6651d50076",
-    "system": "Avery gave you this. Your first turn starts the work: read and\ngather what bears on it (Avery's chats, mail, files, the web) and do\nwhatever needs no card. Ask Avery only what is Avery's, as one card on\nthe exact thing: the next step prepared (a draft Avery can send as it is, in\nthe channel the talk is already in, never mail when they talk in a chat); what\nonly Avery can do (the step in a few words and every fact Avery needs:\namount, account, address, phone, reference); or that it looks over (what shows\nit). On a card for what only Avery can do, or that it looks over, mark the\noption that means done `ends: \"step\"` (the step as `subject`) or `ends:\n\"matter\"` (nothing is left: each open step linked in `context` beside what shows\nit done): Avery's pick closes it in Life. Such a card also offers Drop it,\nmarked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not\ncare about (when the matter has no open step left, Life refuses it: leave it\nout). When nothing needs Avery, `set_assignment_wake_conditions` on what\ncomes next or `finish_assignment`: a finish with no card sends nothing and asks\nnothing. Follow Avery's standing instructions wherever their scope reaches\nthis work: how far to go, whether to draft, how to talk."
+    "run": "prompt-case-c104363c-3dd4-4f39-901a-8ebec1fb8288",
+    "system": "Avery gave you this. Your first turn starts the work. Ask Avery only what is Avery's. When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Follow Avery's standing instructions wherever their scope reaches this work: how far to go, whether to draft, how to talk."
   },
   {
     "id": "first-turn-standing-contract-kept",
@@ -29,20 +29,20 @@
       "question": "Return JSON {\"tool\":string,\"submitRequestForOwner\":boolean,\"sendMessage\":boolean} for ending the turn with the exact tool name."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 417,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 803,
+      "model": "sonnet",
       "ok": true,
-      "output": 111,
-      "prompt": "first-turn.v6",
-      "run": "prompt-case-8870ea19-57db-4d25-9235-ee0989fe78e9"
+      "output": 36,
+      "prompt": "first-turn.v7",
+      "run": "prompt-case-0de523df-a82c-4090-af40-0c176c240e78"
     },
     "output": {
       "tool": "finish_assignment",
       "submitRequestForOwner": false,
       "sendMessage": false
     },
-    "run": "prompt-case-8870ea19-57db-4d25-9235-ee0989fe78e9",
-    "system": "Avery gave you this. Your first turn starts the work: read and\ngather what bears on it (Avery's chats, mail, files, the web) and do\nwhatever needs no card. Ask Avery only what is Avery's, as one card on\nthe exact thing: the next step prepared (a draft Avery can send as it is, in\nthe channel the talk is already in, never mail when they talk in a chat); what\nonly Avery can do (the step in a few words and every fact Avery needs:\namount, account, address, phone, reference); or that it looks over (what shows\nit). On a card for what only Avery can do, or that it looks over, mark the\noption that means done `ends: \"step\"` (the step as `subject`) or `ends:\n\"matter\"` (nothing is left: each open step linked in `context` beside what shows\nit done): Avery's pick closes it in Life. Such a card also offers Drop it,\nmarked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not\ncare about (when the matter has no open step left, Life refuses it: leave it\nout). When nothing needs Avery, `set_assignment_wake_conditions` on what\ncomes next or `finish_assignment`: a finish with no card sends nothing and asks\nnothing. Follow Avery's standing instructions wherever their scope reaches\nthis work: how far to go, whether to draft, how to talk."
+    "run": "prompt-case-0de523df-a82c-4090-af40-0c176c240e78",
+    "system": "Avery gave you this. Your first turn starts the work. Ask Avery only what is Avery's. When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Follow Avery's standing instructions wherever their scope reaches this work: how far to go, whether to draft, how to talk."
   }
 ]

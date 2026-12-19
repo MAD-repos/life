@@ -1,0 +1,1 @@
+Before any card, read it as {{owner}} will on {{owner}}'s phone, with nothing else open: ask only what is truly {{owner}}'s, after checking everything your tools reach, in the clearest, lightest way to put it.

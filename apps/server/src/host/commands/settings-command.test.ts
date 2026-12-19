@@ -77,6 +77,10 @@ const CLI_ALARM_MINUTES = 10;
 const CLI_PROMISE_HOURS = 12;
 const CLI_URGENT_HOURS = 6;
 const CLI_WAKE_SETTLE = 30;
+const CLI_MAX_HOLD = 8;
+const CLI_NOT_NOW = 2;
+const CLI_MARGIN = 1;
+const CLI_EVENT_GAP = 4;
 
 const withQuietCli = async <T>(
   agent: string | undefined,
@@ -144,7 +148,7 @@ describe("bun life settings messaging", (): void => {
 });
 
 describe("bun life settings pacing", (): void => {
-  it("settings-cli-pacing: accepts all 7 pacing preferences from owner terminal", async (): Promise<void> => {
+  it("settings-cli-pacing: accepts every pacing preference from owner terminal", async (): Promise<void> => {
     await withQuietCli(undefined, async (run): Promise<void> => {
       expect(
         await run([
@@ -155,6 +159,14 @@ describe("bun life settings pacing", (): void => {
           String(CLI_AUTO_ADD),
           "preferences.calendarReminderMinutes",
           String(CLI_ALARM_MINUTES),
+          "preferences.cardDeadlineMarginHours",
+          String(CLI_MARGIN),
+          "preferences.cardMaxHoldHours",
+          String(CLI_MAX_HOLD),
+          "preferences.notNowHoldHours",
+          String(CLI_NOT_NOW),
+          "preferences.eventWakeGapMinutes",
+          String(CLI_EVENT_GAP),
           "preferences.minInterruptImpact",
           "high",
           "preferences.ownPromiseWaitHours",
@@ -164,13 +176,17 @@ describe("bun life settings pacing", (): void => {
           "preferences.wakeSettleSeconds",
           String(CLI_WAKE_SETTLE),
           "--said",
-          "update all seven pacing preferences",
+          "update every pacing preference",
         ])
       ).toBe(CLI_OK);
       expect(readPreferences()).toStrictEqual({
         askWithinDays: CLI_ASK_DAYS,
         autoAddDaily: CLI_AUTO_ADD,
         calendarReminderMinutes: CLI_ALARM_MINUTES,
+        cardDeadlineMarginHours: CLI_MARGIN,
+        cardMaxHoldHours: CLI_MAX_HOLD,
+        notNowHoldHours: CLI_NOT_NOW,
+        eventWakeGapMinutes: CLI_EVENT_GAP,
         minInterruptImpact: "high",
         ownPromiseWaitHours: CLI_PROMISE_HOURS,
         urgentWithinHours: CLI_URGENT_HOURS,

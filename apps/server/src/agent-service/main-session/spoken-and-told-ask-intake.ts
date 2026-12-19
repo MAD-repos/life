@@ -4,7 +4,7 @@ import {
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
-import { clock, HOUR } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -131,21 +131,19 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   return Boolean(e && (e.answered_at || e.deleted_at));
 }
 
-/** Where spoken ask `a` was said, when the hearing recorded it: its conversation, turn and trigger. */
+/** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {
   const { conversation, trigger, turns } = a.after;
   const turn = Array.isArray(turns) ? turns[0] : undefined;
   const how = trigger === "press" ? ("press" as const) : ("wake" as const);
+  const at = localTime(a.instruction?.at ?? a.at);
   return typeof conversation === "string" && typeof turn === "number"
-    ? { conversation, trigger: how, turn }
-    : { trigger: how };
+    ? { at, conversation, trigger: how, turn }
+    : { at, trigger: how };
 };
 
-/** What he sees on a spoken ask older than `SPOKEN_ASK_FRESH`: never run late, never twice. */
-export const TOO_OLD =
-  "This was from earlier: say it again if you still want it.";
-/** How old a spoken ask may be, from when he said it, and still start a turn. */
-export const SPOKEN_ASK_FRESH = HOUR;
+/** What he sees on a spoken ask said before his requests-only boundary (`ownerWorkSince`). */
+const TOO_OLD = "This was from earlier: say it again if you still want it.";
 
 /** What he sees on words heard with low confidence (a misheard wake, or another voice): no turn runs on them. */
 export const NOT_SURE =
@@ -178,10 +176,8 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   }
   const said = Date.parse(a.instruction?.at ?? a.at);
   const since = ownerWorkSince();
-  if (
-    (since !== undefined && said < Date.parse(since)) ||
-    !(clock().getTime() - said < SPOKEN_ASK_FRESH)
-  ) {
+  // However old, it runs, told when it was said (the owner's decision of 19 Dec 2026); "already received" stops repeats.
+  if (since !== undefined && said < Date.parse(since)) {
     return TOO_OLD;
   }
   return a.after.confidence === "low" ? NOT_SURE : undefined;

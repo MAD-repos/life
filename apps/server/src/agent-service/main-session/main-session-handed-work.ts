@@ -279,7 +279,7 @@ function handOn(
 /**
  * His question `said` (found in his ask) to agent `agent` about its work, from the main session's `forward_owner_ask_to_agent` with kind
  * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`); its reply, read as data, once the
- * agent answers within `QUESTION_WAIT`, else none: the main session answers from the record, and the reply lands later
+ * agent answers within `waitMs` (the main session's choice, `QUESTION_WAIT` by default), else none: the main session answers from the record, and the reply lands later
  * as an entry following his ask. None either when he deleted his ask meanwhile: the question is withdrawn.
  */
 export async function askAgent(
@@ -288,7 +288,8 @@ export async function askAgent(
   said: string,
   turn: number | undefined,
   to?: string,
-  matter?: string
+  matter?: string,
+  waitMs = QUESTION_WAIT
 ) {
   if (matter !== undefined) {
     const on =
@@ -315,7 +316,7 @@ export async function askAgent(
   }
   const reply = await Promise.race([
     asked.reply,
-    Bun.sleep(QUESTION_WAIT).then(() => undefined),
+    Bun.sleep(waitMs).then(() => undefined),
   ]);
   if (reply === null) {
     return {
@@ -331,7 +332,7 @@ export async function askAgent(
   return {
     assignment: place,
     reply: null,
-    why: "No reply within a minute: answer from its record (`read_assignment`) and say its agent's reply will follow.",
+    why: "No reply within the wait: answer from its record (`read_assignment`) and say its agent's reply will follow.",
   };
 }
 

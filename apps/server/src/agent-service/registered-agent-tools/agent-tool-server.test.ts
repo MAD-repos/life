@@ -386,7 +386,6 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     expect(text).toContain("The one gate");
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
     expect(text).toContain("Ask Test only what is Test's");
-    expect(text).toContain("a finish with no card sends nothing");
     expect(text).toContain("Use Life's voice: Life's voice, in every answer");
     expect(text).toContain("name the matter before you act");
     expect(text).toContain("never with a Monitor");

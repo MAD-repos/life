@@ -108,7 +108,7 @@ const OWNER_REQUESTS_SETTLE_MS = 200;
  * How often the draft cards he answered in their chat himself are looked for without news (iMessage and Apple Mail,
  * never archived, have only this): a message archived (`MESSAGES_ARRIVED`) looks at once. The card push's trigger then
  * takes them off his phone. ponytail: each look reads each channel holding an open draft card from its earliest card's
- * asking, 14 days at most (a card's deadline); a cursor per channel if a busy one ever costs.
+ * asking, as far back as its deadline allows; a cursor per channel if a busy one ever costs.
  */
 const WITHDRAW_EVERY = 30_000;
 /** A message archived looks for his answers after this: a burst, once. */

@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1069,
+      "input": 800,
       "model": "sonnet",
       "ok": true,
       "output": 10,
-      "prompt": "owner-request-self-check.v1",
-      "run": "prompt-case-fbe7b6fc-78fc-440e-ae51-d60aaba069c7"
+      "prompt": "owner-request-self-check.v2",
+      "run": "prompt-case-1493145a-0650-4947-95d4-a6903d1ec674"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-fbe7b6fc-78fc-440e-ae51-d60aaba069c7",
-    "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\")."
+    "run": "prompt-case-1493145a-0650-4947-95d4-a6903d1ec674",
+    "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
     "id": "q4-self-check-owner-only-choice",
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1082,
+      "input": 813,
       "model": "sonnet",
       "ok": true,
       "output": 11,
-      "prompt": "owner-request-self-check.v1",
-      "run": "prompt-case-eb604d7a-3418-4ed1-8f9c-c8bc1d075106"
+      "prompt": "owner-request-self-check.v2",
+      "run": "prompt-case-bf09f32c-64c5-4f4a-8c68-33b97538801c"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-eb604d7a-3418-4ed1-8f9c-c8bc1d075106",
-    "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\")."
+    "run": "prompt-case-bf09f32c-64c5-4f4a-8c68-33b97538801c",
+    "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]

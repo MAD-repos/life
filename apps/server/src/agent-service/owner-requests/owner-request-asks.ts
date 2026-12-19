@@ -24,7 +24,6 @@ import {
 } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
-  askerStateOf,
   isDroppedOf,
   isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -85,7 +84,7 @@ export function assignmentRequestsOf(
   return list.filter((d) => mine.has(owners.get(d.id) ?? ""));
 }
 
-/** Assignment `s`'s cards open or waiting on another (`isPending`): one at a time per matter, any number besides. */
+/** Assignment `s`'s cards open or waiting on another (`isPending`), any number on a matter or across matters. */
 export const pendingOwnerRequestsOf = (
   db: AgentService["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
@@ -172,8 +171,7 @@ export const withdrawOrphanedRequests = async (
 };
 
 /**
- * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, one open card
- * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
+ * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
  * assignment's own cards. `submitOwnerRequest` checks the rest, then hands the card's write to the agent service's claim, which
  * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfOwnerRequest`): all
@@ -267,26 +265,11 @@ export async function submitAgentRequest(
         `Not done: ${merging} is not a request from assignment ${home.id}.`
       );
     }
-    // One card at a time per matter, checked after every await; a merge's own card goes with it. Independent work
-    // never waits on another's card (the tax card withdrawn for a bill's, 28 Nov 2026). Its assignment may have closed
-    // or moved to another agent while the ask was read.
+    // Its assignment may have closed or moved to another agent while the ask was read. Any number of its cards may be
+    // pending on one matter: the agent sees them in its context (the owner's decision of 19 Dec 2026).
     const now = assignmentOf(db, home.id);
     if (!now || now.closed_at || now.agent_id !== home.agent_id) {
       throw new Error(`Not done: ${home.id} closed or moved; ask again.`);
-    }
-    const open =
-      onMatter &&
-      pendingOwnerRequestsOf(db, home).find(
-        // One past its deadline frees the slot: a new card on its matter takes its place (`supersededBy`).
-        (d) =>
-          d.matter === onMatter &&
-          d.id !== merging &&
-          askerStateOf(d, clock()) !== "lapsed"
-      );
-    if (open) {
-      throw new Error(
-        `Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.`
-      );
     }
     const sibling = onMatter && siblingOn(db, home, onMatter);
     if (sibling) {

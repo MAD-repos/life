@@ -254,7 +254,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's card buzzes as its asker asked (`push`): `now` at once and `good_moment` once he is free, both waiting
   out a meeting, a Focus, a call, his `quiet` and his `batch` time unless the deadline comes first; `none` never,
   landing in his inbox only. A card asking
-  nothing buzzes only within 12 hours of its deadline. His "interrupt" on it always buzzes it; a sensitive subject never does.
+  nothing buzzes only within his longest card hold of its deadline (`cardMaxHoldHours`, 12 hours by default). His "interrupt" on it always buzzes it; a sensitive subject never does.
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

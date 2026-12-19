@@ -147,6 +147,54 @@
     }
   },
   {
+    "key": "preferences.cardMaxHoldHours",
+    "label": "Longest card hold",
+    "caption": "Hours a card may wait",
+    "section": "notifications",
+    "info": {
+      "title": "Longest card hold",
+      "what": "The longest an agent's card waits for a better moment before it reaches you. A card that asked no push also pushes once its deadline is this close.",
+      "effect": "Lower it to see cards sooner; set to 0 to never hold a card.",
+      "default": "12 hours, so a card held overnight still reaches you the next morning."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "hours"
+    }
+  },
+  {
+    "key": "preferences.notNowHoldHours",
+    "label": "Not now wait",
+    "caption": "Hours before trying again",
+    "section": "notifications",
+    "info": {
+      "title": "Not now wait",
+      "what": "How long a card waits when now is not a good moment for you.",
+      "effect": "Lower it to be asked again sooner; never longer than your longest card hold.",
+      "default": "3 hours, about the length of a busy stretch."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "hours"
+    }
+  },
+  {
+    "key": "preferences.cardDeadlineMarginHours",
+    "label": "Deadline margin",
+    "caption": "Hours before a deadline",
+    "section": "notifications",
+    "info": {
+      "title": "Deadline margin",
+      "what": "How close to its deadline a card is never held back any more.",
+      "effect": "Raise it to get cards earlier before their deadline; set to 0 to hold up to the deadline itself.",
+      "default": "3 hours, so you always have time to act before a deadline."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "hours"
+    }
+  },
+  {
     "key": "openAppAfterMinutes",
     "label": "Open Life reminder",
     "section": "notifications",
@@ -988,7 +1036,6 @@
       "default": "Each program's own default model and effort."
     }
   },
-
   {
     "key": "agentService.agentsRepo",
     "label": "Agent notes folder",
@@ -1175,6 +1222,22 @@
     "unit": {
       "isBefore": false,
       "word": "seconds"
+    }
+  },
+  {
+    "key": "preferences.eventWakeGapMinutes",
+    "label": "Agent turn gap",
+    "section": "developer",
+    "rules": ["developer"],
+    "info": {
+      "title": "Agent turn gap",
+      "what": "How long after an agent's turn a new event may wake it again, and the longest a burst of events waits before waking it. Your answers always wake it at once.",
+      "effect": "Lower it for agents that react faster to new messages; raise it to save model use on busy chats.",
+      "default": "10 minutes, so a busy chat wakes an agent at most every 10 minutes."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "minutes"
     }
   },
   {

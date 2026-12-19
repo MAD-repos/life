@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
+import { SECOND } from "../../core/clock";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
@@ -66,11 +67,28 @@ export function mainSessionToolsOf(
           .describe(
             "An open assignment (`asg_…`) from an earlier receipt or answered question, to add this to that work; omit for new work"
           ),
+        wait_seconds: z
+          .int()
+          .min(0)
+          // Under the agent tool server's idle limit (`MCP_IDLE_S`, 130 s): a longer wait would lose the reply.
+          .max(120)
+          .optional()
+          .describe(
+            "With `question`: how long to wait for its reply, up to 120 (default 60); past it, the reply lands on his thread"
+          ),
       }),
       isData: true,
       name: "forward_owner_ask_to_agent",
       run: async (
-        { agent, kind, matter, reports_to: reportsTo, said, to },
+        {
+          agent,
+          kind,
+          matter,
+          reports_to: reportsTo,
+          said,
+          to,
+          wait_seconds: waitSeconds,
+        },
         _,
         turn,
         caller
@@ -83,7 +101,8 @@ export function mainSessionToolsOf(
             words,
             turn?.id,
             to,
-            matter
+            matter,
+            waitSeconds === undefined ? undefined : waitSeconds * SECOND
           );
         }
         const told = await forwardOwnerAskToAgent(
@@ -108,7 +127,7 @@ export function mainSessionToolsOf(
       says: [
         "Main only. Hand the owner's ask (`said`, his exact words) to one active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. On an existing Matter pass `matter`. A quick lookup needs no agent. `question` asks it about its work instead. Returns a receipt: `handed` is assigned, not done.",
         [
-          "`kind`: research, lookup, booking, reply, redraft (a change to its drafts) or other; `question` asks the agent about its work, its answer back within a minute or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
+          "`kind`: research, lookup, booking, reply, redraft (a change to its drafts) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with one push): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
           "An agent can wait for an event such as an arrival (`stay.arrived`); `change_todo_item` reminds by date only.",
