@@ -23,7 +23,7 @@ import type { ChatFile } from "../../wire/chat-message";
 import type { MessagingSource } from "../messaging/chat-fold";
 import { admittedPort } from "./auth";
 import type { ChatFilesDeps } from "./chat-files-routes";
-import { chatFileRoutes } from "./chat-files-routes";
+import { chatFileRoutes, posterInto } from "./chat-files-routes";
 
 // chat-files-forms-and-gone (§4.4, D10): a chat file token opens to the file its source reads now, in the form asked,
 // on fixture files; what he deleted, a file gone, a token Life didn't seal, and every cap on these untrusted files.
@@ -112,6 +112,9 @@ if (Bun.which("ffmpeg")) {
   await ff(
     `-f lavfi -i color=c=blue:s=1200x800:d=1 -frames:v 1 ${at("photo.jpg")}`
   );
+  await ff(
+    `-f lavfi -i color=c=green:s=1280x720:d=1 -pix_fmt yuv420p ${at("clip.mov")}`
+  );
   await ff(`-f lavfi -i sine=d=1 -c:a libopus ${at("note.ogg")}`);
   await ff(`-f lavfi -i sine=d=1 -c:a pcm_s16le ${at("note.caf")}`);
   await ff(
@@ -143,6 +146,7 @@ const file = (
 };
 file("photo", { file: 0 }, "photo.jpg", "image/jpeg", { kind: "photo" });
 file("photo", "preview", "photo.jpg", "image/jpeg");
+file("clip", { file: 0 }, "clip.mov", "video/quicktime", { kind: "video" });
 file("ogg", { file: 0 }, "note.ogg", "audio/ogg", { kind: "voice" });
 file("caf", { file: 0 }, "note.caf", "audio/x-caf", { kind: "voice" });
 file("big", { file: 0 }, "big.ogg", "audio/ogg", { kind: "voice" });
@@ -267,6 +271,46 @@ test.if(hasTools)(
     );
   }
 );
+
+/** The width and height of the JPEG at `path`, by sips. */
+const sizeOf = async (path: string) =>
+  (await Bun.$`sips -g pixelWidth -g pixelHeight ${path}`.text())
+    .match(/(?<=pixel(?:Width|Height): )\d+/g)
+    ?.map(Number);
+
+test.if(hasTools)(
+  "a video's thumb is its first frame, a JPEG fitted in 512 px and cached, never a 404 (a draft's tile shows it too)",
+  async () => {
+    const thumb = await get(tokenOf("clip", { file: 0 }), "thumb");
+    expect(thumb.res.status).toBe(200);
+    expect(thumb.res.headers.get("content-type")).toBe("image/jpeg");
+    expect([...thumb.body.subarray(0, 2)]).toEqual([0xff, 0xd8]);
+    expect(await sizeOf(join(cache, readdirSync(cache)[0] as string))).toEqual([
+      512, 288,
+    ]);
+    // A video is no photo: sips never runs on it.
+    expect(made).toBe(0);
+    expectNoPath(thumb);
+  }
+);
+
+test("a PC without ffmpeg (or a failing one) makes no poster and leaves no file", async () => {
+  const out = at("none.jpg");
+  expect(await posterInto(at("clip.mov"), out, 5000, at("no-ffmpeg"))).toBe(
+    false
+  );
+  expect(
+    await posterInto(at("clip.mov"), out, 5000, at("failing-ffmpeg"))
+  ).toBe(false);
+  expect(existsSync(out)).toBe(false);
+  const failed = await get(
+    tokenOf("clip", { file: 0 }),
+    "thumb",
+    depsOf({ ffmpeg: at("no-ffmpeg") })
+  );
+  expect(failed.res.status).toBe(404);
+  expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+});
 
 test.if(hasTools)(
   "playable: the ogg and the caf become AAC m4a, the WebM sticker an mp4; a failing or slow ffmpeg answers 404",

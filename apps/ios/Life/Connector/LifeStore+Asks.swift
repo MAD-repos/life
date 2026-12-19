@@ -57,7 +57,7 @@ extension LifeStore {
         case .card(let card, let index):
             guard let life = pairedLife else { return nil }
             return try? await PageTempFiles.shared.file("\(card)/\(index)", named: presentation.name, page: pageID) {
-                let data = try await api.readCardFile(card, index: index, for: life.target)
+                let data = try await api.readCardFile(card, index: index, thumb: false, for: life.target)
                 guard life.generation == parties.generation.current else { throw CancellationError() }
                 return data
             }
@@ -71,8 +71,8 @@ extension LifeStore {
         }
     }
 
-    /// A draft's thumbnails (`DraftView`): a chat file's `thumb` form by its token, a draft's own file by its card and
-    /// index, each bound to the pairing it was asked under and decoded small. Nil when Life has none to give.
+    /// A draft's thumbnails (`DraftView`): a chat file's `thumb` form by its token, a draft's own file's by its card and
+    /// index (a video's poster frame), each bound to the pairing it was asked under and decoded small. Nil when Life has none to give.
     var draftThumbnails: DraftThumbnails {
         DraftThumbnails { [weak self] source in
             guard let self, let life = pairedLife else { return nil }
@@ -81,7 +81,7 @@ extension LifeStore {
                     switch source {
                     case .chatFile(let token): try await messaging.readChatFile(token: token, form: .thumb)
                     case .draftFile(let card, let index):
-                        try await api.readCardFile(card, index: index, for: life.target)
+                        try await api.readCardFile(card, index: index, thumb: true, for: life.target)
                     }
                 guard life.generation == parties.generation.current else { return nil }
                 return await ImageDecoding.image(data, maxPixels: 512)

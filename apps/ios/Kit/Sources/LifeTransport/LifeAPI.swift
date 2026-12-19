@@ -71,8 +71,9 @@ public protocol LifeAPI: Sendable {
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
     func readFile(_ id: String, for target: PairingTarget) async throws -> Data
-    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`.
-    func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data
+    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`; with
+    /// `thumb`, a picture of it for a tile (`?form=thumb`: a photo as it is, a video's poster frame).
+    func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data
     func clearChatFileCache()
@@ -335,8 +336,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readFile(id, for: target)
     }
 
-    public func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data {
-        try await client.readCardFile(card, index: index, for: target)
+    public func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data {
+        try await client.readCardFile(card, index: index, thumb: thumb, for: target)
     }
 
     public func clearChatFileCache() { client.clearChatFileCache() }
