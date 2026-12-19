@@ -233,6 +233,25 @@ installer is in `dist/windows/releases`. On other hosts, install the pinned Wind
 `bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave `LIFE_RELEASES_REPO`
 unset for a manual-update copy.
 
+### Moving the embedded T3 pin
+
+Life's T3 patches stay Life's own and are not offered upstream (the owner's decision of 19 Dec 2026). To move the pin:
+
+1. Read the upstream diff for new defaults, outbound hosts, wire types and storage changes. A new host needs its
+   `SECURITY.md` "What leaves the Mac" line in the same PR.
+2. Rebase each patch in order on the new revision in a T3 checkout and regenerate the files in
+   `scripts/packaging/embedded-t3-patches/`.
+3. In `scripts/packaging/embedded-t3-pin.json`, update `production`'s commit, source and lockfile digests and each
+   patch's `sha256`. Move the Node and pnpm blocks when upstream's do (`upstreamProblems` refuses otherwise).
+4. Run `scripts/packaging/embedded-t3-*.test.ts`, then build with
+   `bun scripts/packaging/embedded-t3-build.ts --out <dir>`.
+5. With `LIFE_EMBEDDED_T3_DIR=<dir>`, run the live T3 suites in `apps/server/src/agent-service/runtimes/t3/` on real
+   Codex, Claude Code and Pi: the isolation suites on main, and tool hooks and Pi parity once they arrive with #3644.
+   A suite skipped for want of a build or a CLI is not a pass.
+6. Run the [Windows install & Codex proof](../.github/workflows/windows-codex.yml).
+
+Drop a patch once upstream T3 offers its capability.
+
 ### Release privacy audit
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this

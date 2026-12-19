@@ -23,7 +23,7 @@ import {
   setup,
 } from "./test-support/test-agent-service";
 
-// A5, open work across downtime (the T3 cutover's reopening of workers, `plan/2026-12-18-t3-cutover/parity.md`): the
+// A5, open work across downtime (the T3 cutover's reopening of workers): the
 // agent service was down while news came, a deadline passed, he told an agent something and stopped another. The restart
 // reconciles before it dispatches: each waiting worker wakes once with everything due handed to that one turn, his told
 // words reach their assignment once, the agent he stopped stays stopped, and a second tick starts nothing again.
