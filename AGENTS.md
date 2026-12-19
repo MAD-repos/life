@@ -196,6 +196,7 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 
 ## Workflow
 
+- Read [how code moves](docs/workflow.md) first: priorities, the path to his devices and to production, and who fixes what when main is red. Main may be red; value lands fast; production is verified.
 - After review and proof, land on main without waiting on pending Life CI. If unsure, run `tools/merge-pr.sh NUMBER --check-only`. A known new failure still blocks clearance.
 - Keep one simulator per thread. Before booting a new interactive simulator run `bun scripts/e2e/simulator.ts` and respect its result. Leave other sessions alone.
 - Follow [Contributing](CONTRIBUTING.md). Choose your own tools and review strategy. Resolve blocking findings and preserve explicit approvals.

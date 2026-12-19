@@ -27,6 +27,6 @@ How Life works:
 - [Operations](operations.md): schedule, services, backups, measuring, the read commands.
 - [Helpers](helpers.md): the existing helper for each job in the server, before you add one.
 
-Develop: the commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
+Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
 [building the Mac app](../apps/mac/README.md), [releasing](releasing.md) and the README's pictures
 ([`assets/readme/shots/README.md`](../assets/readme/shots/README.md)).

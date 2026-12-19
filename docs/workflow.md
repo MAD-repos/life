@@ -1,0 +1,187 @@
+# How code moves in Life
+
+Explanation: the path a change takes from a builder's worktree to the owner's devices and to a public release, who
+fixes what when something goes red, and what wins when two goals collide. Every agent that changes Life's code reads
+this first. The exact rules and commands live in [Contributing](../CONTRIBUTING.md) and [Releasing](releasing.md);
+this page is the map.
+
+## Priorities
+
+When two goals pull apart, the higher one wins.
+
+1. **The invariants.** Nothing of the owner's is lost, leaked or acted on wrongly ([AGENTS.md, Invariants](../AGENTS.md#invariants)).
+   Privacy, security, data and send gates always block, on main as everywhere.
+2. **Value reaches the owner fast.** Reviewed work with a shown outcome lands on main now and he has it within minutes.
+   A builder never waits on CI, a cache, cleanup, promotion or devices.
+3. **Production is verified.** Only a main snapshot that passed every check, in full, becomes production. That is where
+   correctness is enforced, after the fact, in batches.
+4. **Tidiness comes later.** Style findings are listed, never blocking. A daily cleanup works them down.
+
+Main is the dev branch, and it is allowed to be red. A failing gate on main is normal traffic: the promoter finds it in
+its next batch and repairs it through main. What main must never do is ship a broken app to the owner's devices, and
+the release job guards that separately (release checks, swap health, rollback).
+
+## The whole path
+
+```mermaid
+flowchart LR
+  subgraph B["Builder (any agent)"]
+    direction TB
+    W["Worktree from origin/main"] --> T["Single test files locally<br/>hosted CI on demand"]
+    T --> R["Focused review<br/>of the exact head"]
+  end
+
+  R -->|"tools/merge-pr.sh<br/>or tools/push-main.sh"| MAIN[("main<br/>the dev branch")]
+
+  MAIN -->|"10 quiet minutes<br/>(15 at most)"| DEV["The owner's Mac, iPhone<br/>and relays<br/>tools/release-main.sh"]
+  MAIN -->|"a batch every 30 min<br/>while main has new work"| PROMO{{"Promoter<br/>tools/promote.sh"}}
+  PROMO -->|"all checks green"| PROD[("production<br/>verified snapshots<br/>tag vX.Y.Z")]
+  PROMO -->|"a check failed"| REP["Repair<br/>fixes land through main"]
+  REP --> MAIN
+  PROD -->|"only on the owner's word:<br/>release"| PUB["Public release<br/>vX.Y.0, signed, attested"]
+  EMERG["Emergency PR<br/>to production"] -. "full landing check" .-> PROD
+  PROD -. "folds back" .-> MAIN
+```
+
+Three lines, three cadences: main reaches his devices continuously, production moves only to verified snapshots, and
+a public release is cut from production only when he says "release".
+
+## A builder's change
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Builder
+  participant Mac as Shared Mac
+  participant GH as Hosted CI (GitHub)
+  participant Rv as Reviewer
+  participant Door as Main's door
+  participant Main as main
+
+  B->>B: worktree from origin/main, bun install --ignore-scripts
+  B->>Mac: single test files (tools/heavy.sh for anything bigger)
+  opt Mac loaded, or a repo-wide gate, Swift build or suite
+    B->>GH: gh workflow run portable.yml -f group=...
+    GH-->>B: Life CI / group on the head (never waited on)
+  end
+  B->>Rv: the exact head
+  Rv-->>B: Result: clear (strict paths: an independent Reviewer)
+  B->>Door: tools/merge-pr.sh NUMBER
+  Door->>Door: holds, conflicts, privacy scan, retirement, lock
+  Door->>Main: squash with Reviewed-landing and Shown-outcome
+  Door-->>B: done, move on (post-land measurement runs detached)
+```
+
+What the door wants is in [Contributing, Owner publication](../CONTRIBUTING.md#owner-publication). In short:
+
+- **A focused review of the exact head:** `Reviewed head: <sha>`, `Result: clear`, and proof of any length (Markdown,
+  screenshots, video, HTML). Prefer a real end-to-end demonstration. Say whether it was local, simulated or live.
+- **Strict paths** (the `strict` list in `.work-on-code.json`: agent service, connector, prompts, doors, gates,
+  workflows, release) name one `Reviewer:` who neither built nor directed the change.
+- **A fix carries its regression case;** a boundary change shows its rejection too.
+- **Pending Life CI never blocks a landing.** A *known new* hosted failure on the reviewed head does; an inherited one
+  is cleared by citing the run's comparison against the merge base.
+- **Routine, reversible changes** (docs, `directToMain` paths) can go straight up with `tools/push-main.sh`. Anything
+  touching access, private data, sends, persistence, migrations, prompts, dependencies, gates, signing or release
+  takes a PR.
+
+Once the change is on main, the builder stops. Nothing it did waits for production.
+
+## Where to run a check
+
+```mermaid
+flowchart TD
+  Q{"What are you checking?"} -->|"one to ten test files, tsc"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
+  Q -->|"repo-wide gates, Swift builds,<br/>full suites"| M{"Is the Mac loaded?"}
+  M -->|"yes, or you are unsure"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
+  M -->|"no"| HL["Locally through tools/heavy.sh<br/>(one default job at a time)"]
+  Q -->|"private, live, secrets,<br/>the owner's data"| P["Never on runners:<br/>locally, and on promotion"]
+```
+
+The shared Mac runs the owner's live services. Hosted CI is the easy option when it is busy, not a rule
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch at a time: a new one cancels the
+running one, so pick `all` once.
+
+## Promotion: how production earns its tip
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Idle
+  Idle --> Pinned: main has unverified work, 30 min since the last batch
+  Pinned --> Approval: the range changes the verifier
+  Pinned --> Hosted: no verifier change
+  Approval --> Hosted: independent approval bound to the candidate
+  Hosted --> Local: all four groups green
+  Local --> Promoted: private and live checks pass
+  Promoted --> Idle: production fast-forwards, patch tag vX.Y.Z
+
+  Hosted --> Autofix: first job fails for the code
+  Local --> Autofix
+  Autofix --> Repairing: something is left
+  Autofix --> Hosted: format-only diff landed, recheck
+  Repairing --> Hosted: fixes landed on main, recheck the first snapshot holding them all
+  Repairing --> Escalated: two failed attempts on one cause, or four rounds
+  Escalated --> Idle: the owner runs tools/promote.sh resume promotion
+```
+
+A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
+snapshot without a model, twice at most, then mails. The details, including versions and the bootstrap, are in
+[Releasing, Promotion](releasing.md#promotion).
+
+## When something goes red
+
+Nobody waits on the owner, and nobody hand-patches production. Each kind of red has one owner.
+
+```mermaid
+flowchart TD
+  F{"What is red?"}
+  F -->|"a gate or test on main"| P1["The promoter's next batch catches it"]
+  P1 --> P2["Deterministic autofix first<br/>(biome --write, swift format)"]
+  P2 --> P3["ONE repair coordinator per batch<br/>groups failures by root cause"]
+  P3 --> P4["Up to 8 isolated workers, tiered by difficulty<br/>through the model router"]
+  P4 --> P5["Each fix lands through main's door,<br/>then one combined recheck"]
+  F -->|"a release to the Mac, phone or relays"| R1["That target is marked failed at that head<br/>and retried at the next one"]
+  R1 --> R2["One repair builder per target per 6 hours<br/>fixes main through a reviewed PR"]
+  F -->|"a style finding"| S1["Printed as listed:, never blocks"]
+  S1 --> S2["Daily cleanup lowers the ceilings<br/>(at most 3 small PRs)"]
+  F -->|"a hosted run on your PR"| H1{"New on your head?"}
+  H1 -->|"yes"| H2["Fix it before Result: clear"]
+  H1 -->|"inherited from main"| H3["Cite the run's comparison and land"]
+```
+
+Repairs never weaken a check, drop a regression case or change intended behavior. Mechanical fixes land on their own
+proof, because the recheck proves them; a fix touching tests or behavior is checked for a bent expectation, and strict
+paths keep their independent review. `tools/release-main.sh hold "<reason>"` and `tools/promote.sh pause
+promotion|admissions` are the kill switches.
+
+## Reviews without review hell
+
+- One focused review per landing, of the exact head. Fix what blocks `clear`; push minor findings to follow-ups.
+- A reviewer that keeps finding edge cases in a cosmetic gate gets one round. After that the simplest check wins and
+  the reviewer judges the rest: gates catch honest misses, not deliberate tricks.
+- Strict paths get an independent reviewer: never the builder, the coordinator that directed it, or the same session.
+  A coordinator's "delta check" of its own worker's change does not count; get a fresh recheck.
+
+## The decisions behind this
+
+| Date | Decision | Where |
+| --- | --- | --- |
+| 16 Dec | Main is the dev branch. Reviewed work with proof lands at once, with no landing check and no blanket CI. A `production` branch takes only verified snapshots; its own emergency commits fold back into main. | #3265, `plan/2026-12-16-dev-promotion.md` D1, D5, D7 |
+| 16 Dec | The owner's Mac, iPhone and relays follow main, not production. Production is for public releases only. | #3268 |
+| 16 Dec | Proof on a landing has no size limit: rich Markdown, media, diagrams, HTML. Empty proof is refused. | #3267, D8 |
+| 16 Dec | Repairs are batched and cheap: deterministic autofix, then one coordinator per batch, per-cause attempts, one combined recheck, escalation by mail. | #3266, D6 |
+| 16 Dec | The release job gets a kill switch, a blocked state and one repair builder per failed target. | #3278 |
+| 17 Dec | Repair starts on the first failed hosted job, not after the slowest one, with scoped workers tiered by difficulty. | #3291 |
+| 17 Dec | Strict work needs an independent reviewer, enforced by the door. Builders are told what they can run on hosted CI. | #3331, #3503 |
+| 17 Dec | Every promotion is a version (`Promote v0.x.y · n changes`, patch tags). A minor `vX.Y.0` is a public release, on the owner's word only. | #3326, #3330 |
+| 17 Dec | Hosted CI is an option when the Mac is busy, not a rule. | #3357 |
+| 17 Dec | Style findings are listed, never blocking; real risks keep blocking. Daily capped cleanup. | #3421 |
+| 17 Dec | A hosted failure inherited from main is told apart from a new one on the exact PR base. | #3436 |
+| 17 Dec | The phone builds on GitHub at once after a landing, at most every 15 minutes; the Mac signs it. Delivery never starves: 15 minutes at most behind a stream of landings. | #3365, #3383, #3487 |
+| 17 Dec | A promotion approval reviews only verifier changes since an already approved ancestor. | #3450 |
+| 18 Dec | Speed over polish: merge on a clear review, minor findings go to follow-ups. Building phase: delete legacy without asking. | the owner, in the T3 cutover thread |
+| 19 Dec | Main may be red. Value merged fast wins over a green main; the promoter and its repairs keep production verified. | the owner, this page |
+
+Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
+releases, [the maintainer reference](builders.md) for locks and uncertain writes.
