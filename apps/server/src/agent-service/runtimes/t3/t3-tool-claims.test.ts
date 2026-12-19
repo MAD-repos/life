@@ -1,90 +1,219 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import type { T3Lineage } from "./t3-tool-claims";
+import {
+  issueChildTurnCredential,
+  issueTurnCredential,
+  revokeAgentTurnCredentials,
+  revokeTurnCredential,
+  verifyTurnCredential,
+} from "../session-tool-credentials";
+import type { T3ThreadRecord } from "./t3-tool-claims";
 import {
   armT3Tools,
   claimT3Tools,
   disarmT3Tools,
-  readT3LineageWith,
+  readT3With,
   t3BridgeSecret,
 } from "./t3-tool-claims";
 
-// A delegated thread's bridge claims its armed root's turn by T3 lineage, and nothing else.
+// A delegated thread's bridge claims through its armed root by T3 lineage: a key of its own, bound to the run of the
+// turn live when T3 made it (T3's `subagents[]` record), revoked with that turn; never the root's key, never a later
+// turn's.
 
-const LINEAGE: Record<string, T3Lineage> = {
-  "thread-child": {
-    parentThreadId: "thread-root",
-    relationshipToParent: "subagent",
-  },
-  "thread-grandchild": {
-    parentThreadId: "thread-child",
-    relationshipToParent: "subagent",
-  },
-  "thread-fork": {
-    parentThreadId: "thread-root",
-    relationshipToParent: "fork",
-  },
-  "thread-other": { parentThreadId: null, relationshipToParent: null },
-};
 const secret = t3BridgeSecret();
+const db = new Database(":memory:");
+const issue = (turnKey: string) => issueChildTurnCredential(db, turnKey);
+const threads: Record<string, T3ThreadRecord> = {};
+/** The T3 run of the live turn on thread-root, as the runtime's follower knows it. */
+let rootRun: string | undefined;
+const recordOf = (id: string) => {
+  threads[id] ??= {
+    parentThreadId: null,
+    relationshipToParent: null,
+    tasks: [],
+  };
+  return threads[id];
+};
+/** T3 made thread `id` as a task of `parent`'s run `runId` (`relationship` its lineage). */
+const made = (
+  id: string,
+  parent: string,
+  runId: string,
+  relationship = "subagent"
+) => {
+  Object.assign(recordOf(id), {
+    parentThreadId: parent,
+    relationshipToParent: relationship,
+  });
+  recordOf(parent).tasks.push({ childThreadId: id, runId });
+};
+/** Arms thread-root for turn `turnId`, whose T3 run is `run-<turnId>`, with a live grant, as the runtime does. */
+const armTurn = (turnId: number) => {
+  const grant = issueTurnCredential(db, {
+    agentId: "agt_test",
+    assignmentId: "asg_test",
+    power: "full",
+    turnId,
+  });
+  armT3Tools("thread-root", "agt_test", grant.key);
+  rootRun = `run-${turnId}`;
+  return grant;
+};
+const claim = (thread: string, door = "mcp") =>
+  claimT3Tools(thread, door, secret, issue);
+const readNow = () =>
+  readT3With({
+    armedRun: (id) => (id === "thread-root" ? rootRun : undefined),
+    thread: (id) => Promise.resolve(threads[id]),
+  });
 
 afterEach(() => {
   disarmT3Tools("thread-root");
-  readT3LineageWith(undefined);
+  revokeAgentTurnCredentials(db, "agt_test");
+  readT3With(undefined);
+  rootRun = undefined;
+  for (const k of Object.keys(threads)) {
+    delete threads[k];
+  }
 });
 
-test("a delegated child, and its own child, claim the armed root's turn with its power, once per door each", async () => {
-  readT3LineageWith((id) => Promise.resolve(LINEAGE[id]));
-  armT3Tools("thread-root", "agt_test", "trn_test_root");
-  const root = {
-    agentId: "agt_test",
-    door: "mcp" as const,
-    key: "trn_test_root",
-  };
-  expect(await claimT3Tools("thread-child", "mcp", secret)).toEqual(root);
-  expect(await claimT3Tools("thread-child", "mcp", secret)).toBeUndefined();
-  expect((await claimT3Tools("thread-child", "reads", secret))?.key).toBe(
-    "trn_test_root"
+test("(a) a fresh child of the live turn's run, and its own child, get distinct keys of that turn; the root's key is never returned", async () => {
+  readNow();
+  const root = armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  made("thread-grandchild", "thread-child", "run-child");
+  const child = await claim("thread-child");
+  expect(child?.agentId).toBe("agt_test");
+  expect(child?.key).toMatch(/^trn_/);
+  expect(child?.key).not.toBe(root.key);
+  // Its key authenticates as the root turn's grant: the same turn, assignment, subject and power.
+  expect(verifyTurnCredential(db, "agt_test", child?.key ?? "")).toBe(root);
+  // Its second door shares its key; a door claimed twice gets nothing.
+  expect((await claim("thread-child", "reads"))?.key).toBe(child?.key);
+  expect(await claim("thread-child")).toBeUndefined();
+  const grandchild = await claim("thread-grandchild");
+  expect(grandchild?.key).not.toBe(child?.key);
+  expect(grandchild?.key).not.toBe(root.key);
+  expect(verifyTurnCredential(db, "agt_test", grandchild?.key ?? "")).toBe(
+    root
   );
-  expect(await claimT3Tools("thread-grandchild", "mcp", secret)).toEqual(root);
-  // The root's own bridge still claims its doors: the children's claims are their own.
-  expect(await claimT3Tools("thread-root", "mcp", secret)).toEqual(root);
-  expect(await claimT3Tools("thread-child", "mcp", "wrong")).toBeUndefined();
+  // The root's own bridge still claims its own key.
+  expect((await claim("thread-root"))?.key).toBe(root.key);
+  expect(
+    await claimT3Tools("thread-child", "mcp", "wrong", issue)
+  ).toBeUndefined();
 });
 
-test("an unrelated thread and a fork of the root are refused", async () => {
-  readT3LineageWith((id) => Promise.resolve(LINEAGE[id]));
-  armT3Tools("thread-root", "agt_test", "trn_test_root");
-  expect(await claimT3Tools("thread-other", "mcp", secret)).toBeUndefined();
-  expect(await claimT3Tools("thread-fork", "mcp", secret)).toBeUndefined();
-  expect(await claimT3Tools("thread-unknown", "mcp", secret)).toBeUndefined();
+test("(b) a root re-armed during the child's lookup gives it nothing", async () => {
+  const read = Promise.withResolvers<T3ThreadRecord | undefined>();
+  armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  readT3With({
+    armedRun: () => rootRun,
+    thread: (id) =>
+      id === "thread-child" ? read.promise : Promise.resolve(threads[id]),
+  });
+  const pending = claim("thread-child");
+  armTurn(2);
+  // Even were T3 to name the new run, the arming the lookup began under is gone.
+  threads["thread-root"]?.tasks.push({
+    childThreadId: "thread-child",
+    runId: "run-2",
+  });
+  read.resolve(threads["thread-child"]);
+  expect(await pending).toBeUndefined();
 });
 
-test("a child is refused once the root's turn ended, and a new turn's arming starts its children afresh", async () => {
-  readT3LineageWith((id) => Promise.resolve(LINEAGE[id]));
-  armT3Tools("thread-root", "agt_test", "trn_test_a");
+test("(c) a child of turn 1 reconnecting once turn 2 is armed is refused", async () => {
+  readNow();
+  armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  expect(await claim("thread-child")).toBeDefined();
+  armTurn(2);
+  expect(await claim("thread-child")).toBeUndefined();
+  expect(await claim("thread-child", "reads")).toBeUndefined();
+});
+
+test("(d) revoking the root turn revokes its children's keys, and a revoked turn issues none", async () => {
+  readNow();
+  const root = armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  made("thread-other-child", "thread-root", "run-1");
+  const child = await claim("thread-child");
+  expect(verifyTurnCredential(db, "agt_test", child?.key ?? "")).toBe(root);
+  revokeTurnCredential(db, root.turnId);
+  expect(
+    verifyTurnCredential(db, "agt_test", child?.key ?? "")
+  ).toBeUndefined();
+  // Still armed (the runtime disarms at the run's end), but its turn is gone: no key for a new child.
+  expect(await claim("thread-other-child")).toBeUndefined();
+});
+
+test("(e) a child made by turn 1's run that first claims under turn 2 is refused", async () => {
+  readNow();
+  armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  armTurn(2);
+  expect(await claim("thread-child")).toBeUndefined();
+});
+
+test("a child of a run Life didn't start on the root's thread (T3's own wake) is refused", async () => {
+  readNow();
+  armTurn(1);
+  made("thread-child", "thread-root", "run-wake");
+  expect(await claim("thread-child")).toBeUndefined();
+});
+
+test("a child is refused once the root's turn ended", async () => {
+  readNow();
+  armTurn(1);
+  made("thread-child", "thread-root", "run-1");
   disarmT3Tools("thread-root");
-  expect(await claimT3Tools("thread-child", "mcp", secret)).toBeUndefined();
-  armT3Tools("thread-root", "agt_test", "trn_test_b");
-  expect((await claimT3Tools("thread-child", "mcp", secret))?.key).toBe(
-    "trn_test_b"
-  );
+  expect(await claim("thread-child")).toBeUndefined();
 });
 
-test("a root disarmed while its child's lineage is read gives the child nothing", async () => {
-  const read = Promise.withResolvers<T3Lineage | undefined>();
-  readT3LineageWith(() => read.promise);
-  armT3Tools("thread-root", "agt_test", "trn_test_root");
-  const claim = claimT3Tools("thread-child", "mcp", secret);
-  disarmT3Tools("thread-root");
-  read.resolve(LINEAGE["thread-child"]);
-  expect(await claim).toBeUndefined();
+test("an unrelated thread, a fork of the root and a subagent T3 holds no task for are refused", async () => {
+  readNow();
+  armTurn(1);
+  recordOf("thread-other");
+  made("thread-fork", "thread-root", "run-1", "fork");
+  Object.assign(recordOf("thread-orphan"), {
+    parentThreadId: "thread-root",
+    relationshipToParent: "subagent",
+  });
+  expect(await claim("thread-other")).toBeUndefined();
+  expect(await claim("thread-fork")).toBeUndefined();
+  expect(await claim("thread-orphan")).toBeUndefined();
+  expect(await claim("thread-unknown")).toBeUndefined();
 });
 
-test("a lineage that can't be read refuses: no reader, a failed read, none", async () => {
-  armT3Tools("thread-root", "agt_test", "trn_test_root");
+test("what can't be read refuses: no reads, a failed read, no record, no known run, no issuer", async () => {
+  armTurn(1);
+  made("thread-child", "thread-root", "run-1");
+  expect(await claim("thread-child")).toBeUndefined();
+  readT3With({
+    armedRun: () => rootRun,
+    thread: () => Promise.reject(new Error("T3 is down")),
+  });
+  expect(await claim("thread-child")).toBeUndefined();
+  readT3With({
+    armedRun: () => rootRun,
+    thread: () => Promise.resolve(undefined),
+  });
+  expect(await claim("thread-child")).toBeUndefined();
+  readT3With({
+    armedRun: () => undefined,
+    thread: (id) => Promise.resolve(threads[id]),
+  });
+  expect(await claim("thread-child")).toBeUndefined();
+  readT3With({
+    armedRun: () => {
+      throw new Error("no follower");
+    },
+    thread: (id) => Promise.resolve(threads[id]),
+  });
+  expect(await claim("thread-child")).toBeUndefined();
+  readNow();
   expect(await claimT3Tools("thread-child", "mcp", secret)).toBeUndefined();
-  readT3LineageWith(() => Promise.reject(new Error("T3 is down")));
-  expect(await claimT3Tools("thread-child", "mcp", secret)).toBeUndefined();
-  readT3LineageWith(() => Promise.resolve(undefined));
-  expect(await claimT3Tools("thread-child", "mcp", secret)).toBeUndefined();
+  expect((await claim("thread-child"))?.key).toMatch(/^trn_/);
 });

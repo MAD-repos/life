@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { same } from "../../../core/secret";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_TOOL_DOORS } from "./t3-tool-wire";
+import type { T3Projection } from "./t3-wire";
+import { t3RowsOf } from "./t3-wire";
 
 // Which turn's tools a thread's tool bridge may claim (the embedded T3's per-turn authority, plan step 1.3): T3 hands
 // no turn identity to an MCP server and keeps a warm thread's MCP config between turns
@@ -17,23 +20,59 @@ import { T3_TOOL_DOORS } from "./t3-tool-wire";
 // Life restart restarts T3 (its child) and every bridge with it.
 //
 // A thread the agent delegated to (T3's own `delegate_task`) is never armed: T3 makes it its parent's `subagent`
-// (`lineage`) and gives it the parent's tool bridges under its own thread id. Its bridge claims the armed thread its
-// `subagent` lineage leads to: that turn's credential, the same power, its acts and refusals the root turn's; once
-// that turn is disarmed or its credential revoked, the child has nothing. A lineage T3 can't answer refuses.
+// (`lineage`) and gives it the parent's tool bridges under its own thread id. Its bridge claims through the armed
+// thread its `subagent` lineage leads to, but never that turn's key: the agent tool server issues the child a key of
+// its own, bound to the same turn and power and revoked with it (`issueChildTurnCredential`). A child is bound by
+// T3's own record of the task (`subagents[]` of its parent: the child thread and the run that made it): only a child
+// the armed turn's own T3 run made (or a child of such a child) claims; a child of an earlier run, or one whose lookup
+// outlived its turn, gets nothing from a later turn. Anything T3 or the runtime can't answer refuses.
+
+interface Child {
+  claimed: Set<T3ToolDoor>;
+  key: string;
+}
 
 interface Armed {
   agentId: string;
-  /** The doors each delegated thread under this arming claimed. */
-  children: Map<string, Set<T3ToolDoor>>;
+  /** Each delegated thread under this arming: its own key and the doors it claimed. */
+  children: Map<string, Child>;
   claimed: Set<T3ToolDoor>;
   key: string;
   pi?: object;
 }
 
-/** A thread's lineage in T3 (`OrchestrationV2AppThreadLineage`), as far as a claim reads it. */
-export interface T3Lineage {
+/** A thread as a claim reads it in T3: its lineage, and the tasks it delegated (child thread, the run that made it). */
+export interface T3ThreadRecord {
   parentThreadId: string | null;
   relationshipToParent: string | null;
+  tasks: { childThreadId: string; runId: string }[];
+}
+
+/** What claims read beside the arming: T3's threads, and the T3 run the turn armed on a thread started. */
+export interface T3Reads {
+  /** The run the live turn on thread `threadId` started (the runtime's run follower); none before it is known. */
+  armedRun: (
+    threadId: string
+  ) => string | undefined | Promise<string | undefined>;
+  thread: (threadId: string) => Promise<T3ThreadRecord | undefined>;
+}
+
+const T3Task = z.object({ childThreadId: z.string(), runId: z.string() });
+
+/** Thread `projection`'s record for claims (`T3ThreadRecord`); none without its lineage. Pure. */
+export function t3ThreadRecordOf(
+  projection: T3Projection
+): T3ThreadRecord | undefined {
+  const lineage = projection.thread?.lineage;
+  return lineage
+    ? {
+        ...lineage,
+        tasks: t3RowsOf(T3Task, projection.subagents ?? []).map((t) => ({
+          childThreadId: t.childThreadId,
+          runId: t.runId,
+        })),
+      }
+    : undefined;
 }
 
 /** This process's bridge secret, written into T3's MCP settings at each launch. */
@@ -44,15 +83,11 @@ export const t3BridgeSecret = () => BRIDGE_SECRET;
 const MAX_DEPTH = 8;
 
 const armed = new Map<string, Armed>();
-let readLineage:
-  | ((threadId: string) => Promise<T3Lineage | undefined>)
-  | undefined;
+let reads: T3Reads | undefined;
 
-/** How claims read a thread's lineage: the running T3's client (`T3Client.projection`), none while T3 is down. */
-export function readT3LineageWith(
-  read: ((threadId: string) => Promise<T3Lineage | undefined>) | undefined
-) {
-  readLineage = read;
+/** How claims read T3 (`T3Reads`): set once T3 is up, none while it is down. */
+export function readT3With(r: T3Reads | undefined) {
+  reads = r;
 }
 
 /** Arms thread `threadId` for one turn: agent `agentId`'s credential `key`, each door claimable once. Replaces any earlier arming. */
@@ -76,67 +111,96 @@ export function disarmT3Tools(threadId: string) {
   armed.delete(threadId);
 }
 
-/** Thread `threadId`'s lineage, none when T3 can't answer (logged: the claim fails closed). */
-async function readThreadLineage(
-  threadId: string
-): Promise<T3Lineage | undefined> {
+/** What `read` answers, none when it fails (logged: the claim fails closed). */
+async function readOrNone<T>(
+  thread: string,
+  read: () => T | Promise<T>
+): Promise<T | undefined> {
   try {
-    return await readLineage?.(threadId);
+    return await read();
   } catch (error) {
     log("agent-service.runtime", {
-      thread: threadId,
-      what: "t3.lineage_unread",
+      thread,
+      what: "t3.claim_read_failed",
       ...errorOf(error),
     });
     return undefined;
   }
 }
 
-/** The armed thread `threadId`'s `subagent` lineage leads to; none past `MAX_DEPTH`, off that lineage, or unread. */
-async function readArmedRoot(
+/**
+ * The arming of `armings` (taken as the lookup began) thread `threadId` was delegated under: its parent's T3 record
+ * names it a task of the armed turn's own run, or of a thread itself delegated under that arming; none past
+ * `MAX_DEPTH`, off a `subagent` lineage, or unread.
+ */
+async function readArming(
+  armings: ReadonlyMap<string, Armed>,
   threadId: string,
   depth = 0
-): Promise<string | undefined> {
-  const lineage =
-    depth < MAX_DEPTH ? await readThreadLineage(threadId) : undefined;
-  const parent = lineage?.parentThreadId;
-  if (lineage?.relationshipToParent !== "subagent" || !parent) {
+): Promise<{ arming: Armed; root: string } | undefined> {
+  const r = reads;
+  if (r === undefined || depth >= MAX_DEPTH) {
     return undefined;
   }
-  return armed.has(parent) ? parent : readArmedRoot(parent, depth + 1);
+  const own = await readOrNone(threadId, () => r.thread(threadId));
+  const parent = own?.parentThreadId;
+  if (own?.relationshipToParent !== "subagent" || !parent) {
+    return undefined;
+  }
+  const record = await readOrNone(parent, () => r.thread(parent));
+  const task = record?.tasks.find((t) => t.childThreadId === threadId);
+  if (task === undefined) {
+    return undefined;
+  }
+  const arming = armings.get(parent);
+  if (arming === undefined) {
+    return readArming(armings, parent, depth + 1);
+  }
+  const run = await readOrNone(parent, () => r.armedRun(parent));
+  return run !== undefined && task.runId === run
+    ? { arming, root: parent }
+    : undefined;
 }
 
 /**
  * Bridge `door`'s claim on thread `threadId` with `secret`: the armed agent and its credential, once per door per
- * arming; a delegated thread's, its armed root's, once per door per child; none for a wrong secret, a thread neither
- * armed nor delegated from an armed one, or a door already claimed (a second bridge never gets the turn).
+ * arming; a delegated thread's own key from `issueChildKey` (given its live root turn's key; none once that turn is
+ * revoked), once per door per child; none for a wrong secret, a thread neither armed nor delegated by the armed
+ * turn's run, or a door already claimed (a second bridge never gets the turn).
  */
 export async function claimT3Tools(
   threadId: string,
   door: string,
-  secret: string
+  secret: string,
+  issueChildKey?: (turnKey: string) => string | undefined
 ): Promise<{ agentId: string; door: T3ToolDoor; key: string } | undefined> {
   const d = T3_TOOL_DOORS.find((x) => x === door);
   if (!same(secret, BRIDGE_SECRET) || d === undefined) {
     return;
   }
   const own = armed.get(threadId);
-  const root = own ? threadId : await readArmedRoot(threadId);
-  // Read again after the lineage: the root may have been disarmed or re-armed meanwhile.
-  const a = root === undefined ? undefined : armed.get(root);
-  if (a === undefined) {
+  if (own) {
+    if (own.claimed.has(d)) {
+      return;
+    }
+    own.claimed.add(d);
+    return { agentId: own.agentId, door: d, key: own.key };
+  }
+  // The arming live as the lookup began, and still live after it: a root disarmed or re-armed meanwhile gives nothing.
+  const found = await readArming(new Map(armed), threadId);
+  const a = found && armed.get(found.root);
+  if (a === undefined || a !== found?.arming) {
     return;
   }
-  const claimed =
-    root === threadId ? a.claimed : (a.children.get(threadId) ?? new Set());
-  if (claimed.has(d)) {
+  const known = a.children.get(threadId);
+  const key = known?.key ?? issueChildKey?.(a.key);
+  if (key === undefined || known?.claimed.has(d)) {
     return;
   }
-  claimed.add(d);
-  if (root !== threadId) {
-    a.children.set(threadId, claimed);
-  }
-  return { agentId: a.agentId, door: d, key: a.key };
+  const child = known ?? { claimed: new Set<T3ToolDoor>(), key };
+  child.claimed.add(d);
+  a.children.set(threadId, child);
+  return { agentId: a.agentId, door: d, key };
 }
 
 /** Only a managed Pi turn may hand its provider key and rules to its extension, once. */
