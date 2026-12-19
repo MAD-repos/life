@@ -84,11 +84,11 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     #expect(OwnerRequestNotification.bound(.later("dec_1"), shown: [:]) == .later("dec_1"))
 }
 
-// E'': Life's `edited_since_notified` refusal is a failure, never "not found" (the tap still opens the card).
-@Test func anEditedSinceNotifiedRefusalIsAFailureNotAMiss() async {
+// E'': a refusal of the read is a failure, never "not found" (the tap still opens the card).
+@Test func aRefusedReadIsAFailureNotAMiss() async {
     let target = PairingTarget(origin: URL(string: "https://life.example.test")!, clientID: "a")
     let lookup = await OwnerRequestNotification.lookup(
         pushId: "push_1", kept: nil, life: nil, pairedWith: target
-    ) { _ in throw MCPError.refused("This draft changed since its notification. Open it to answer.") }
-    #expect(lookup == .failed("This draft changed since its notification. Open it to answer."))
+    ) { _ in throw MCPError.refused("Not done: Life is busy.") }
+    #expect(lookup == .failed("Not done: Life is busy."))
 }

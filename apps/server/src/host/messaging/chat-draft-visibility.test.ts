@@ -19,7 +19,6 @@ import type { CallSource } from "./chat-page";
 import { chatPageReader } from "./chat-page";
 
 const NOW: Date = new Date("2026-12-09T12:00:00.000Z");
-const DIGEST_LENGTH = 64;
 const ELEVEN_MINUTES = 11;
 const THIRTY_MINUTES = 30;
 const ELEVEN_MIN: number = ELEVEN_MINUTES * MIN;
@@ -200,38 +199,13 @@ const rowDraftByRef = (
   listRowsOf(answer).chats.find((r): boolean => r.ref === ref)?.draft;
 
 describe("agent reply decisions in chat", () => {
-  it("keeps approval and editing of attachments on the full card", async () => {
-    const { deps, state } = makeFoldFixture();
-    const page = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
-    state.cards = deliveredAndContestedCards();
-    const draft = state.cards[0]?.draft;
-    if (!draft) {
-      throw new Error("missing test draft");
-    }
-    draft.files = [
-      {
-        name: "report.pdf",
-        mime: "application/pdf",
-        size: 1,
-        path: "/tmp/report.pdf",
-        sha256: "0".repeat(DIGEST_LENGTH),
-      },
-    ];
-    expect((await page({ chat: REF })).draft).toMatchObject({
-      requestForOwner: "dec_delivered",
-      options: [],
-      bubbles: [],
-      translations: NO_VALUE,
-    });
-  });
-
   it("preserves a choice that needs a note on the real chat page", async () => {
     const { deps, state } = makeFoldFixture();
     state.cards = deliveredAndContestedCards();
     const note = { id: "note", label: "Explain", takes: "note" } as const;
     state.cards[0]?.options.push(note);
     const page = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
-    expect((await page({ chat: REF })).draft?.options.at(-1)).toMatchObject(
+    expect((await page({ chat: REF })).drafts[0]?.options.at(-1)).toMatchObject(
       note
     );
   });
@@ -266,21 +240,21 @@ describe("agent reply Later", () => {
     const { deps, page, later } = laterFixture();
     later(ahead(MIN));
     const fresh = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
-    expect((await fresh({ chat: REF })).draft).toBeNull();
-    expect((await page({ chat: REF })).draft).toBeNull();
+    expect((await fresh({ chat: REF })).drafts).toEqual([]);
+    expect((await page({ chat: REF })).drafts).toEqual([]);
     later(NOW.toISOString());
-    expect((await page({ chat: REF })).draft).not.toBeNull();
+    expect((await page({ chat: REF })).drafts).not.toEqual([]);
   });
   it("updates the list and page on defer and expiry with no request write", async () => {
     const { state, list, page, later } = laterFixture();
     const before = listRowsOf(await list({}, true));
-    expect((await page({ chat: REF })).draft).not.toBeNull();
+    expect((await page({ chat: REF })).drafts).not.toEqual([]);
     later(ahead(MIN));
     const hidden = listRowsOf(await list({ ifNot: before.version }, true));
     expect(rowDraftByRef(hidden, REF)).toBeNull();
-    expect((await page({ chat: REF })).draft).toBeNull();
+    expect((await page({ chat: REF })).drafts).toEqual([]);
     state.nowMs += MIN;
-    expect((await page({ chat: REF })).draft).not.toBeNull();
+    expect((await page({ chat: REF })).drafts).not.toEqual([]);
     expect(
       rowDraftByRef(await list({ ifNot: hidden.version }, true), REF)
     ).not.toBeNull();
@@ -302,9 +276,9 @@ describe("chat list and page pending draft timeout invalidation", () => {
     const timedOut = await list({ ifNot: pending.version }, true);
     expect([
       rowDraftByRef(pending, REF),
-      pendingPage.draft,
+      pendingPage.drafts[0] ?? null,
       rowDraftByRef(timedOut, REF),
-      (await page({ chat: REF })).draft?.requestForOwner,
+      (await page({ chat: REF })).drafts[0]?.requestForOwner,
     ]).toStrictEqual([
       NO_VALUE,
       NO_VALUE,
@@ -327,7 +301,7 @@ describe("chat list and page held, contested and typed draft visibility", () => 
     state.cards = withdrawnAndTypedCards();
     expect([
       rowDraftByRef(delivered, REF),
-      deliveredPage.draft?.translations,
+      deliveredPage.drafts[0]?.draft?.translation,
       rowDraftByRef(await list({ ifNot: delivered.version }, true), REF),
     ]).toStrictEqual([
       {
@@ -335,7 +309,7 @@ describe("chat list and page held, contested and typed draft visibility", () => 
         preview: "Delivered reply",
         requestForOwner: "dec_delivered",
       },
-      ["Translated reply"],
+      "Translated reply",
       { by: "agent", preview: "Typed reply", requestForOwner: "dec_typed" },
     ]);
   });
@@ -359,7 +333,7 @@ describe("unsafe payment draft", () => {
     );
     onTestFinished(() => check.mockRestore());
     const before = await fold();
-    expect((await page({ chat: REF })).draft).not.toBeNull();
+    expect((await page({ chat: REF })).drafts).not.toEqual([]);
     // The message goes at its source: no request line, no correction, the same clock.
     gone.add("dec_delivered");
     const after = await fold();
@@ -367,6 +341,6 @@ describe("unsafe payment draft", () => {
       "dec_delivered"
     );
     expect(after.stamp).not.toBe(before.stamp);
-    expect((await page({ chat: REF })).draft).toBeNull();
+    expect((await page({ chat: REF })).drafts).toEqual([]);
   });
 });

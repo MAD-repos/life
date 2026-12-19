@@ -75,12 +75,6 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
-      acceptsEdited: z
-        .boolean()
-        .optional()
-        .describe(
-          "With `pushId`: the caller draws his hand edits (the card's current words); without it, a card he edited since its push is refused `edited_since_notified`"
-        ),
       after: z.string().optional().describe("A card's ref: the page after it"),
       ifNot: IfNot,
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
@@ -91,9 +85,8 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .describe("A push's card id: only that card"),
     }),
     name: "read_pending_owner_requests",
-    run: ({ acceptsEdited, after, ifNot, limit = 50, pushId }, { can }) =>
+    run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
       readPendingOwnerRequests(limit, {
-        acceptsEdited,
         after,
         his: can.isHisRead,
         ifNot,

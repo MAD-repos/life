@@ -555,29 +555,6 @@ public struct ReadThrough: Decodable, Sendable, Equatable {
 
 /// `read_messaging_chat_page`: one chat's messages, or a person's chats merged, newest first.
 public struct ChatPage: Decodable, Sendable, Equatable {
-    public struct Draft: Decodable, Sendable, Equatable {
-        public let requestForOwner: String
-        public let cardVersion: String
-        public let by: ChatDraftBy
-        public let bubbles: [String]
-        public let onMessage: String?
-        /// Each bubble in his language, when the chat's is translated for him.
-        public let translations: [String]?
-        /// Why his send of it stopped ("Ben wrote since"); nil: never tried, or going.
-        public let notSent: String?
-        /// The card whose stopped bubbles this one holds.
-        public let remainderOf: String?
-        /// Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows); nil
-        /// from an older Life.
-        public let options: [RequestForOwner.Option]?
-        /// The matter his words on it go to while he changes it (its worker hears them); nil off a matter.
-        public let matter: String?
-        /// Resolved `@Name` mentions on the first bubble, in order; empty from an older Life or when there are none.
-        @DefaultEmpty public var mentions: [RequestForOwner.Draft.Mention]
-        /// Its one emoji when it is a reaction, which has no words to change.
-        public let reaction: String?
-    }
-
     /// One visible draft card of the page's chats, whole (`drafts[]`): the stored draft, every option with its marks,
     /// and the `cardVersion` an answer names. The same card the card page, the matter page and the notification show.
     public struct DraftCard: Decodable, Sendable, Equatable, Identifiable {
@@ -704,9 +681,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
     /// The archive's first message is on this page.
     public let isStart: Bool
     public let readThrough: ReadThrough
-    /// The legacy flat draft (kept on the wire until PR C); nothing draws it once `drafts` is there.
-    public let draft: Draft?
-    /// Every visible draft card of the page's chats (a person page: every network's), whole; empty from an older Life.
+    /// Every visible draft card of the page's chats (a person page: every network's), whole.
     @DefaultEmpty public var drafts: [DraftCard]
 }
 

@@ -27,36 +27,6 @@
     },
     "takes": null
   },
-  "draft": {
-    "bubbles": [
-      "Perfect, see you there",
-      "I'll bring the wine",
-      "Table is at 8"
-    ],
-    "by": "agent",
-    "cardVersion": "06903de92fbba834",
-    "matter": "mat_000000000001",
-    "notSent": null,
-    "onMessage": null,
-    "options": [
-      {
-        "icon": "send",
-        "id": "send",
-        "label": "Send",
-        "outgoing": true,
-        "role": "send"
-      },
-      {
-        "id": "drop",
-        "label": "Don't send",
-        "outgoing": null
-      }
-    ],
-    "reaction": null,
-    "remainderOf": null,
-    "requestForOwner": "dec_000000000001",
-    "translations": null
-  },
   "drafts": [
     {
       "askAgainAt": null,

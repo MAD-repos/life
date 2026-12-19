@@ -192,8 +192,7 @@ public final class ThreadRequests {
         guard !restoredQueue, let cache else { return }
         guard var saved: QueuedAnswers = cache.loadJSON(Self.queuedKey, restored: &restoredQueue) else { return }
         for entry in queued.entries {
-            guard let client = entry.clientID else { continue }
-            saved.add(entry.request, key: entry.key, origin: entry.origin, clientID: client, at: entry.at)
+            saved.add(entry.request, key: entry.key, origin: entry.origin, clientID: entry.clientID, at: entry.at)
         }
         queued = saved
         restoredQueue = true
@@ -390,9 +389,7 @@ public final class ThreadRequests {
             // while an earlier queued answer was awaiting Life's reply.
             guard queued.holds(ref), queued.entry(for: ref)?.key == entry.key else { continue }
             let expired: Bool = entry.request.until.map { (Date(wire: $0) ?? .distantPast) <= now() } ?? false
-            guard !expired, entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
-                entryClient == clientID
-            else {
+            guard !expired, entry.origin == origin, !entry.clientID.isEmpty, entry.clientID == clientID else {
                 queued.remove(ref)
                 dropped += 1
                 continue

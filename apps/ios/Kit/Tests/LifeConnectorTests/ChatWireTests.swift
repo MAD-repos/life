@@ -115,27 +115,26 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
             == ChatTakes(
                 file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true, typing: false,
                 readReceipts: false))
-    #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
-    #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
+    let card = try #require(page.drafts.first)
+    #expect(card.draft?.bubbleWords == ["Perfect, see you there"])
     // Its answers and matter come with it: drawn with no `read_life_conversation` (a cold launch, a remainder card).
-    #expect(page.draft?.options?.map(\.label) == ["Send", "Don't send"])
-    #expect(page.draft?.matter == "mat_000000000001")
-    let remainder = try read(ChatPage.Draft.self, "read_messaging_chat_page_remainder")
-    #expect(remainder.options?.map(\.id) == ["send", "later"] && remainder.remainderOf == "dec_00000000000a")
-    #expect(remainder.mentions.isEmpty)
+    #expect(card.options.map(\.label) == ["Send", "Don't send"])
+    #expect(card.matter == "mat_000000000001")
+    let remainder = try read(ChatPage.DraftCard.self, "read_messaging_chat_page_remainder")
+    #expect(remainder.options.map(\.id) == ["send", "later"] && remainder.remainderOf == "dec_00000000000a")
+    #expect(remainder.draft?.mentions == nil)
 }
 
 @Test internal func aChatPageDraftDecodesResolvedMentionsAndSplitsTextRuns() throws {
     let json: String = #"""
-        {"requestForOwner":"dec_m1","cardVersion":"0104321d383d0c65","by":"agent",
-         "bubbles":["Hi @Idris, let @Nora know (not @SomeoneElse)"],"onMessage":null,"translations":null,
-         "notSent":null,"remainderOf":null,"options":null,"matter":null,
-         "mentions":[{"name":"Idris"},{"name":"Nora"}],"reaction":null}
+        {"to":"Idris","channel":"whatsapp","bubbles":["Hi @Idris, let @Nora know (not @SomeoneElse)","Thanks"],
+         "mentions":[{"name":"Idris"},{"name":"Nora"}]}
         """#
-    let draft: ChatPage.Draft = try JSONDecoder.wire.decode(ChatPage.Draft.self, from: Data(json.utf8))
-    #expect(draft.mentions.map(\.name) == ["Idris", "Nora"])
+    let draft = try JSONDecoder.wire.decode(RequestForOwner.Draft.self, from: Data(json.utf8))
+    let mentions = try #require(draft.mentions)
+    #expect(mentions.map(\.name) == ["Idris", "Nora"])
     let runs: [RequestForOwner.Draft.TextRun] = RequestForOwner.Draft.TextRun.runs(
-        in: draft.bubbles[0], mentions: draft.mentions)
+        in: draft.bubbleWords[0], mentions: mentions)
     #expect(runs.map(\.text) == ["Hi ", "@Idris", ", let ", "@Nora", " know (not @SomeoneElse)"])
     #expect(runs.map(\.isMention) == [false, true, false, true, false])
 }

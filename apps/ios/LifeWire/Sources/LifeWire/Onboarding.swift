@@ -334,8 +334,8 @@ public struct Onboarding: Codable, Equatable, Sendable {
     }
 
     /// The screen-by-screen flow shows from the first pairing until it says "You’re all set" (`hasCompletedFlow`), never
-    /// unmounted earlier by what the permissions say. Existing users who answered steps before it existed stay on the thread.
-    public var showsFlow: Bool { isBegun && !hasCompletedFlow && answered.isEmpty }
+    /// unmounted earlier by what the permissions say.
+    public var showsFlow: Bool { isBegun && !hasCompletedFlow }
 
     /// A first pairing began it.
     public mutating func begin() { isBegun = true }

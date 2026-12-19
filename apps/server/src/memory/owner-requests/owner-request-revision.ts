@@ -27,8 +27,8 @@ export const isRevisableOf = (
  * His words `words` asking card `id`'s asker to change its draft: one `revision-asked` line; its asker hears
  * `requestForOwner.revision_asked` (a paired agent's poll, the agent service's wake). Refused on a card not open, with no draft,
  * or asked by no agent (his own app's, Life's). `version.named`, the `cardVersion` he saw: a card changed since (his hand
- * edit elsewhere keeps its ref) is refused (`card_moved`), never asked to change words he didn't see. None named (a phone
- * a build behind) is asked as before.
+ * edit elsewhere keeps its ref) is refused (`card_moved`), never asked to change words he didn't see; his connector's
+ * door (`reviseDraftWithVersion`) always names one.
  */
 export function askRevision(
   id: string,

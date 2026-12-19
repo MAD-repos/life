@@ -2503,10 +2503,10 @@
     "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now in favor of not-yet; refusal now names `later` or `not-yet`."
   },
   {
-    "after": ["sha256:73fdf2f0bd6cace2"],
+    "after": ["sha256:75b9869f6c4af076"],
     "before": ["sha256:346c6acae35ae41e"],
     "key": "tool:read_messaging_chat_page",
-    "ruling": "Owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 10, PR A): the chat page also gives every open draft whole (`drafts`) beside its newest (`draft`), so one draft is the same everywhere."
+    "ruling": "Owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 10, PR A): the chat page also gives every open draft whole (`drafts`) beside its newest (`draft`), so one draft is the same everywhere. Its PR C (wire overlap F) then removes the flat `draft` (AGENTS.md Development phase: no compatibility paths for old builds), leaving `drafts` alone."
   },
   {
     "after": null,

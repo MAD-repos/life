@@ -324,12 +324,9 @@ public struct MCPClient: Sendable {
             where (path.hasPrefix("sign-in") || path.hasPrefix("vault/"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(String(decoding: data.prefix(400), as: UTF8.self))
-            case 404 where path.hasPrefix("sign-in"):
-                throw MCPError.failed("Life on your computer can’t sign in to websites yet: update it.")
-            case 404 where path.hasPrefix("vault/"):
-                throw MCPError.failed("Life on your computer doesn’t support Vault yet: update it.")
             case 413: throw MCPError.failed("Too large: Life takes files up to 25 MB.")
-            case 404: throw MCPError.failed("Life no longer has this file.")
+            case 404 where path.hasPrefix("files") || path.hasPrefix("chat-files/"):
+                throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone
             case 200..<300: return data
             default: throw MCPError.failed("Life answered \(answer.statusCode).")

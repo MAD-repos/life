@@ -16,7 +16,7 @@ const KIND_LITERAL_PATTERN = /kind: z\.literal\("(?<capture1>[a-z]+)"\)/gu;
 const AGENTSTATUS_PATTERN = /export type AgentStatus = (?<capture1>[^;]*);/u;
 const LABELS_PATTERN = /const LABELS = \{(?<capture1>.*?)\};/su;
 const SOURCE_PATTERN_7 = /(?<capture1>\w+):/gu;
-const SOURCE_PATTERN_8 = /by: "(?<capture1>[a-z]+)" as const/gu;
+const SOURCE_PATTERN_8 = /\bby: "(?<capture1>[a-z]+)";/gu;
 const CHANGES_PATTERN = /changes: \[(?<capture1>[^\]]*)\]/gu;
 const SOURCE_PATTERN_9 = /"(?<capture1>[a-zA-Z]+)"/gu;
 const KIND_PATTERN_2 = /kind: "(?<capture1>[a-zA-Z]+)"/gu;
@@ -322,12 +322,7 @@ describe("swift-enum-parity: computed wire 5", (): void => {
 describe("swift-enum-parity: computed wire 6", (): void => {
   it("swift-enum-parity: computed wire 6", (): void => {
     expect(
-      words(
-        ["host/messaging/chat-list.ts", "host/messaging/chat-page.ts"]
-          .map(server)
-          .join(""),
-        SOURCE_PATTERN_8
-      )
+      words(server("host/messaging/chat-list.ts"), SOURCE_PATTERN_8)
     ).toStrictEqual(client("ChatDraftBy"));
   });
 });
@@ -454,7 +449,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "6a44e1adbdc1b33a76220eded03a95ff057377207dc2d5b87c783b86b5c0f6cd"
+      "5ff5580d398800ea99a853fc3cda5ea41c586d55f74b8195afd892aec86d0ab1"
     );
   });
 });

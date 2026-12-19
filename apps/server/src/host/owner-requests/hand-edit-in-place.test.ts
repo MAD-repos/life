@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
-import { refusalKindOf } from "../../core/refused";
 import { LATER } from "../../memory/owner-requests/answer-owner-request";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -96,19 +95,15 @@ test("hand-edit-in-place: his edit answers `edited` with the same ref, its new v
 });
 
 /** The inbox as a notification reads it: only the card of push `pushId`. */
-const pushRead = async (pushId: string, acceptsEdited?: boolean) => {
-  const res = await readPendingOwnerRequests(1, {
-    his: true,
-    pushId,
-    ...(acceptsEdited === true ? { acceptsEdited } : {}),
-  });
+const pushRead = async (pushId: string) => {
+  const res = await readPendingOwnerRequests(1, { his: true, pushId });
   if ("unchanged" in res) {
     throw new Error("expected a full answer");
   }
   return res.requestsForOwner.map((c) => c.ref);
 };
 
-test("edited-since-notified: a notification that never drew his edit is refused the edited card (it opens, never acts); one that draws edits reads it; once answered, none", async () => {
+test("notified-after-hand-edit: a notification's read gives the card he edited by hand (same push id); once answered, none", async () => {
   const { id } = await askDraft();
   const all = await readPendingOwnerRequests(20, { his: true });
   if ("unchanged" in all) {
@@ -123,17 +118,8 @@ test("edited-since-notified: a notification that never drew his edit is refused 
     storedCardVersionNow(id)
   );
   // His edit keeps the card's push id.
-  const refused = await pushRead(pushId).then(
-    () => undefined,
-    (e: unknown) => e
-  );
-  expect(refusalKindOf(refused)).toBe("edited_since_notified");
-  expect(refused).toMatchObject({
-    message:
-      "Not done: This draft changed since its notification. Open it to answer.",
-  });
-  expect(await pushRead(pushId, true)).toEqual([id]);
-  // Answered: gone from the inbox, so an empty read, never the refusal.
+  expect(await pushRead(pushId)).toEqual([id]);
+  // Answered: gone from the inbox, so an empty read.
   await answerWithResult(
     id,
     { cardVersion: storedCardVersionNow(id), options: ["skip"] },

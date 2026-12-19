@@ -328,15 +328,14 @@ describe("draft-send-in-place on the wire", () => {
     state.cards = [cardOf()];
     expectWire("read_chat_list_draft_send", await chatsNow());
     const open = await pageNow();
-    expect(open.draft).toMatchObject({
-      bubbles: BUBBLES,
-      requestForOwner: CARD,
-    });
+    expect(open.drafts).toMatchObject([
+      { draft: { bubbles: BUBBLES }, requestForOwner: CARD },
+    ]);
     expectWire("read_messaging_chat_page_draft_bubbles", open);
     state.cards = [cardOf(ANSWERED)];
     state.stamp = "d1";
     const answered = await pageNow();
-    expect(answered.draft).toBeNull();
+    expect(answered.drafts).toEqual([]);
     expectWire("read_messaging_chat_page_draft_answered", answered);
     noteCardPartSent(CARD, WHERE, ["out1"]);
     lands(1);

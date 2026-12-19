@@ -453,9 +453,17 @@ test("revise-from-phone-wire: his phone's `revise` on an agent's draft card is a
     question: "Tell Mai you are on your way?",
     title: "Answer Mai",
   });
+  const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
+  if (!asked) {
+    throw new Error(`expected open card ${card.id}`);
+  }
   const revised = await call(
     "answer_request_for_owner",
-    { ref: card.id, revise: "Shorter" },
+    {
+      cardVersion: await readSubmittedRequestVersion(asked),
+      ref: card.id,
+      revise: "Shorter",
+    },
     PHONE
   );
   expect(revised.isError, revised.content[0]?.text).toBe(false);
@@ -468,7 +476,7 @@ test("revise-from-phone-wire: his phone's `revise` on an agent's draft card is a
   expectWire("answer_request_for_owner_revising", answer, true);
 });
 
-test("revise-names-the-card-version: his change on a card edited since he saw it is refused `card_moved`; the version he saw, or none (a phone a build behind), is asked", async () => {
+test("revise-names-the-card-version: his change on a card edited since he saw it is refused `card_moved`; the version he saw is asked; none named is refused", async () => {
   const card = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
@@ -518,8 +526,9 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
     { ref: card.id, revise: "Warmer" },
     PHONE
   );
-  expect(unnamed.isError, unnamed.content[0]?.text).toBe(false);
-  expect(readAll().get(card.id)?.revision?.words).toBe("Warmer");
+  expect(unnamed.isError).toBe(true);
+  expect(unnamed.content[0]?.text).toBe(STALE_OWNER_REQUEST);
+  expect(readAll().get(card.id)?.revision?.words).toBe("Shorter");
 });
 
 test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {

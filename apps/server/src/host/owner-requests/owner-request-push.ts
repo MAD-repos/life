@@ -172,7 +172,7 @@ const editedOf = (open: readonly Open[]): Record<string, string> => {
 
 /**
  * His hand edit of a card already notified (amendment G): its notification may show his old words, so it is removed
- * from his phone, best effort and once per edit; never a new push. Its Send is refused anyway (`edited_since_notified`).
+ * from his phone, best effort and once per edit; never a new push. Its Send is refused anyway: it names the `cardVersion` it showed.
  */
 const removeEditedNotifications = async (
   edited: Record<string, string>,

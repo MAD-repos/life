@@ -15,8 +15,8 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let page = try JSONDecoder.wire.decode(
         ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft.json").utf8))
     let card = try #require(page.drafts.first)
-    #expect(card.requestForOwner == page.draft?.requestForOwner && card.cardVersion == page.draft?.cardVersion)
-    #expect(card.draft?.bubbleWords == page.draft?.bubbles)
+    #expect(card.requestForOwner == "dec_000000000001" && !card.cardVersion.isEmpty)
+    #expect(card.draft?.bubbleWords == ["Perfect, see you there"])
     #expect(card.handEditedAt == nil && card.wroteSince == nil && card.bubblesByOwner.isEmpty && !card.isRedrafting)
 }
 
