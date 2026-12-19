@@ -223,7 +223,8 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
 });
 
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */
-const draftCard = () =>
+// A card asked before an earlier card's Send into the same chat went is refused (it went first): ask later ones `at` after it.
+const draftCard = (at = NOW) =>
   submitOwnerRequest(
     "planner",
     ask({
@@ -234,7 +235,7 @@ const draftCard = () =>
         { id: "wait", label: "Wait" },
       ],
     }),
-    NOW,
+    at,
     readChat
   );
 
@@ -348,10 +349,10 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   expect(settledBetween(agentQuestionsNow(), NOW, later(DAY))).toMatchObject([
     { id, send: { eventId: "$event2" } },
   ]);
-  const failed = await draftCard();
+  const failed = await draftCard(later(2 * HOUR));
   await answerSubmittedRequest(failed.id, ["send"], undefined, {
     deliver: () => Promise.reject(mayHaveGone("no answer")),
-    now: answered,
+    now: later(2 * HOUR),
     via: "connector",
   });
   expect(
@@ -419,16 +420,16 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
     `${id}.v1`,
     { since: cursorAt(NOW) },
   ]);
-  const gone = await draftCard();
+  const gone = await draftCard(later(3 * HOUR));
   await answerSubmittedRequest(gone.id, ["send"], undefined, {
     deliver: () => Promise.reject(mayHaveGone("x")),
-    now: at,
+    now: later(3 * HOUR),
     via: "connector",
   });
   await expect(
     answerSubmittedRequest(gone.id, ["send"], undefined, {
       deliver,
-      now: at,
+      now: later(3 * HOUR),
       via: "connector",
     })
   ).rejects.toThrow("answered");
