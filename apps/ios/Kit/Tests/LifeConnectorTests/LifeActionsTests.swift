@@ -5,6 +5,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 let lifeA = testURL("https://life-a.example.test")
 
