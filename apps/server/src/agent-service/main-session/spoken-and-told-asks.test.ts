@@ -18,12 +18,22 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { ask, asksFor } from "../../host/owner-requests/asks";
+import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
+import { hear } from "../../host/watcher/hear-wake-words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
+import { apply } from "../../sources/voice-server/voice-server-feed";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
+import { turnRef } from "../../sources/voice-server/voice-turns";
+import {
+  pageFixture,
+  turnFixture,
+  voiceServer,
+  voiceStore,
+} from "../../test-data/store-fixtures";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
+import { tickIfOn } from "../agent-service-cycle";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
@@ -810,5 +820,137 @@ describe("spoken-ask retry beside new asks", (): void => {
       relay.restore();
       setSystemTime();
     }
+  });
+});
+
+describe("Hey Life from the voice feed to the phone relay", () => {
+  function chain() {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const store = voiceStore();
+    const at = new Date(Date.now() - 2 * HOUR).toISOString();
+    n += 1;
+    const job = `wake-${n}`;
+    const words = `Hey Life, water plant ${n}`;
+    let available = true;
+    const server = voiceServer({
+      [`/transcription-jobs/${job}/transcript`]: () =>
+        available ? { turns: [{ speakerId: null, text: words }] } : null,
+    });
+    const feed = (who: "owner" | "other" | null = "owner") => {
+      const turn = turnFixture(0, at, who, who, "c1", who === "owner");
+      apply(store, pageFixture({ turns: [{ ...turn, jobId: job }] }), at);
+      return hear(store, "c1", "");
+    };
+    const ledger = () => readAskForRef(turnRef(job, 0, at));
+    const entry = () => d.entryOf(ledger()?.id ?? "");
+    const run = () => tickIfOn(d.s.agentService, false);
+    const finish = async (text = "Watered.") => {
+      const ref = await d.toldMain(1);
+      expect(d.s.fake.said).toHaveLength(1);
+      d.s.fake.hear(ref, { kind: "words", text });
+      d.s.fake.exit(ref, true);
+      await settle();
+    };
+    return {
+      ...d,
+      pushes,
+      feed,
+      ledger,
+      entry,
+      run,
+      finish,
+      words,
+      online(value: boolean) {
+        available = value;
+      },
+      [Symbol.dispose]() {
+        pushes.mockRestore();
+        server.close();
+        store.db.close();
+      },
+    };
+  }
+
+  test("replaying an owner wake after a transcript outage and a pause gives one receipt and one answer", async () => {
+    using c = chain();
+    c.online(false);
+    await expect(c.feed()).rejects.toThrow("404");
+    expect(c.ledger()).toBeUndefined();
+    c.online(true);
+    await c.feed();
+    expect(c.ledger()?.instruction?.quote).toBe(c.words);
+    setSettings({ agentService: { off: true } });
+    await c.run();
+    expect(c.entry()).toBeNull();
+    expect(c.pushes).not.toHaveBeenCalled();
+    setSettings({
+      agentService: {
+        off: false,
+        defaultSelection: { instanceId: "pi", model: "default" },
+      },
+    });
+    await c.run();
+    await c.toldMain(1);
+    expect(c.entry()?.words).toBe(c.words);
+    expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual(["thread.heard"]);
+    await c.finish();
+    await c.feed();
+    await c.run();
+    expect(c.s.fake.said).toHaveLength(1);
+    expect(c.entry()?.answer).toBe("Watered.");
+    const pushId = expect.stringMatching(PUSH_ID);
+    expect(c.pushes.mock.calls).toEqual([
+      [{ kind: "thread.heard", pushId }],
+      [{ kind: "thread.answered", pushId }],
+    ]);
+    expect(
+      new Set(
+        c.pushes.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
+      ).size
+    ).toBe(1);
+  });
+
+  test("a bystander makes no ask, turn or push", async () => {
+    using c = chain();
+    await c.feed("other");
+    await c.run();
+    expect(c.ledger()).toBeUndefined();
+    expect(c.s.fake.said).toHaveLength(0);
+    expect(c.pushes).not.toHaveBeenCalled();
+  });
+
+  test.failing("late owner attribution after refusal runs the confirmed wake once", async () => {
+    using c = chain();
+    await c.feed(null);
+    await c.run();
+    await settle();
+    expect(c.entry()?.error).toBe(NOT_SURE);
+    expect(c.s.fake.said).toHaveLength(0);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    expect(c.entry()?.answer).toBe("Watered.");
+  });
+
+  test.failing("a reaction alone leaves a readable spoken outcome", async () => {
+    using c = chain();
+    await c.feed();
+    await c.run();
+    await c.finish("👍");
+    expect(c.entry()?.reactions).toContain("👍");
+    expect(c.entry()?.answer).toBeTruthy();
+  });
+
+  test.failing("a wake steered into a running turn has a readable outcome", async () => {
+    using c = chain();
+    spoken();
+    await c.run();
+    await c.toldMain(1);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    expect(c.s.fake.steered).toHaveLength(1);
+    expect(c.entry()?.answer).toBeTruthy();
   });
 });
