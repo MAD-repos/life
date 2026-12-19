@@ -48,7 +48,13 @@ import {
   recordTranscriptUnavailablePress,
 } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
-import { hearings, holdFor, resumed } from "./hearing-queue";
+import {
+  hearings,
+  holdFor,
+  resumed,
+  retryHearing,
+  saveHearings,
+} from "./hearing-queue";
 import {
   afterPoll,
   drainPendingPresses,
@@ -120,6 +126,23 @@ test("a conversation is heard once its speech is complete: 5 s after his last tu
   const old = { at: "2026-10-08T09:59:00.000Z", conversation: "d" };
   expect(heard([old], 0)).toStrictEqual([]);
   expect(pending.size).toBe(0);
+});
+
+test("a failed transcript stays due beyond five failures, a restart and the replay window", () => {
+  const store = voiceStore();
+  const pending: Pending = new Map();
+  const from = "2026-10-10T00:00:00.000Z";
+  const now = Date.parse("2026-10-20T00:00:00.000Z");
+  retryHearing(pending, { conversation: "missing", from, tries: 5 }, now);
+  saveHearings(store, pending);
+  const restarted = resumed(store, now);
+  expect(hearings(restarted, [], now, () => "complete")).toEqual([]);
+  expect(hearings(restarted, [], now + HOUR, () => "complete")).toEqual([
+    { conversation: "missing", from, tries: 6 },
+  ]);
+  saveHearings(store, restarted);
+  expect(resumed(store, now + HOUR).size).toBe(0);
+  store.db.close();
 });
 
 test("after a 3-day outage, his turns from before it are still heard, once, from his first turn", (): void => {

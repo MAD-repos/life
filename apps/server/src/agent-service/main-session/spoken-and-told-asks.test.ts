@@ -20,6 +20,8 @@ import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
 import { hear } from "../../host/watcher/hear-wake-words";
+import type { Pending } from "../../host/watcher/hearing-queue";
+import { fold } from "../../host/watcher/hearing-queue";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -920,17 +922,68 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.pushes).not.toHaveBeenCalled();
   });
 
-  test.failing("late owner attribution after refusal runs the confirmed wake once", async () => {
+  test("late owner attribution after refusal runs the confirmed wake once", async () => {
     using c = chain();
     await c.feed(null);
     await c.run();
     await settle();
     expect(c.entry()?.error).toBe(NOT_SURE);
+    const original = c.entry()?.id;
+    const pending: Pending = new Map();
+    const wake = c.ledger()?.instruction;
+    fold(
+      pending,
+      [{ at: wake?.at ?? "", conversation: "c1", ref: wake?.ref ?? "" }],
+      Date.now() + 10 * DAY
+    );
+    expect(pending.has("c1")).toBe(true);
     expect(c.s.fake.said).toHaveLength(0);
     await c.feed();
     await c.run();
     await c.finish();
-    expect(c.entry()?.answer).toBe("Watered.");
+    await c.feed();
+    await c.run();
+    expect(c.entry()).toMatchObject({
+      id: original,
+      answer: "Watered.",
+      error: null,
+    });
+    expect(c.s.fake.said).toHaveLength(1);
+    expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.failed",
+      "thread.heard",
+      "thread.answered",
+    ]);
+  });
+
+  test("a confirmation already on the ledger supersedes the refusal before the first tick", async () => {
+    using c = chain();
+    await c.feed(null);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.heard",
+      "thread.answered",
+    ]);
+  });
+
+  test("late attribution never revives a deleted refusal", async () => {
+    using c = chain();
+    await c.feed(null);
+    await c.run();
+    await settle();
+    expect(c.entry()?.error).toBe(NOT_SURE);
+    seeding(c.s.agentService.db).run(
+      "update thread_entry set deleted_at = asked_at, words = '' where id = ?",
+      [c.entry()?.id ?? -1]
+    );
+    await c.feed();
+    await c.run();
+    await settle();
+    expect(c.s.fake.said).toHaveLength(0);
+    expect(c.pushes).toHaveBeenCalledTimes(1);
+    expect(c.entry()?.words).toBe("");
   });
 
   test.failing("a reaction alone leaves a readable spoken outcome", async () => {

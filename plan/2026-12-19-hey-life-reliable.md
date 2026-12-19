@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/life-reliability-gates
+Branch: t3/hey-life-recovery
 Thread: T3 Runtime Integration for Life
-PRs: none yet
+PRs: [R01](https://github.com/eric-edouard/life/pull/3709)
 
 Step 0 of three. [Instant Hey Life](2026-12-19-instant-hey-life.md) and
 [realtime voice](2026-12-19-realtime-voice.md) build on it.
@@ -55,7 +55,7 @@ The chain test comes first and must fail on main for each bug below before its f
   the watcher's ledger write and the agent-service tick, to the `thread.heard` push and a distinct outcome push.
   Cases: his voice, unattributed then named late, steered into a running turn, reaction-only answer, transcript
   lost, agents off, a bystander's "hey Life" (no ask), and a restart or replay of the same wake (one ask).
-- [ ] No silent end · R02. Retry transcript outages until recovery. Before detection there is no evidence of an
+- [x] No silent end · R02. Retry transcript outages until recovery. Before detection there is no evidence of an
   ask. Report overdue fetches in R05. Only an evidenced request can get a failure push. A late owner match
   raises a held ask whenever it arrives, with no age limit (#3704). An unsure voice still cannot act.
 - [ ] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
@@ -95,4 +95,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Fix late attribution and transcript recovery in R02, then the two empty outcomes in R03.
+Fix the two empty outcomes and retry failed receipts in R03.

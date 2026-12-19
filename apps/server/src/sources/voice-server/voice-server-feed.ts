@@ -6,7 +6,7 @@ import { readJson } from "../../core/files";
 import type { Descriptor } from "../shared/contract";
 import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
-import { parseTurnRef } from "./voice-turns";
+import { parseTurnRef, turnRef } from "./voice-turns";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
 // (VOICE_TOKEN in .env). Reads through `call` (reads by POST: /search, /voice-notes/transcript); every write through `writeVoiceServer`, the closed list `VOICE_SERVER_WRITES`. The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
@@ -320,7 +320,7 @@ export const poll = async (
 ): Promise<{
   cursor: string;
   more: boolean;
-  owner: { at: string; conversation: string }[];
+  owner: { at: string; conversation: string; ref?: string }[];
   presses: StoredPress[];
   touched: Date | null;
 }> => {
@@ -373,6 +373,9 @@ export const poll = async (
     owner: owner.map((t) => ({
       at: t.startAt,
       conversation: t.conversationId,
+      ...(t.speaker.isOwner
+        ? { ref: turnRef(t.jobId, t.turnIndex, t.startAt) }
+        : {}),
     })),
     /** Settled short button presses ready for immediate press-to-ask hearing. */
     presses,

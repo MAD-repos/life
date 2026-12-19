@@ -147,7 +147,7 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
 
 /**
  * Hears one conversation from `from` on and records its marks and asks, except an ask whose wake has no speaker and is
- * younger than NAMING_MS (the voice server may still name him: a `low` ask stays low): `heard` false while one is held; `marked`
+ * younger than NAMING_MS (the voice server may still name him: later owner attribution can confirm a wake): `heard` false while one is held; `marked`
  * when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
