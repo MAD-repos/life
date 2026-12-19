@@ -532,7 +532,7 @@ test("a draft card that asks him to pay says so on the page, as on its card", as
     context: "Rent",
     deadline: new Date(NOW + DAY).toISOString(),
     links: [],
-    needs: [{ amount: 120, currency: "EUR", kind: "amount" }],
+    needs: [{ currency: "EUR", kind: "amount", value: 120 }],
     onSilence: "wait",
     draft: { channel: "whatsapp", chat: WA, text: "Paid", to: "Ben" },
     options: [{ id: "send", label: "Send", outgoing: true }],
