@@ -25,6 +25,7 @@ const EYES = "👀";
 export interface FollowUp {
   /** Settles on an answer of its own, given before the turn ends. */
   answered: PromiseWithResolvers<MainSessionAnswer>;
+  isSpoken: boolean;
   /** The runtime never said whether it took it: the turn's end alone never counts as its answer. */
   isUnsure: boolean;
 }

@@ -28,6 +28,9 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
     write.mockResolvedValue({ sent: true, stored: true });
     expect(await notifyPhone(push)).toBe(true);
     expect(readPhonePushFailing()).toBeUndefined();
+    expect(write.mock.calls.at(-1)?.[0].timeoutS).toBeUndefined();
+    await notifyPhone({ ...push, kind: "thread.heard" });
+    expect(write.mock.calls.at(-1)?.[0].timeoutS).toBe(2);
     const secret = await import("../../core/secret");
     const persist = spyOn(secret, "writePrivate").mockImplementation(() => {
       throw new Error("synthetic state write failure");

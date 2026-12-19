@@ -58,6 +58,7 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
 } from "./spoken-and-told-ask-intake";
+import { threadPushIdOf } from "./thread-pushes";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -986,16 +987,54 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.entry()?.words).toBe("");
   });
 
-  test.failing("a reaction alone leaves a readable spoken outcome", async () => {
+  function expectOutcome(c: ReturnType<typeof chain>, answer: string) {
+    const entry = c.entry();
+    expect(entry?.answer).toBe(answer);
+    const pushId = threadPushIdOf(entry?.id ?? -1);
+    expect(
+      c.pushes.mock.calls.filter(([p]) => "pushId" in p && p.pushId === pushId)
+    ).toEqual([
+      [{ kind: "thread.heard", pushId }],
+      [{ kind: "thread.answered", pushId }],
+    ]);
+  }
+
+  test("a failed receipt retries once on the same id and never holds back the answer indefinitely", async () => {
+    using c = chain();
+    c.pushes.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    const pushId = threadPushIdOf(c.entry()?.id ?? -1);
+    expect(c.pushes.mock.calls).toEqual([
+      [{ kind: "thread.heard", pushId }],
+      [{ kind: "thread.heard", pushId }],
+      [{ kind: "thread.answered", pushId }],
+    ]);
+  });
+
+  test("an answer that settled while the receipt was in flight supersedes its retry", async () => {
+    using c = chain();
+    const receipt = Promise.withResolvers<boolean>();
+    c.pushes.mockImplementationOnce(() => receipt.promise);
+    await c.feed();
+    await c.run();
+    await c.finish();
+    receipt.resolve(false);
+    await settle();
+    expectOutcome(c, "Watered.");
+  });
+
+  test("a reaction alone leaves a readable spoken outcome", async () => {
     using c = chain();
     await c.feed();
     await c.run();
     await c.finish("👍");
     expect(c.entry()?.reactions).toContain("👍");
-    expect(c.entry()?.answer).toBeTruthy();
+    expectOutcome(c, "Life replied with 👍.");
   });
 
-  test.failing("a wake steered into a running turn has a readable outcome", async () => {
+  test("a wake steered into a running turn has a readable outcome", async () => {
     using c = chain();
     spoken();
     await c.run();
@@ -1004,6 +1043,6 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     await c.finish();
     expect(c.s.fake.steered).toHaveLength(1);
-    expect(c.entry()?.answer).toBeTruthy();
+    expectOutcome(c, "No separate reply. See the answer in this conversation.");
   });
 });

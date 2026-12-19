@@ -1,4 +1,7 @@
-import { threadEntryOf } from "../../agent-service-reads/thread-reads";
+import {
+  isEntryOpen,
+  threadEntryOf,
+} from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -93,7 +96,12 @@ export const sendThreadPush = async (
     kind,
     pushId: threadPushIdOf(entryId),
   });
-  if (kind !== "thread.heard") {
+  if (kind === "thread.heard") {
+    // At most one more attempt, in order before the outcome. Never queue a stale receipt.
+    if (!isSent && isEntryOpen(db, entryId)) {
+      await notifyPhone({ kind, pushId: threadPushIdOf(entryId) });
+    }
+  } else {
     noteOutcomePushResult(db, kind, entryId, isSent, clock());
   }
 };
