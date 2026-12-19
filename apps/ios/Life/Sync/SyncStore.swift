@@ -443,7 +443,8 @@ final class SyncStore {
             uploads = (try? await uploader.status()) ?? uploads
             backup = (try? await uploader.backupStatus()) ?? backup
             if let uploads {
-                let failedJobs = (try? await capture.sourceStore?.failedJobCount()) ?? 0
+                var failedJobs = 0
+                do { failedJobs = try await capture.sourceStore?.failedJobCount() ?? 0 } catch { _ = report(error) }
                 HealthReporter.uploads.withLock {
                     $0 = Heartbeat.Uploads(
                         unsentSeconds: uploads.unsent / .seconds(1), failing: uploads.lastError != nil,

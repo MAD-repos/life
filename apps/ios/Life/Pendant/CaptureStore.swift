@@ -497,7 +497,12 @@ final class CaptureStore {
 
     /// Reads whether a page waits on the owner; with none, drops the held pages drains met from the status.
     private func refreshPagesWaitingOnOwner() async {
-        guard let sourceStore, let waiting = try? await sourceStore.hasPagesWaitingOnOwner() else { return }
+        guard let sourceStore else { return }
+        let waiting: Bool
+        do { waiting = try await sourceStore.hasPagesWaitingOnOwner() } catch {
+            _ = report(error)
+            return
+        }
         pagesWaitingOnOwner = waiting
         if !waiting { await coordinator?.clearPageIncidents() }
         notifier.update(status, phoneFreeBytes: phoneFreeBytes, pagesWaitingOnOwner: waiting)
