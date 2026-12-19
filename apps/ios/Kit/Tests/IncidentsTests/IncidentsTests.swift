@@ -71,13 +71,26 @@ private let t0 = Date(timeIntervalSince1970: 1_750_000_000)
         #expect(relaunched.reduce(caughtUp, phoneFreeBytes: nil) == [.clear(.storageWriteFailed)])
     }
 
-    @Test func integrityLatchesAcrossManyIndices() {
+    /// One alert for many held pages. The store decides: a drain caught up past a held page (its bytes kept) is no
+    /// resolution, the owner's is, and the next held page alerts again, after a relaunch too.
+    @Test func integrityAlertsOnceClearsWhenTheOwnerResolvedAndAlertsAgain() throws {
         var reducer = IncidentReducer()
         let one = status { $0.incidents = [.integrityConflict(index: 5)] }
-        let many = status { $0.incidents = [.integrityConflict(index: 5), .encryptedAudio(index: 9)] }
+        let many = status {
+            $0.incidents = [.integrityConflict(index: 5), .encryptedAudio(index: 9)]
+            $0.sync = .caughtUp(at: t0)
+        }
         #expect(reducer.reduce(one, phoneFreeBytes: nil) == [.post(.integrity)])
         #expect(reducer.reduce(many, phoneFreeBytes: nil).isEmpty)
-        #expect(reducer.reduce(status { $0.sync = .caughtUp(at: t0) }, phoneFreeBytes: nil).isEmpty)
+        #expect(reducer.reduce(many, phoneFreeBytes: nil, pagesWaitingOnOwner: true).isEmpty, "caught up, still open")
+        #expect(reducer.reduce(CaptureStatus(), phoneFreeBytes: nil).isEmpty, "a fresh launch is no resolution")
+        #expect(
+            reducer.reduce(many, phoneFreeBytes: nil, pagesWaitingOnOwner: false).isEmpty, "the status still names one")
+        let resolved = status { $0.sync = .caughtUp(at: t0) }
+        #expect(reducer.reduce(resolved, phoneFreeBytes: nil, pagesWaitingOnOwner: false) == [.clear(.integrity)])
+        var relaunched = try JSONDecoder().decode(IncidentReducer.self, from: JSONEncoder().encode(reducer))
+        let later = status { $0.incidents = [.undecodablePage(index: 900)] }
+        #expect(relaunched.reduce(later, phoneFreeBytes: nil, pagesWaitingOnOwner: true) == [.post(.integrity)])
     }
 
     @Test func storageHasHysteresis() {

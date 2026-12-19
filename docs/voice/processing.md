@@ -45,8 +45,8 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    them, and the same pages and audio sent again answer the same fragment, so a crash before the cursor is saved buys
    nothing twice. Any 2xx moves the cursor. Another refusal, or an outage, waits 30 s before each retry, and the
    server's page in Settings says why (`upload.failed`). A fragment the server refuses for itself (a 4xx but 408, 429 or `held`),
-   or that can't be rendered, is skipped after three tries (`upload.skipped`, its pages), so the speech after it goes;
-   a 5xx never is. Offline stops the run. No render starts after a minute in a run, so the edits and the feed never
+   or whose stored content can't be rendered, is skipped after three tries (`upload.skipped`, its pages), so the speech
+   after it goes; a 5xx never is, nor the phone's own failure (a full disk, a busy store): that speech waits. Offline stops the run. No render starts after a minute in a run, so the edits and the feed never
    wait long behind a backlog; in the background each render is followed by a rest as long as it took, about half a
    core. `upload.sqlite` stays out of iCloud backups: after a restore or on a new phone, as after a reinstall, the cursor
    starts at the page holding the source's `sentThrough`, around the server's pages. Speech from before the cutover that no old part holds goes up this way; the

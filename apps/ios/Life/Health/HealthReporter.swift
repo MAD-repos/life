@@ -120,6 +120,8 @@ final class HealthReporter {
     nonisolated fileprivate static let reporting = Atomic(false)
     /// The paired server's client, asked at each delivery (`start`); nil: not paired, and the reports wait for a retry.
     nonisolated private static let client = Mutex<@Sendable () -> ServerClient?>({ nil })
+    /// The upload side as `SyncStore` last read it, carried by the next heartbeat.
+    nonisolated static let uploads = Mutex<Heartbeat.Uploads?>(nil)
     private let metrics = MetricManager()
     private var schedule: HeartbeatSchedule
     private var started: Bool { Self.reporting.load(ordering: .relaxed) }
@@ -187,7 +189,7 @@ final class HealthReporter {
             lastContact: lastContact, phone: phone, wakeLog: wakeLog,
             focus: INFocusStatusCenter.default.authorizationStatus == .authorized
                 ? INFocusStatusCenter.default.focusStatus.isFocused : nil,
-            onCall: !CXCallObserver().calls.filter { !$0.hasEnded }.isEmpty)
+            onCall: !CXCallObserver().calls.filter { !$0.hasEnded }.isEmpty, uploads: Self.uploads.withLock { $0 })
         let outbox = Self.outbox
         Task { @concurrent in
             try? await outbox.enqueue(heartbeat, path: "health/heartbeat", urgent: reason != .periodic)

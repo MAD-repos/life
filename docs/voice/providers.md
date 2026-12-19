@@ -152,7 +152,9 @@ retried with backoff; in Low Power Mode only crash reports and event heartbeats 
   recording changes (on, off, unknown), on a storage incident or a failed write, so `GET /status` shows the Pendant
   live: connection and recording state, last contact, backlog,
   sync phase, Pendant and phone battery, free space, background-wake counts, incident kinds, and how many
-  Pendant messages were dropped since launch (a malformed fragment or one that didn't decode).
+  Pendant messages were dropped since launch (a malformed fragment or one that didn't decode), and the upload side
+  (`uploads`: unsent speech seconds, whether uploads fail and the server's status code, how far analysis reaches,
+  analysis jobs given up on until the next launch, and whether Low Power Mode or heat holds back heavy work).
 
 No audio, transcript text, names, places, coordinates or Bluetooth identifiers. Shortened error
 messages are the one exception: they go only to the owner's own server. It keeps both tables 90

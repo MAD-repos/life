@@ -305,6 +305,9 @@ import Timeline
         #expect(try StorageBuffer(decoding: try #require(incident.evidence)).index == 105, "its bytes stay")
         try await harness.sink.acceptHeld(105)
         #expect(await harness.sink.gap(at: 105)?.reason == .encrypted)
+        // Resolved, the store has none waiting: the app drops what drains met, so the status stops naming it.
+        await harness.coordinator.clearPageIncidents()
+        #expect(!(await harness.status().incidents.contains(where: \.holdsPages)))
     }
 
     @Test func undecodablePageIsKeptOnThePhoneAndTheAckPassesIt() async throws {

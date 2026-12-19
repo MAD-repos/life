@@ -59,11 +59,13 @@ public actor Uploader {
     var unsentSpeech = Duration.zero
     /// What stopped the last run, other than the network or a cancellation: shown until a run ends.
     var runError: String?
+    /// The server's status code for `runError`, when the server gave one.
+    var runErrorStatus: Int?
     var saidSentThrough: CaptureInstant?
     /// The end of the newest audio stored here at the last pass, analyzed or not.
     var newestStored: CaptureInstant?
     /// The last fragment's failure, other than the network's, and its tries at `cursor`: it waits until `retryAt`.
-    var failure: (message: String, attempts: Int, retryAt: ContinuousClock.Instant, cursor: UInt64)?
+    var failure: (message: String, attempts: Int, retryAt: ContinuousClock.Instant, cursor: UInt64, status: Int?)?
 
     /// - Parameter directory: where `upload.sqlite` and the renders on their way live; kept out of backups.
     public init(
@@ -121,13 +123,13 @@ public actor Uploader {
     public func run(savedThrough: Date?, savedPage: UInt64? = nil) async throws {
         do {
             try await pass(savedThrough: savedThrough, savedPage: savedPage)
-            runError = nil
+            (runError, runErrorStatus) = (nil, nil)
         } catch {
             switch error {
             case _ where error.isOfflineOrCancelled, ServerClient.ClientError.notPaired: break
-            case ServerClient.ClientError.server(_, _, let text): runError = text
-            case let error as ServerClient.ClientError: runError = "\(error)"
-            default: runError = error.localizedDescription
+            case ServerClient.ClientError.server(let code, _, let text): (runError, runErrorStatus) = (text, code)
+            case let error as ServerClient.ClientError: (runError, runErrorStatus) = ("\(error)", nil)
+            default: (runError, runErrorStatus) = (error.localizedDescription, nil)
             }
             throw error
         }
@@ -249,7 +251,8 @@ public actor Uploader {
     public func status() throws -> UploadStatus? {
         guard let state = try state() else { return nil }
         return UploadStatus(
-            unsent: unsentSpeech, lastError: failure?.message ?? runError, sentThrough: saidSentThrough?.date,
+            unsent: unsentSpeech, lastError: failure?.message ?? runError,
+            lastErrorStatus: failure == nil ? runErrorStatus : failure?.status, sentThrough: saidSentThrough?.date,
             heardThrough: state.heardThrough?.date, storedThrough: newestStored?.date)
     }
 
@@ -405,8 +408,9 @@ public actor Uploader {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            // A refusal of this fragment itself (`ServerClient.refuses`), or a render that fails here, is skipped after
-            // three tries so the speech after it goes; an outage (5xx), the token or the network blocks.
+            // A refusal of this fragment itself (`ServerClient.refuses`), or content that can never render, is skipped
+            // after three tries so the speech after it goes; an outage (5xx), the token, the network or the phone's own
+            // disk or store (full, busy) blocks until it heals: skipping those would lose the speech for good.
             let status: Int?
             let skippable: Bool
             var message = "\(error)"
@@ -414,10 +418,12 @@ public actor Uploader {
             case ServerClient.ClientError.server(let code, _, let text):
                 (status, message) = (code, text)
                 skippable = ServerClient.refuses(code)
-            case is URLError, is ServerClient.ClientError:
-                (status, skippable) = (nil, false)
-            default:
+            case UploadError.emptyFragment, SourceStoreError.checksumMismatch,
+                AudioPipelineError.notSixteenKilohertzMono,
+                is DecodeGap.Reason:
                 (status, skippable) = (nil, true)
+            default:
+                (status, skippable) = (nil, false)
             }
             fail(fragment, cursor: cursor, status: status, message)
             guard skippable, let failure, failure.attempts >= Self.attemptsBeforeSkip else { return .failed }
@@ -437,7 +443,7 @@ public actor Uploader {
     /// A failed fragment waits the same interval each time, so a recovered connection can drain its backlog promptly.
     private func fail(_ fragment: SpeechFragment, cursor: UInt64, status: Int?, _ message: String) {
         let attempts = failure?.cursor == cursor ? (failure?.attempts ?? 0) + 1 : 1
-        failure = (message, attempts, .now + .milliseconds(configuration.retryMillis), cursor)
+        failure = (message, attempts, .now + .milliseconds(configuration.retryMillis), cursor, status)
         event(
             "upload.failed",
             [
@@ -626,6 +632,8 @@ public struct UploadStatus: Sendable, Equatable {
     /// Why speech isn't going, other than the network: the last fragment's failure, or what stopped the last run. The
     /// next run tries again.
     public var lastError: String?
+    /// The server's HTTP status for `lastError`; `nil` when the phone itself failed (its disk, its store) or none.
+    public var lastErrorStatus: Int?
     /// Where the Mac's copy reaches, as last told to the server (`saidSentThrough`): everything before it was sent or
     /// decided. `nil` until a pass said so.
     public var sentThrough: Date?
@@ -636,11 +644,12 @@ public struct UploadStatus: Sendable, Equatable {
     public var storedThrough: Date?
 
     public init(
-        unsent: Duration = .zero, lastError: String? = nil, sentThrough: Date? = nil, heardThrough: Date? = nil,
-        storedThrough: Date? = nil
+        unsent: Duration = .zero, lastError: String? = nil, lastErrorStatus: Int? = nil, sentThrough: Date? = nil,
+        heardThrough: Date? = nil, storedThrough: Date? = nil
     ) {
         self.unsent = unsent
         self.lastError = lastError
+        self.lastErrorStatus = lastErrorStatus
         self.sentThrough = sentThrough
         self.heardThrough = heardThrough
         self.storedThrough = storedThrough

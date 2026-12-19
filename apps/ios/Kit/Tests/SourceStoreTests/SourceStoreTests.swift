@@ -145,6 +145,39 @@ private func fileSize(_ url: URL) throws -> Int {
     #expect(try await store.claimJob(now: .now + 3600)?.attempts == 2, "a cancelled run costs no attempt")
 }
 
+/// A job out of tries (a full disk all afternoon) is counted, then gets one more try at each launch, after its backoff.
+@Test func aFailedDerivedJobIsCountedAndRetriedAfterTheNextOpen() async throws {
+    let directory = temporaryDirectory()
+    do {
+        let store = try SourceStore(directory: directory)
+        _ = try await store.persist(page(0))
+        var now = Date.now
+        while let job = try await store.claimJob(now: now) {
+            try await store.failJob(job.id, error: "No space left on device", now: now)
+            now += 86_400
+        }
+        #expect(try await store.failedJobCount() == 1)
+        #expect(try await store.queuedJobs(deviceID: device).isEmpty)
+    }
+    let reopened = try SourceStore(directory: directory)
+    #expect(try await reopened.failedJobCount() == 0)
+    let job = try #require(try await reopened.claimJob(now: .now + 30 * 86_400))
+    #expect(job.indices == 0...0 && job.attempts == SourceStore.maxJobAttempts)
+    try await reopened.failJob(job.id, error: "No space left on device", now: .now + 30 * 86_400)
+    #expect(try await reopened.failedJobCount() == 1, "one try per launch")
+}
+
+/// The integrity alert's authority: a conflicting page waits on the owner until his choice, whatever ACK did.
+@Test func aPageWaitsOnTheOwnerUntilHeResolvesIt() async throws {
+    let store = try SourceStore(directory: temporaryDirectory())
+    for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }
+    #expect(try await store.hasPagesWaitingOnOwner() == false)
+    #expect(try await store.persist(page(1, payload: "replay")) == .conflict)
+    #expect(try await store.hasPagesWaitingOnOwner())
+    try await store.resolveIncident(try #require(try await store.incidents().first).id, keeping: .storedCopy)
+    #expect(try await store.hasPagesWaitingOnOwner() == false)
+}
+
 @Test func ownerKeepingTheStoredCopyUnblocksAck() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }

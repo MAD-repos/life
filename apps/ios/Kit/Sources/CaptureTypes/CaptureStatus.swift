@@ -61,6 +61,15 @@ public enum CaptureIncident: Sendable, Equatable, Hashable {
     case storageWriteFailed(String)
     case recordingStoppedUnexpectedly
     case recordingControlFailed(RecordingFailure)
+
+    /// An incident whose pages wait for the owner's choice: on the Pendant for a conflict, on the phone when held.
+    /// The source store's open incidents are the authority; these are what drains met since launch.
+    public var holdsPages: Bool {
+        switch self {
+        case .integrityConflict, .encryptedAudio, .undecodablePage: true
+        default: false
+        }
+    }
 }
 
 public struct Backlog: Sendable, Equatable {
