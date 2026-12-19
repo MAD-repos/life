@@ -10,7 +10,6 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
-import { exec } from "../../../core/proc";
 import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
@@ -18,6 +17,7 @@ import {
   claudeProgram,
   managedModelOf,
   readClaudeLoginDir,
+  readModelCliVersion,
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
 import { withAgentServiceStore } from "../../store/agent-service-writes";
@@ -201,7 +201,7 @@ async function refuseOldHookRunner(
     return;
   }
   const floor = WINDOWS_HOOK_FLOORS[runtime];
-  const result = await exec([binary, "--version"], { timeout: 30_000 });
+  const result = await readModelCliVersion(binary);
   if (result.code !== 0 || !isVersionAtLeast(result.stdout, floor)) {
     throw new Error(
       `Life's agents on Windows need ${runtime === "claude" ? "Claude Code" : "Codex"} ${floor} or newer: update it, then try again`
