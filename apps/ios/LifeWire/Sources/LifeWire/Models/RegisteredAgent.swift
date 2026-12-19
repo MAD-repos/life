@@ -12,7 +12,7 @@ public enum SelectionValue: Codable, Sendable, Equatable, Hashable {
     case string(String)
     case bool(Bool)
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.singleValueContainer()
         if let isOn = try? c.decode(Bool.self) {
             self = .bool(isOn)
@@ -21,7 +21,7 @@ public enum SelectionValue: Codable, Sendable, Equatable, Hashable {
         }
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.singleValueContainer()
         switch self {
         case .string(let value): try c.encode(value)
