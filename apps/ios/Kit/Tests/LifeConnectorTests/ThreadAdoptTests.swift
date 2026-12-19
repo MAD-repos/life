@@ -36,6 +36,7 @@ private func record(_ id: Int, words: String, answer: String) throws -> ThreadWi
     #expect(thread.timeline(calendar: .current).lines.map(\.id) == rows)
     #expect(thread.entries.map(\.id) == [id])
     #expect(thread.scroll.target == .follow(id))
+    await thread.savesWritten()
     #expect(LifeThread(api: life, cache: cache).entries.map(\.id) == [id])
 }
 

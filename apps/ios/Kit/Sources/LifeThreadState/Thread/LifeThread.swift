@@ -83,7 +83,7 @@ public final class LiveAnswer {
 @preconcurrency
 @MainActor @Observable
 public final class LifeThread {
-    fileprivate struct Kept: Codable {
+    fileprivate struct Kept: Codable, Sendable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
         var changes: [PhoneChange]?
@@ -152,6 +152,8 @@ public final class LifeThread {
     /// Last raw conversation and request time, so offline launches retain the original asks.
     public private(set) var keptRead: (text: String, at: Date)?
     @ObservationIgnored private var restored = false
+    /// The latest save on its way to disk; each waits for the one before.
+    @ObservationIgnored private var writing: Task<Void, Never>?
 
     @preconcurrency
     public init(
@@ -163,7 +165,7 @@ public final class LifeThread {
         restoreIfNeeded()
     }
 
-    /// A failed read or conversion keeps the original file authoritative until unlock.
+    /// A file still locked stays authoritative until unlock; one that no longer decodes counts as none.
     public func restoreIfNeeded() {
         guard !restored, let cache else { return }
         guard var saved: Kept = cache.loadJSON(Self.key, restored: &restored) else { return }
@@ -228,7 +230,7 @@ public final class LifeThread {
     /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
     public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
 
-    private var threadRevision: UInt64 = 0
+    private(set) var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
     @ObservationIgnored private var timelineCache: (Calendar, ThreadTimeline)?
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
@@ -678,26 +680,45 @@ public final class LifeThread {
     private func save() {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
-        pending = Array(pending.suffix(Self.kept))
-        var trimmed: [ThreadWireEntry] = Array(wire.suffix(Self.kept))
-        if let pinned: Int = pinnedEntryID {
-            let keptIDs: Set<Int> = Set(trimmed.map(\.id))
-            let extra: [ThreadWireEntry] =
-                wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
-            if !extra.isEmpty { trimmed = (extra + trimmed).sorted { $0.at < $1.at } }
+        // Assign only what a trim changes: each assignment drops the parsed timeline and answers.
+        if pending.count > Self.kept { pending = Array(pending.suffix(Self.kept)) }
+        if wire.count > Self.kept {
+            var trimmed: [ThreadWireEntry] = Array(wire.suffix(Self.kept))
+            if let pinned: Int = pinnedEntryID {
+                let keptIDs: Set<Int> = Set(trimmed.map(\.id))
+                let extra: [ThreadWireEntry] =
+                    wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
+                if !extra.isEmpty { trimmed = (extra + trimmed).sorted { $0.at < $1.at } }
+            }
+            wire = trimmed
         }
-        wire = trimmed
         let held: Set<Int> = Set(wire.map(\.id))
-        rowIDs = rowIDs.filter { held.contains($0.key) }
-        cache?.storeJSON(
-            Kept(
-                pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
-                readAt: keptRead?.at, opening: opening, rowIDs: rowIDs),
-            key: Self.key)
+        if rowIDs.keys.contains(where: { !held.contains($0) }) { rowIDs = rowIDs.filter { held.contains($0.key) } }
+        guard let cache else { return }
+        let kept = Kept(
+            pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
+            readAt: keptRead?.at, opening: opening, rowIDs: rowIDs)
+        // Encode and write off the main actor, one save after another so an older one never lands last;
+        // the gate drops a save that `startOver()` cleared.
+        let gate: ReadCache.WriteGate = cache.writeGate()
+        let previous: Task<Void, Never>? = writing
+        writing = Task {
+            await previous?.value
+            await kept.write(key: Self.key, gate: gate)
+        }
     }
+
+    /// Waits until every save made so far is on disk.
+    public func savesWritten() async { await writing?.value }
 }
 
 extension LifeThread.Kept {
+    /// Encodes and writes off the main actor.
+    @concurrent fileprivate func write(key: String, gate: ReadCache.WriteGate) async {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        await gate.store(String(decoding: data, as: UTF8.self), key: key)
+    }
+
     /// A kept change whose key this build no longer has (a setting removed) is dropped, never the whole cache.
     private struct Known: Decodable {
         let change: PhoneChange?

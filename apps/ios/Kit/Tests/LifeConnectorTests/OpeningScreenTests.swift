@@ -292,7 +292,7 @@ private extension OpeningScreen {
     #expect(relaunchedTimeline.lines.contains(.mark(.clock(t0))))
 }
 
-@MainActor @Test func relaunchFollowsTheFiveMinuteBoundaryAcrossPersistedCache() throws {
+@MainActor @Test func relaunchFollowsTheFiveMinuteBoundaryAcrossPersistedCache() async throws {
     let clock = Mutex(t0)
     let now: @Sendable () -> Date = { clock.withLock { $0 } }
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
@@ -321,6 +321,7 @@ private extension OpeningScreen {
     clock.withLock { $0 = leftAt + minute }
     first.left()
     #expect(first.opening.leftAt == leftAt)
+    await first.savesWritten()
 
     // Relaunch 4m 59s after the first leave (within 5 minutes): resumes the sitting and expanded section, scrolled
     // to the latest turn, and brings an ask from a newer cached read (e.g. silent push) exactly once.
@@ -349,6 +350,7 @@ private extension OpeningScreen {
     resumed.left()
     clock.withLock { $0 = leftSwitcher + 4 * minute }
     resumed.left()
+    await resumed.savesWritten()
     let afterSix = leftSwitcher + 6 * minute
     clock.withLock { $0 = afterSix }
     let clean = LifeThread(api: life, cache: cache, now: now)
@@ -362,6 +364,7 @@ private extension OpeningScreen {
     let leftExact = afterSix + minute
     clock.withLock { $0 = leftExact }
     clean.left()
+    await clean.savesWritten()
     let atFive = leftExact + OpeningScreen.cleanAfter
     clock.withLock { $0 = atFive }
     let exactClean = LifeThread(api: life, cache: cache, now: now)
@@ -370,6 +373,7 @@ private extension OpeningScreen {
     // Unpair / new Life pairing clears the saved sitting so the next launch opens clean.
     exactClean.left()
     exactClean.startOver()
+    await exactClean.savesWritten()
     let afterReset = LifeThread(api: life, cache: cache, now: now)
     #expect(afterReset.opening == OpeningScreen() && afterReset.came())
 }

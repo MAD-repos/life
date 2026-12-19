@@ -192,7 +192,7 @@ public final class ThreadRequests {
         guard !restoredQueue, let cache else { return }
         guard var saved: QueuedAnswers = cache.loadJSON(Self.queuedKey, restored: &restoredQueue) else { return }
         for entry in queued.entries {
-            guard let client = entry.clientID else { return }
+            guard let client = entry.clientID else { continue }
             saved.add(entry.request, key: entry.key, origin: entry.origin, clientID: client, at: entry.at)
         }
         queued = saved
@@ -622,8 +622,13 @@ extension ReadCache {
     internal func loadJSON<T: Decodable>(_ key: String, restored: inout Bool) -> T? {
         switch loadForMigration(key) {
         case .missing: restored = true
-        case .unavailable, .unreadable: break
-        case let .loaded(text, _): return try? JSONDecoder.json().decode(T.self, from: Data(text.utf8))
+        // Locked before first unlock: keep the file authoritative and try again once it opens.
+        case .unavailable: break
+        // A file no build can read again (a changed shape, a cut-off write) counts as none, or nothing saves again.
+        case .unreadable: restored = true
+        case let .loaded(text, _):
+            restored = true
+            return try? JSONDecoder.json().decode(T.self, from: Data(text.utf8))
         }
         return nil
     }

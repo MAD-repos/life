@@ -937,3 +937,14 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     #expect(cards.askOnAMatter(matter)?.isAnswerable == true)
     #expect(cards.ask(matter) == nil)
 }
+
+/// Regression: queued answers no build can decode count as none, so the next answer taken offline is still kept.
+@MainActor @Test func undecodableQueuedAnswersStillKeepTheNextOne() {
+    let kept = cache()
+    kept.store(#"{"entries":"cut off"#, key: "queued_answers")
+    let loopback = testURL("http://127.0.0.1:4242")
+    let first = ThreadRequests(cache: kept)
+    #expect(first.queued.entries.isEmpty)
+    first.queue(AnswerRequest(ref: "card", options: ["done"]), origin: loopback, clientID: "client-a", at: at)
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["card"])
+}
