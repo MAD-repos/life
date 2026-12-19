@@ -1,7 +1,7 @@
 // What callers outside `models/` need of the providers (who Claude Code is signed in as, Codex's home and switches, the
 // OpenRouter route the replay's outside agents run on): the one door to `models/providers/` and `providers/api-routes.ts` from outside `models/`.
 // biome-ignore lint/performance/noBarrelFile: the one door to the providers from outside models/ (scripts/gates/imports.test.ts).
-export { piRouteOf } from "./providers/api-engines";
+export { missingFirstRouteKeyOf, piRouteOf } from "./providers/api-engines";
 export {
   MAX_TOKENS,
   type RouterSpent,

@@ -5,10 +5,7 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
-import {
-  ROUTERS,
-  routesOf,
-} from "@life/server/src/models/providers/api-routes";
+import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
 import { z } from "zod";
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with {
   type: "json",
@@ -305,15 +302,11 @@ export const primaryRouteProblemOf = (
   llm: { engine: string; model: string },
   env: Record<string, string | undefined> = Bun.env
 ): string | undefined => {
-  if (!Object.hasOwn(ROUTERS, llm.engine)) {
-    return undefined; // claude, codex: no routers to fall back through
+  const missing = missingFirstRouteKeyOf(llm, env);
+  if (!missing) {
+    return undefined; // claude, codex, or the key is set
   }
-  const [first] = routesOf(llm.model, llm.engine);
-  if (!first || env[ROUTERS[first.router].key]?.trim()) {
-    return undefined;
-  }
-  const { key } = ROUTERS[first.router];
-  return `${llm.engine}'s first route (${first.router}) needs ${key}, which this process lacks, so calls would answer from a fallback host. Put it in this checkout's .env (a worktree has none) or export it, then run again.`;
+  return `${llm.engine}'s first route (${missing.router}) needs ${missing.key}, which this process lacks, so calls would answer from a fallback host. Put it in this checkout's .env (a worktree has none) or export it, then run again.`;
 };
 
 export function receiptProblemsOf(
