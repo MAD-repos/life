@@ -11,6 +11,7 @@ import {
   evaluateStage,
   jsonDigest,
   planStageCalls,
+  primaryRouteProblemOf,
   readPromptVersions,
   readStageSystem,
   receiptCodeDigest,
@@ -274,6 +275,52 @@ test("receipt validator rejects replay, zero/missing calls, stale composition/in
       }
     )
   ).not.toEqual([]);
+});
+
+test("a receipt names every router:host its calls were answered on, so a fallback shows", () => {
+  const routed = (row: ReturnType<typeof receiptFixture>) => {
+    // Keys in the schema's (alphabetical) order, as a parsed live call has them.
+    const log = { ...row.call.log, host: "Refuseless", router: "allmodels" };
+    row.call.log = Object.fromEntries(
+      Object.entries(log).toSorted(([x], [y]) => x.localeCompare(y))
+    ) as typeof log;
+    row.receipt.outputsSha256 = jsonDigest(row.calls);
+    return row;
+  };
+  const honest = routed(receiptFixture());
+  Object.assign(honest.receipt, { routes: ["allmodels:Refuseless"] });
+  expect(honest.problems()).toEqual([]);
+  // A receipt that hides or misnames the host its calls used is refused.
+  expect(routed(receiptFixture()).problems()).not.toEqual([]);
+  const misnamed = routed(receiptFixture());
+  Object.assign(misnamed.receipt, { routes: ["openrouter:DeepInfra"] });
+  expect(misnamed.problems()).not.toEqual([]);
+});
+
+test("a live case run refuses to start when the engine's first router has no key", () => {
+  const llm = {
+    engine: "openrouter",
+    model:
+      "openrouter:deepseek/deepseek-v4.1-flash@deepinfra/fp8=low allmodels:deepseek/x@refuseless=high",
+  };
+  expect(primaryRouteProblemOf(llm, { ALLMODELS_API_KEY: "k" })).toContain(
+    "needs OPENROUTER_API_KEY"
+  );
+  expect(primaryRouteProblemOf(llm, { OPENROUTER_API_KEY: " " })).toContain(
+    "needs OPENROUTER_API_KEY"
+  );
+  expect(
+    primaryRouteProblemOf(llm, { OPENROUTER_API_KEY: "k" })
+  ).toBeUndefined();
+  expect(
+    primaryRouteProblemOf(
+      { engine: "allmodels", model: "deepseek/x@refuseless" },
+      {}
+    )
+  ).toContain("needs ALLMODELS_API_KEY");
+  expect(
+    primaryRouteProblemOf({ engine: "claude", model: "sonnet" }, {})
+  ).toBeUndefined();
 });
 
 const BASE_RECEIPT_FILES: Record<string, string> = {

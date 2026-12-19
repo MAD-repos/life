@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
+import {
+  ROUTERS,
+  routesOf,
+} from "@life/server/src/models/providers/api-routes";
 import { z } from "zod";
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with {
   type: "json",
@@ -69,11 +73,14 @@ const CaseCall = z
     log: z
       .object({
         engine: z.string().min(1),
+        // An API engine's router and the host that answered (`model.run`): a fallback shows here.
+        host: z.string().optional(),
         input: z.number().nonnegative(),
         model: z.string().min(1),
         ok: z.literal(true),
         output: z.number().positive(),
         prompt: z.string(),
+        router: z.string().optional(),
         run: z.string(),
       })
       .strict(),
@@ -104,6 +111,7 @@ const Receipt = z
     outputsSha256: z.string(),
     promptSha256: z.string(),
     realCalls: z.number().int().positive(),
+    routes: z.array(z.string()).optional(),
   })
   .strict();
 export type CaseCall = z.infer<typeof CaseCall>;
@@ -272,8 +280,40 @@ function resultOf(
     outputsSha256: jsonDigest(calls),
     promptSha256: sha256Hex(text),
     realCalls: mode === "live" ? calls.length : 0,
+    routes: routesUsedOf(calls),
   };
 }
+
+/** Every `router:host` the calls were answered on, sorted; undefined for an engine without routers. */
+const routesUsedOf = (calls: CaseCall[]): string[] | undefined => {
+  const used = [
+    ...new Set(
+      calls.flatMap(({ log }) =>
+        log.router ? [`${log.router}:${log.host ?? ""}`] : []
+      )
+    ),
+  ].toSorted((a, b) => a.localeCompare(b));
+  return used.length > 0 ? used : undefined;
+};
+
+/**
+ * Why a live case run would not reach the engine's first route: an API engine skips a router whose key is missing and
+ * answers from the next, so cases would grade the fallback model.
+ */
+export const primaryRouteProblemOf = (
+  llm: { engine: string; model: string },
+  env: Record<string, string | undefined> = Bun.env
+): string | undefined => {
+  if (!Object.hasOwn(ROUTERS, llm.engine)) {
+    return undefined; // claude, codex: no routers to fall back through
+  }
+  const [first] = routesOf(llm.model, llm.engine);
+  if (!first || env[ROUTERS[first.router].key]?.trim()) {
+    return undefined;
+  }
+  const { key } = ROUTERS[first.router];
+  return `${llm.engine}'s first route (${first.router}) needs ${key}, which this process lacks, so calls would answer from a fallback host. Put it in this checkout's .env (a worktree has none) or export it, then run again.`;
+};
 
 export function receiptProblemsOf(
   file: string,
@@ -672,6 +712,10 @@ async function evaluateCase(
   }
   const log = {
     engine: llm.engine,
+    ...(typeof line?.router === "string" && {
+      host: typeof line.host === "string" ? line.host : "",
+      router: line.router,
+    }),
     input: Number(tokens?.input ?? 0),
     model: llm.model,
     ok: true as const,
@@ -723,6 +767,12 @@ export async function evaluateStage(
   const [file] = files;
   if (!file) {
     throw new Error("no prompt");
+  }
+  const routeProblem = transport
+    ? undefined
+    : primaryRouteProblemOf(llmFor("main"));
+  if (routeProblem) {
+    throw new Error(routeProblem);
   }
   const calls: CaseCall[] = [];
   for (const item of fixture.cases) {
@@ -856,7 +906,7 @@ if (import.meta.main) {
     }
     const receipt = await evaluateStage(values.stage);
     console.log(
-      `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model})`
+      `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model}${receipt.routes ? ` on ${receipt.routes.join(", ")}` : ""})`
     );
   }
 }
