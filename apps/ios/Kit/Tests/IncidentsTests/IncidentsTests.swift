@@ -84,7 +84,8 @@ private let t0 = Date(timeIntervalSince1970: 1_750_000_000)
         #expect(reducer.reduce(many, phoneFreeBytes: nil).isEmpty)
         #expect(reducer.reduce(many, phoneFreeBytes: nil, pagesWaitingOnOwner: true).isEmpty, "caught up, still open")
         #expect(reducer.reduce(CaptureStatus(), phoneFreeBytes: nil).isEmpty, "a fresh launch is no resolution")
-        #expect(reducer.reduce(many, phoneFreeBytes: nil, pagesWaitingOnOwner: false).isEmpty, "until drops are shown")
+        #expect(
+            reducer.reduce(many, phoneFreeBytes: nil, pagesWaitingOnOwner: false).isEmpty, "the status still names one")
         let resolved = status { $0.sync = .caughtUp(at: t0) }
         #expect(reducer.reduce(resolved, phoneFreeBytes: nil, pagesWaitingOnOwner: false) == [.clear(.integrity)])
         var relaunched = try JSONDecoder().decode(IncidentReducer.self, from: JSONEncoder().encode(reducer))
