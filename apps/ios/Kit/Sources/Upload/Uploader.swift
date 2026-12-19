@@ -549,11 +549,10 @@ public actor Uploader {
             [.text(deviceID), .int(Int64(state.nextPage)), state.heardThrough.map { .int($0.millis) } ?? .null])
     }
 
-    /// Forward-only. Append a new entry for every schema change; never edit a shipped one. Versions 2 to 5 were steps
-    /// a fresh install never needs (pilot phones are all at 5): their slots stay as no-ops so a file at 5 runs nothing.
+    /// Forward-only. Append a new entry for every schema change; never edit a shipped one. Versions 2 to 4 were steps
+    /// a fresh install never needs: their slots stay as no-ops so a file past them runs nothing again.
     static let migrations = [
         // `backup`: what the raw backup sent, by kind (`pack`, `snapshot`) and name (`Uploader+Backup.swift`).
-        // `pending_presses`: live short presses waiting for accelerated upload and server notification.
         """
         CREATE TABLE sources (
             source_id TEXT PRIMARY KEY,
@@ -569,6 +568,10 @@ public actor Uploader {
             at_ms INTEGER NOT NULL,
             PRIMARY KEY (kind, name)
         ) WITHOUT ROWID;
+        """,
+        "", "", "",
+        // Live short presses waiting for accelerated upload and server notification.
+        """
         CREATE TABLE pending_presses (
             source_id TEXT NOT NULL,
             id TEXT NOT NULL,
@@ -577,7 +580,6 @@ public actor Uploader {
             PRIMARY KEY (source_id, id)
         ) WITHOUT ROWID;
         """,
-        "", "", "", "",
     ]
 }
 

@@ -39,7 +39,7 @@ final class SyncStore {
     private(set) var generation = 0
     /// Blocks or maps the server doesn't have yet; `nil` before the cutover.
     private(set) var uploads: UploadStatus?
-    /// Raw packs and old jobs' audio the bucket doesn't have yet (`Uploader.backUp`).
+    /// Raw packs and snapshots the server doesn't have yet (`Uploader.backUp`).
     private(set) var backup: Uploader.BackupStatus?
     /// The owner's edits not accepted yet, and the refused ones.
     private(set) var pending = PendingEdits([])
