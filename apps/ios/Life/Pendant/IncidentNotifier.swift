@@ -112,7 +112,9 @@ final class IncidentNotifier: NSObject {
         let effects = reducer.reduce(
             status, phoneFreeBytes: phoneFreeBytes, settings: Settings.shared.alerts,
             pagesWaitingOnOwner: pagesWaitingOnOwner)
-        if !effects.isEmpty { defaults.set(try? JSONEncoder().encode(reducer), forKey: Self.stateKey) }
+        if !effects.isEmpty {
+            do { defaults.set(try JSONEncoder().encode(reducer), forKey: Self.stateKey) } catch { _ = report(error) }
+        }
         let before = changes
         let changeEffects = changes.reduce(status, now: .now)
         if changes != before { defaults.set(try? JSONEncoder().encode(changes), forKey: Self.changesKey) }
