@@ -2,6 +2,7 @@ import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { modelOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
@@ -55,7 +56,7 @@ export function sessionTitleOf(
   }
   const cut =
     matter.length > MATTER_TITLE_MAX
-      ? `${matter.slice(0, MATTER_TITLE_MAX - 1).trimEnd()}…`
+      ? `${sliceWellFormedOf(matter, MATTER_TITLE_MAX - 1).trimEnd()}…`
       : matter;
   return `${base} · ${cut}`;
 }

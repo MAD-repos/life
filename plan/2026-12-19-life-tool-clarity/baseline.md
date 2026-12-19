@@ -364,7 +364,7 @@ Source: [Answer blocks](../../apps/server/src/wire/answer-blocks.ts#L51).
 
 I'd concentrate on five things, in this order.
 
-### P0. Make Life's capabilities immediately obvious
+## P0. Make Life's capabilities immediately obvious
 
 Every agent should understand from the beginning:
 
@@ -379,7 +379,7 @@ Every agent should understand from the beginning:
 
 Short, always-on context. No prescribed investigation sequence.
 
-### P1. Radically simplify tool descriptions
+## P1. Radically simplify tool descriptions
 
 Every tool description should primarily answer three questions.
 
@@ -389,19 +389,19 @@ Every tool description should primarily answer three questions.
 
 Parameter definitions belong in schemas. Complex examples and uncommon capabilities belong in discoverable documentation. Enforcement belongs in code.
 
-### P2. Eliminate unnecessary coordination machinery
+## P2. Eliminate unnecessary coordination machinery
 
 Evaluate the nine collaboration tools individually against native T3.
 
 Keep the functionality that adds durable Life responsibilities. Delete redundant orchestration wherever T3 already handles it.
 
-### P3. Make human interaction a first-class capability
+## P3. Make human interaction a first-class capability
 
 The agent should discover `submit_request_for_owner` as easily as it discovers `request_user_input` in T3.
 
 It should immediately understand the breadth of things it can request from you, without reading a miniature constitution.
 
-### P4. Expose relevant state more naturally
+## P4. Expose relevant state more naturally
 
 An intelligent agent should know what is happening around it. The current context should make it easy to understand existing Matters, related work, pending decisions, previous commitments and recent developments.
 
