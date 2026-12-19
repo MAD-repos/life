@@ -230,7 +230,7 @@ public actor SourceStore: PageSink {
             stop: """
                 SELECT MIN(page_index) FROM incidents
                 WHERE device_id = ?1 AND page_index >= ?2 AND resolved_at IS NULL
-                AND kind IN ('replayConflict', 'checksumMismatch')
+                AND kind NOT IN ('unreadablePage', 'encryptedAudio', 'undecodablePage')
                 """)
     }
 
@@ -240,7 +240,7 @@ public actor SourceStore: PageSink {
 
     private static let heldPages = """
         UNION SELECT page_index FROM incidents WHERE device_id = ?1 AND page_index >= ?2
-        AND resolved_at IS NULL AND kind IN ('encryptedAudio', 'undecodablePage') AND evidence IS NOT NULL
+        AND resolved_at IS NULL AND kind IN ('encryptedAudio', 'undecodablePage')
         """
 
     public func newestIndex(deviceID: String, in life: FlashLife) throws -> UInt64? {

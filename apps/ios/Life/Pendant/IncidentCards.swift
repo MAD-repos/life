@@ -146,7 +146,7 @@ private struct IncidentCard: View {
         case .encryptedAudio:
             "Another app turned on audio encryption, so Life can’t play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .undecodablePage:
-            "Life couldn’t decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
+            "Life couldn’t decode \(these) (\(incident.detail)). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .unreadablePage:
             pages == 1
                 ? "Its audio can’t be recovered: \(incident.detail). It’s a marked gap in your recordings, its raw bytes are kept on this iPhone, and sync moved on."

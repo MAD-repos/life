@@ -58,13 +58,12 @@ public enum PersistOutcome: Sendable, Equatable {
     case indexReused
 }
 
-/// Why a page that arrived is kept on the Pendant instead of stored: it holds the ACK until the owner accepts it as a
-/// gap.
+/// Why a page that arrived is held instead of stored: its raw bytes are kept as an incident's evidence, the ACK passes
+/// it, and its card stays open until the owner accepts it as a gap.
 public enum HeldReason: Sendable, Equatable {
     /// Audio another host encrypted, which we can't decrypt.
     case encrypted
-    /// A page this app can't decode, or one without a timestamp: a decoder bug or a new firmware format. A later app
-    /// may read it, so it stays on the Pendant.
+    /// A page this app can't decode, or one without a timestamp: a decoder bug or a new firmware format.
     case undecodable(detail: String)
 
     /// The gap it becomes once the owner accepts it.

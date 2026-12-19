@@ -140,7 +140,8 @@ public struct Heartbeat: Codable, Sendable, Equatable {
             batteryPercent: status.batteryPercent?.value, charging: status.charging?.value.caseName,
             freePages: status.storage?.value.freePages, totalPages: status.storage?.value.totalPages)
         self.phone = phone
-        incidents = status.incidents.map(\.caseName).sorted()
+        // One name per kind: held pages no longer fill the Pendant, so their incidents can run to thousands.
+        incidents = Set(status.incidents.map(\.caseName)).sorted()
         droppedMessages = status.droppedMessages
         let recent = wakeLog.wakes.filter { now.timeIntervalSince($0.start) <= 24 * 3600 }
         wakes = Wakes(

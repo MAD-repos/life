@@ -273,7 +273,7 @@ extension DrainCoordinator {
         if finished == true { await finish(generation, id) }
     }
 
-    /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it on the Pendant.
+    /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it.
     func settle(_ page: StorageBuffer, base: UInt64, kind: DeviceKind) async throws -> Settled {
         let key = PageKey(deviceID: deviceIDs(kind), index: base + page.index)
         // The Pendant says the audio is gone. A page already stored stays kept: the Pendant re-sent one it had cleared
@@ -283,7 +283,7 @@ extension DrainCoordinator {
             return try await sink.recordGap(key, reason: reason, evidence: page.raw)
                 ? .gap(page.index, reason) : .kept(page.index, stored: nil)
         }
-        // Audio we can't use yet stays on the Pendant until the owner accepts it as a gap.
+        // Audio we can't use yet is kept as its incident's evidence until the owner accepts it as a gap.
         func hold(_ reason: HeldReason) async throws -> Settled {
             try await sink.recordHeld(key, reason: reason, evidence: page.raw)
                 ? .gap(page.index, reason.gap) : .held(page.index, reason)

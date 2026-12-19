@@ -140,7 +140,7 @@ there: sync follows the Pendant's own events.
   saved, the phone counts that status's backlog again, so heard-through follows each status without another one.
   While a backlog is still on the Pendant, heard-through runs to the last page of the unbroken run the phone saved,
   less 3 s (`docs/voice/processing.md`), so speech goes up as it arrives, never only after the whole backlog. Held pages
-  inside that run count as on the phone, so a held page repaired later lands below heard-through: the uploader
+  inside that run count as on the phone, so a held page repaired later (a readable re-send before its ACK) lands below heard-through: the uploader
   rewinds to send it (`Uploader`), and its fragment arrives late, never lost.
   So audio follows each detector stretch either way.
 - **Foreground fallback.** While the app is in the foreground it runs a cycle every 5 minutes, in case an event was
