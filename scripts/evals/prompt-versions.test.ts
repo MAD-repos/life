@@ -355,7 +355,9 @@ describe("a version pointer edit", (): void => {
       async (stage, f, item) =>
         `${await readStageSystem(stage, f, item)} A real text change.`
     );
-    expect(problems.length).toBe(STAGES["owner-request-rules"]?.cases.length);
+    expect(problems.length).toBe(
+      STAGES["owner-request-rules"]?.cases.length ?? -1
+    );
     expect(problems[0]).toContain("stale live receipt");
   });
 });
