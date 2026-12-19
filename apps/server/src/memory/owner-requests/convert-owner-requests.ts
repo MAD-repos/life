@@ -4,6 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { isAppState, isOwnLife } from "../../core/platform";
 import { commitMemory } from "../store/commit-memory";
 import { locked } from "../store/memory-lock";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
@@ -80,6 +81,12 @@ export const convertOwnerRequests = async (
   } = {}
 ) => {
   const file = o.file ?? OWNER_REQUESTS;
+  // His own cards' writers take the app's lock: a checkout's own state folder would hold a lock nobody else takes.
+  if (o.file === undefined && isOwnLife() && !isAppState(LIFE_STATE_DIR)) {
+    throw new Error(
+      "run it with LIFE_STATE_DIR set to Life.app's state folder, so the app's card writers wait for it"
+    );
+  }
   return await locked(() =>
     inOwnerRequestsTurn(async () => {
       const before = await readFile(file, "utf8").catch(() => null);

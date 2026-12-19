@@ -43,11 +43,10 @@ export function rateOffersOf(
     .toSorted((a, b) => (a.answer?.at ?? "").localeCompare(b.answer?.at ?? ""));
   for (const d of answered) {
     const day = localDate(d.answer?.at ?? d.at);
-    if (days.has(day)) {
-      continue;
+    if (!days.has(day)) {
+      days.add(day);
+      offers.set(d.id, d.rated);
     }
-    days.add(day);
-    offers.set(d.id, d.rated);
   }
   return offers;
 }
