@@ -43,12 +43,14 @@ it("the quiet line: the agent tool server's set_assignment_wake_conditions and r
     doing: "Sorting the 2023 recipes",
     eta,
   });
-  // A wait refused (too soon) writes no line.
-  await callAgentToolOf(t, id, "set_assignment_wake_conditions", {
-    ...wait,
-    doing: "Refused",
-    until: ahead(1000),
-  });
+  // A wait refused (`until` already past; a wait has no floor, the owner's ruling of 19 Dec 2026) writes no line.
+  expect(
+    await callAgentToolOf(t, id, "set_assignment_wake_conditions", {
+      ...wait,
+      doing: "Refused",
+      until: ahead(-1000),
+    })
+  ).toContain("until must be in the future");
   // An eta alone is refused, never dropped: nothing is written.
   expect(
     await callAgentToolOf(t, id, "replace_matter_work_notes", {
