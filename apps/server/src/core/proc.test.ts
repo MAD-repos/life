@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { exec, firstLine, killGroup } from "./proc";
+import { exec, execOk, firstLine, killGroup, TimedOut } from "./proc";
 
 test("firstLine: stdin stays open until a whole line passes, then the server is killed; an exit is none", async () => {
   // Answers only after its input, in two writes: a half line must not pass.
@@ -78,3 +78,13 @@ test.skipIf(process.platform === "win32")(
     expect(await goneSoon(Number(left.stdout.trim()))).toBe(true);
   }
 );
+
+// Audit 07 #3: a write killed at its timeout may still land, so it is told apart from a refusal.
+test("execOk throws TimedOut for a program killed at its timeout, a plain Error for one that failed", async () => {
+  await expect(execOk(["sleep", "5"], { timeout: 100 })).rejects.toBeInstanceOf(
+    TimedOut
+  );
+  const failed = await execOk(["false"]).catch((e: Error) => e);
+  expect(failed).toBeInstanceOf(Error);
+  expect(failed).not.toBeInstanceOf(TimedOut);
+});

@@ -457,10 +457,20 @@ export function joinInvitedPortals(
     deps.join(room).catch((e) => {
       joined.delete(room);
       log("run.error", { ...errorOf(e), step: "chat-sync.join" });
-      recordPortalJoinProof(
-        { kind: "fail", why: `chat-sync join failed: ${(e as Error).message}` },
-        deps.portalJoins
-      );
+      try {
+        recordPortalJoinProof(
+          {
+            kind: "fail",
+            why: `chat-sync join failed: ${(e as Error).message}`,
+          },
+          deps.portalJoins
+        );
+      } catch (closing) {
+        log("run.error", {
+          ...errorOf(closing as Error),
+          step: "chat-sync.join-close",
+        });
+      }
     });
   }
 }

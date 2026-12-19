@@ -36,7 +36,7 @@ import { actFailedReport, sendReport } from "../outputs/report";
 
 // What Life does outside itself on the owner's clear request: each change to his items in the actions backend (Apple
 // Reminders or Google Tasks, `backend.ts`) is one `changeTodoItem`, which decides it, has `write` make it, records it as a ledger entry
-// (memory/ledger.jsonl) and tells him by email when it failed. Nothing here reads his words: the callers (the CLI, the
+// (memory/ledger.jsonl) and hands a failure back to its caller (by email to him only for his own matter taps). Nothing here reads his words: the callers (the CLI, the
 // connector) decide that he asked.
 
 export const entryId = (ref: string, kind: string, title: string) =>
