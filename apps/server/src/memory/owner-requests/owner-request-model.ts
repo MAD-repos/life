@@ -279,7 +279,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
                   ? saidOfLine(firstLine, c.people, c.titles)
                   : saidOfQuote(first.quote, first.day),
                 subject: null,
-                title: `${LIFE_OWNER_REQUESTS["new matter"].title}: ${v.name}`,
+                // The matter's own name, drawn as is: its group says it is a new one.
+                title: v.name,
               },
               day: first.day,
               quote: stepQuoteOf(

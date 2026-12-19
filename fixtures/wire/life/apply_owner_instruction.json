@@ -1,13 +1,13 @@
 {
   "closed": [],
   "line": {
-    "said": "Keep quiet",
-    "scope": "all",
-    "text": "Keep quiet",
-    "via": "tap",
     "at": "2026-11-18T10:00:00.000Z",
     "id": "ins_000000000001",
     "schemaVersion": 2,
+    "scope": "all",
+    "text": "Keep quiet",
+    "said": "Keep quiet",
+    "via": "tap",
     "effect": {
       "about": "all",
       "kind": "quiet"

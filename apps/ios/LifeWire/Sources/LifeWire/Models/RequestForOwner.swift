@@ -982,13 +982,16 @@ extension RequestForOwner {
         return applicable.filter { !isDrop($0, isDraft: isDraft) } + applicable.filter { isDrop($0, isDraft: isDraft) }
     }
 
+    /// It asks him to pay: it needs an amount or an account (Life's `isPaymentOf`, which a chat page's draft carries).
+    public var isPayment: Bool { needs?.contains { [.amount, .account].contains($0.kind) } == true }
+
     /// Plain consequence line built strictly from wire fields (`option.closes`, `role == .takeOver` / `takesOver`,
     /// `askAgainAt`) plus the invariant debt notice. Returns `nil` when wire data is absent so missing slots stay
     /// hidden and nothing is guessed from option labels (SHARED-RULES §2, §4, §11).
     public func effect(for option: Option, now: Date = .now) -> String? {
         Self.effect(
             of: option, isNoReply: isNoReplyNeeded(option), isTakeOver: draft != nil && option.isTakeOver,
-            isDrop: isDrop(option), isDebt: needs?.contains { [.amount, .account].contains($0.kind) } == true,
+            isDrop: isDrop(option), isDebt: isPayment,
             desktopSurface: desktopSurface, askAgainAt: askAgainAt, now: now)
     }
 

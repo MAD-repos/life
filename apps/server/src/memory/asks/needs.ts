@@ -437,6 +437,10 @@ export const accessOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"access"> => n.kind === "access");
 
 /** The amount a card's payment is looked for by: its one `amount` need. */
+/** Whether a card asks him to pay: it needs an amount or an account (the phone's debt line, its payee). Pure. */
+export const isPaymentOf = (needs: readonly RequestNeed[] = []) =>
+  needs.some((n) => n.kind === "amount" || n.kind === "account");
+
 export const amountOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"amount"> => n.kind === "amount");
 

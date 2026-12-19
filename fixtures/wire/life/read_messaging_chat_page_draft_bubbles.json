@@ -77,6 +77,7 @@
       },
       "edits": null,
       "isRevisable": true,
+      "isPayment": false,
       "isRecipientGuessed": false,
       "handEditedAt": null,
       "matter": "mat_000000000001",

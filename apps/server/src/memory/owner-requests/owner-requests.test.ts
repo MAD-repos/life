@@ -465,7 +465,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       },
       since: null,
       subject: null,
-      title: "Life found a new matter: Boiler service",
+      title: "Boiler service",
     },
   ]);
   // Its last day is the 7th from its first step; it never outranks an agent's request.

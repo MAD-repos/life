@@ -3,6 +3,7 @@ import type { FilePart } from "../../core/chat-file-token";
 import { byInstant } from "../../core/clock";
 import { readMessagingSignals } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
+import { isPaymentOf } from "../../memory/asks/needs";
 import {
   chatMessagesShownOf,
   isChatMessageCut,
@@ -624,6 +625,8 @@ const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
           edits: card.edits ?? null,
           // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
           isRevisable: isRevisableOf(card),
+          // A payment's Drop says the debt stays owed, as on its card (`isPaymentOf`).
+          isPayment: isPaymentOf(card.needs),
           // Life only guesses who it goes to: the page shows "~ " before the name, as the card and matter pages do.
           isRecipientGuessed: card.draft
             ? isDraftRecipientGuessOf(fold.people, card.draft)
