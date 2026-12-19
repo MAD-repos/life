@@ -1,9 +1,12 @@
-import { describe, expect, it, setSystemTime } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import { rm } from "node:fs/promises";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { seeding, setup } from "../test-support/test-agent-service";
@@ -81,6 +84,12 @@ const setupHeldAssignment = async (
 };
 
 describe("assignment held-card withdrawal (babysit-2026-12-13-withdraw-held-cards)", () => {
+  // Its seeded matters and cards would otherwise reach later files' open-request reads as "your move" items.
+  afterEach(async () => {
+    await rm(OWNER_REQUESTS, { force: true });
+    await rm(MATTER_LOG, { force: true });
+  });
+
   it("withdraws held cards on withdrawOpenRequests and agent submitAgentRequest withdraw", async () => {
     setSystemTime(NOW);
     try {
