@@ -21,14 +21,11 @@ import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { insertAgent, openAssignment, register } from "./assignment-writes";
 
-// The agent service's standing roles (the main and Siri sessions): the one place its agent is found, or registered by the
+// The agent service's standing role (the main session): the one place its agent is found, or registered by the
 // agent service itself from its start (`standUp`); one at most, never a second while one is active or stopped.
 
 /** A worker's brief when the agent service registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
 export const readWorkerBrief = () => briefText("worker-brief.v1");
-
-/** The Siri session's brief (`prompts/siri-session.v1.md`), its whole standing rules: it reads, and answers in words Siri speaks. */
-export const readSiriBrief = () => briefText("siri-session.v1");
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: AgentService["db"], role: AgentRole) {

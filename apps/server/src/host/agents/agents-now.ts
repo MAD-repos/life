@@ -127,7 +127,7 @@ export interface AgentNow {
   notes: string;
   /** Why its first turn never began, when it did not (it was ended). */
   notStarted: string | null;
-  /** Its model's options, by T3's ids, as its turns run them (`runSelectionOf`: the main and Siri sessions' quick reasoning too); none: the model's defaults. */
+  /** Its model's options, by T3's ids, as its turns run them (`runSelectionOf`: the main session's quick reasoning too); none: the model's defaults. */
   options: SelectionOption[] | null;
   /** How it ended, when it did. */
   outcome: string | null;

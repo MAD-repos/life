@@ -162,7 +162,7 @@ function wireThreadEntryOf(
         ? e.askKey
         : undefined,
     at: e.asked_at,
-    canContinue: (isInterrupted(e.error) && !e.isSiriAsk) || undefined,
+    canContinue: isInterrupted(e.error) || undefined,
     error: e.error,
     files: e.files,
     follows: e.follows,

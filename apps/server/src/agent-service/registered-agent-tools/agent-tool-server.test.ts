@@ -886,6 +886,7 @@ const ROLE_TOOL_SERVERS = {
       "answer_assignment_question",
       "change_setting",
       "create_matter",
+      "end_matter_steps",
       "finish_assignment",
       "read_agent_turn_context",
       "read_assignment_origin_conversation",

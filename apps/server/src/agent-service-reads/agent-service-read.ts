@@ -605,20 +605,18 @@ export function agentSelectionOf(
   }) as AgentSelection;
 }
 
-/** The reasoning the main and Siri sessions run at when nothing he set names one (`withReasoningOf`). */
+/** The reasoning the main session runs at when nothing he set names one (`withReasoningOf`). */
 const QUICK_REASONING = "low";
 
 /**
- * What a turn of agent `a` runs on: its selection (`agentSelectionOf`), the main and Siri sessions kept quick at `low`
+ * What a turn of agent `a` runs on: its selection (`agentSelectionOf`), the main session kept quick at `low`
  * reasoning when nothing he set names one and T3 offers it (case main-session-quick). Shown as it runs.
  */
 export function runSelectionOf(
   a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
 ): AgentSelection {
   const own = agentSelectionOf(a);
-  return a.role === "main" || a.role === "siri"
-    ? withReasoningOf(own, QUICK_REASONING)
-    : own;
+  return a.role === "main" ? withReasoningOf(own, QUICK_REASONING) : own;
 }
 
 /** What a turn of agent `a` runs on, as the price table names it (`core/prices.ts`): `<instance>:<model>`, `default` for the instance's own. */

@@ -4,6 +4,7 @@ import {
   isRetiredRuntime,
   RETIRED_RUNTIME_INSTANCES,
 } from "../../agent-service-reads/retired-runtimes";
+import { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { log } from "../../core/log";
@@ -100,6 +101,10 @@ export function agentSelectionSettingsOf(raw: Record<string, unknown>): {
       : selectionOf("defaultRuntime", defaultRuntime);
   const roleSelections = Object.fromEntries(
     Object.entries(roleRuntimes).flatMap(([role, name]) => {
+      // A retired role (`siri`, the owner's ruling of 19 Dec 2026) has no selection left to keep.
+      if (!AgentRole.safeParse(role).success) {
+        return [];
+      }
       const s = selectionOf(`roleRuntimes.${role}`, name);
       return s ? [[role, s]] : [];
     })

@@ -259,6 +259,34 @@ export const STORE_STEPS: readonly StoreStep[] = [
     isBefore: (db) =>
       hasColumn(db, "agent", "effort") || hasTable(db, "runtime_fallback"),
   },
+  {
+    // Siri's asks go to the main session as his (the owner's ruling of 19 Dec 2026): the `siri` role is retired, its
+    // agent ended with its assignments and session; its thread entries stay his asks. Delete once run on his installations.
+    change: (db) => {
+      const at = clock().toISOString();
+      const siri = "select id from agent where role = 'siri'";
+      db.run(
+        `update assignment set closed_at = ?, outcome = 'siri role retired' where closed_at is null and agent_id in (${siri})`,
+        [at]
+      );
+      db.run(
+        `update session set ended_at = ?, why_ended = 'siri role retired' where ended_at is null and agent_id in (${siri})`,
+        [at]
+      );
+      db.run(
+        "update agent set status = 'ended', ended_at = ?, outcome = 'siri role retired', session = null, link = null where role = 'siri' and status in ('active', 'stopped')",
+        [at]
+      );
+      db.run("delete from role_runtime_seen where role = 'siri'");
+    },
+    id: "retire-siri",
+    isBefore: (db) =>
+      db
+        .query(
+          "select 1 from agent where role = 'siri' and status in ('active', 'stopped') union all select 1 from role_runtime_seen where role = 'siri' limit 1"
+        )
+        .get() !== null,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

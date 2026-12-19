@@ -39,14 +39,14 @@ export const registeredAgentTool = <S extends z.ZodObject>(
 ): RegisteredAgentTool<z.ZodObject> => def;
 
 /**
- * Which agent tool server agent `a` gets: its standing role's (the Siri session's lists nothing), a reader's on a turn of read-only power (`power`, its turn
+ * Which agent tool server agent `a` gets: its standing role's, a reader's on a turn of read-only power (`power`, its turn
  * credential's), else a worker's.
  */
 export const agentToolRoleOf = (
   a: AgentRow | null,
   power?: AgentPower
 ): AgentToolRole => {
-  if (a?.role === "main" || a?.role === "siri") {
+  if (a?.role === "main") {
     return a.role;
   }
   return power === "reads" ? "reader" : "worker";
@@ -67,13 +67,6 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
     requiresSaid: false,
     word: "agent",
     writesQuietLine: true,
-  },
-  siri: {
-    actsOnHisTurnOnly: true,
-    isHisRead: false,
-    requiresSaid: true,
-    word: "agent",
-    writesQuietLine: false,
   },
   worker: {
     actsOnHisTurnOnly: false,

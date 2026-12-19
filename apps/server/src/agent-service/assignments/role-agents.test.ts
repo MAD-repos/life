@@ -158,8 +158,8 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
-// Regression case main-session-quick: the main and Siri sessions kept their `low` default through the T3 selection.
-test("the main and Siri sessions run at low reasoning when nothing he set names one and T3 offers it; workers and his own pick never change", () => {
+// Regression case main-session-quick: the main session kept its `low` default through the T3 selection.
+test("the main session runs at low reasoning when nothing he set names one and T3 offers it; workers and his own pick never change", () => {
   const a = agentInRole(agentService.db, "main");
   if (!a) {
     throw new Error("no main session");

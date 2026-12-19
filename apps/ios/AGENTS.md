@@ -133,6 +133,6 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - Siri's tools (`Life/Siri/`, a trial, while `phone.siri` is on, its default) are thin: what goes to Life and what Siri says is Kit's
   `SiriLife`, the only part a test reaches. They need iOS 27.3, so the files compile only with that SDK or later (GitHub's
   older Xcode leaves them out), and Siri uses them only in a development-signed install, never an Ad Hoc one. Siri's model reads
-  every entity property and every error: add none that `SECURITY.md` doesn't list. Never a tool that sends, edits or deletes.
+  every entity property and every error: add none that `SECURITY.md` doesn't list. Every Siri tool requires the phone unlocked; Ask Life hands his words to the main session like the app's field (the owner's ruling of 19 Dec 2026); no tool sends, edits or deletes by itself.
 - A widget's `configurationDisplayName` and `description` take a literal or a `String`: an interpolated literal is
   formatted text, and WidgetKit traps on it when the extension launches.

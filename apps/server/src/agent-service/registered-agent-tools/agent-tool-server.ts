@@ -12,6 +12,7 @@ import {
 } from "../../core/agent-tool-wire";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { settings } from "../../core/settings";
 import {
   newTraceId,
   parseTraceId,
@@ -34,7 +35,6 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
-import { askSiriSession } from "../main-session/siri-session";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
@@ -62,6 +62,9 @@ import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 const BEARER = /^Bearer /;
 const READS_IDLE_S = 60;
 const MCP_IDLE_S = 130;
+
+/** What Siri says while his `phone.siri` setting is off: nothing is asked. */
+const SIRI_OFF = "Siri is off in Life's settings.";
 
 /** The main session's admission, built once (`keyRefusal` reads the key once): loopback `Host`, no `Origin`, the local key. */
 let admission: ReturnType<typeof localAdmission> | undefined;
@@ -121,17 +124,18 @@ async function mainSessionFetch(
       };
       const { matter, siri } = ask.data;
       say({
-        // Siri's go to the session that only reads. All other asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
-        answer: siri
-          ? await askSiriSession(agentService, ask.data)
-          : await askLife(
-              agentService,
-              matter
-                ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
-                : ask.data,
-              say,
-              left.signal
-            ),
+        // Every ask goes through Ask Life: on a matter screen, with files, or handed over by Siri (his words, his 19 Dec 2026 ruling).
+        answer:
+          siri && settings().phone?.siri === false
+            ? { kind: "error", what: SIRI_OFF }
+            : await askLife(
+                agentService,
+                matter
+                  ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
+                  : ask.data,
+                say,
+                left.signal
+              ),
         kind: "answer",
       });
       try {

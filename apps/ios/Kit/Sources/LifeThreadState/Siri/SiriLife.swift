@@ -9,8 +9,8 @@ public struct SiriPerson: Equatable, Sendable {
     public let standing: String?
 }
 
-/// Life as Siri reaches it on this phone (a trial, the owner's yes of 17 Dec 2026): a question, two things to keep, and
-/// the people he is close to. Every line it returns is one Siri may read aloud.
+/// Life as Siri reaches it on this phone (a trial, the owner's yes of 17 Dec 2026): his ask (Life's main session, as in the
+/// app, his ruling of 19 Dec 2026), two things to keep, and the people he is close to. Every line it returns is one Siri may read aloud.
 /// Privacy: Apple's software handles what goes in and out, its private cloud included. Only while `phone.siri` is on.
 public struct SiriLife: Sendable {
     /// Siri gives an intent 30 s; past this, Life's answer goes to the thread alone.
@@ -30,7 +30,7 @@ public struct SiriLife: Sendable {
 
     // MARK: Ask
 
-    /// Life's answer to `words`, as Siri gave them. `isHeard`, read when the answer comes: whether the pendant would
+    /// Life's answer to `words`, as Siri gave them; one taken into the turn already running is answered there, in Life. `isHeard`, read when the answer comes: whether the pendant would
     /// record Siri reading it, so it is kept for the thread.
     @preconcurrency
     public func ask(_ words: String, isHeard: @Sendable () async -> Bool) async -> String {
@@ -60,7 +60,9 @@ public struct SiriLife: Sendable {
             return first
         }
         switch answer {
-        case .reply(_, let text, _, _, _): return await isHeard() ? Self.answeredInLife : text
+        case .reply(_, let text, _, _, _):
+            if text.isEmpty { return Self.answeredInLife }  // a steered ask: the turn it joined answers in Life
+            return await isHeard() ? Self.answeredInLife : text
         case .error(let what, _, _): return what
         case .working, nil: return Self.stillOnIt
         }

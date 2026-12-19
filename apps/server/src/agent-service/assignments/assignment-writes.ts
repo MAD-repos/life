@@ -38,11 +38,15 @@ import {
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { matterWatchOf } from "../../memory/matters/matter-document";
+import { stepOfRef } from "../../memory/matters/matter-events";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import {
+  appendMatterEvent,
+  appendMatterEvents,
+} from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
 import { encode } from "../../memory/store/page-cursor";
@@ -117,6 +121,60 @@ const writeStoredMatterBody = (
   }
   return { ok: true };
 };
+
+/**
+ * Ends `steps` (ids or refs) of assignment `s`'s matter as done by its agent's work, citing `proof` (raw refs showing it):
+ * one `step_ended` each through the matter log's writer, which refuses an ending against his reopen. A step already
+ * ended is left as it is. What ended, and whether the matter closed with its last step; or why nothing was written.
+ */
+export function endStepsOfWork(
+  s: Pick<AssignmentRow, "matter_id">,
+  steps: readonly string[],
+  proof: readonly string[]
+):
+  | { error: string }
+  | { ended: string[]; isMatterClosed: boolean; refused?: string[] } {
+  const id = MatterId.safeParse(s.matter_id);
+  const m = id.success ? readMatterById(readMergedInto()(id.data)) : undefined;
+  if (!m) {
+    return { error: "Not done: this assignment works no matter." };
+  }
+  const found = steps.map((ref) => ({ ref, step: stepOfRef(m, ref) }));
+  const missing = found.filter((f) => !f.step).map((f) => f.ref);
+  if (missing.length > 0) {
+    return {
+      error: `Not done: ${m.id} has no step ${missing.join(", ")} (\`read_matter\` lists its steps).`,
+    };
+  }
+  const at = clock().toISOString();
+  const open = [
+    ...new Set(
+      found.flatMap((f) => (f.step?.ending ? [] : [f.step?.id ?? ""]))
+    ),
+  ];
+  const res = appendMatterEvents(
+    open.map((step) => ({
+      at,
+      by: "code" as const,
+      ending: "done" as const,
+      kind: "step_ended" as const,
+      matterId: m.id,
+      refs: proof.map((ref) => ({ at, ref })),
+      step,
+    }))
+  );
+  const refused = [...new Set(res.refused.map((r) => r.reason))];
+  if (res.events.length === 0 && refused.length > 0) {
+    return {
+      error: `Not done: the matter log refused it (${refused.join(", ")}); a step he reopened stays his.`,
+    };
+  }
+  return {
+    ended: res.events.flatMap((e) => (e.kind === "step_ended" ? [e.step] : [])),
+    isMatterClosed: res.matters.get(m.id)?.lifecycle === "closed",
+    ...(refused.length > 0 && { refused }),
+  };
+}
 
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";

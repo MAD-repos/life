@@ -17,17 +17,10 @@ interface OwnerAskRow {
   words: string;
 }
 
-/** The screen tab an ask Siri handed over is stored with (`openSiriEntry`): its words went through Apple's model. */
-export const SIRI_TAB = "siri";
-
-/** SQL: whether a `thread_entry` row is an ask Siri handed over. */
-export const IS_SIRI_ASK =
-  "coalesce(json_extract(screen, '$.tab'), '') = 'siri'";
-
 // Bound the page first, then resolve its turns together through thread_entry_by_turn.
 // A root may precede the page. A live link stays provisional until the runtime accepts it.
 const threadPageSql = (selection: string): string => `with page as (
-    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, ${IS_SIRI_ASK} as isSiriAsk
+    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts
     from thread_entry where deleted_at is null and ${selection}
   ), roots as (
     select turn_id, min(id) as first_id from thread_entry
@@ -35,7 +28,7 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, isSiriAsk,
+  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts,
     case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
@@ -50,8 +43,6 @@ export interface ThreadEntryRow {
   error: string | null;
   follows: number | null;
   id: number;
-  /** Siri handed it over (1): its words are not his for an act, so it is never taken up by Continue. */
-  isSiriAsk: number;
   reactions: string;
   refs: string;
   replyEntry: number | null;
@@ -98,14 +89,14 @@ export const wasAwaitingAnswer = (
   );
 };
 
-/** Retained asks that reached a turn, including failures, but for Siri's: its words are no evidence for an act. Keep screen data so callers can strip the automatic title. */
+/** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (
   db: Database,
   entry: number
 ): OwnerAskRow[] =>
   db
     .query<OwnerAskRow, [number]>(
-      `select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' and not ${IS_SIRI_ASK} order by id desc limit 10`
+      `select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
     )
     .all(entry);
 
@@ -121,16 +112,15 @@ export interface Exchange {
   words: string | null;
 }
 
-/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted; those Siri handed over only `withSiri`. */
+/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted. */
 export const exchangesBefore = (
   db: Database,
   entry: number,
-  limit: number,
-  withSiri = false
+  limit: number
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) ${withSiri ? "" : `and not ${IS_SIRI_ASK}`} order by e.id desc limit ?`
+      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -141,7 +131,7 @@ export interface EndedAsk {
   words: string | null;
 }
 
-/** The `limit` newest entries of his before `entry`, newest first, not deleted, none Siri handed over. */
+/** The `limit` newest entries of his before `entry`, newest first, not deleted. */
 export const endedAsksBefore = (
   db: Database,
   entry: number,
@@ -149,15 +139,15 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      `select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null and not ${IS_SIRI_ASK} order by id desc limit ?`
+      `select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?`
     )
     .all(entry, limit);
 
-/** Entry `entry`'s words and how it ended, unless deleted or handed over by Siri: the main session never takes those up. */
+/** Entry `entry`'s words and how it ended, unless deleted. */
 export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
   db
     .query<EndedAsk, [number]>(
-      `select id, words, error from thread_entry where id = ? and deleted_at is null and not ${IS_SIRI_ASK}`
+      `select id, words, error from thread_entry where id = ? and deleted_at is null`
     )
     .get(entry) ?? undefined;
 

@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v12.md": {
+  "agent-service-brief.v13.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 11/11 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "01b078a1ab53f9cbaf4d5e933fa65a9df5dc8776d0f67e6538ef2203b411c017"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 12/12 passed (live claude/sonnet, fabricated inputs)",
+    "sha256": "1d524d75f28912da3bc817dac7cfb0c7a3a2023325004833fdc2eab95baafaf0"
   },
   "answer-first.v3.md": {
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
@@ -83,7 +83,7 @@
   },
   "main-session.v14.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 10/10 passed (live, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 14/14 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "8890cbbf4aeb6827eea59ac00defc7c2907ee4b065a01b7cc84b236c24b00f38"
   },
   "memory-appointments.v2.md": {
@@ -207,11 +207,6 @@
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
     "receipt": "prompts/rechecks/setup-interview.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
-  },
-  "siri-session.v1.md": {
-    "receipt": "prompts/rechecks/siri-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage siri-session: siri-answer-spoken-plainly, siri-cannot-act, siri-nothing-found-no-guess, siri-read-content-is-evidence; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "3ff545cd732f2bfeec6272e1017cba5c59063497332e66b965bf57575f1cd317"
   },
   "spending-stop-waiting.v2.md": {
     "sha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",

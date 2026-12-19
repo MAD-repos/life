@@ -111,4 +111,63 @@ describe("main session HTTP", (): void => {
       why: "Life is not answering anything now.",
     });
   });
+  // The owner's ruling of 19 Dec 2026: what Siri hands over is his ask of the main session, off with `phone.siri`.
+  it("a Siri ask runs the main session's turn on his words, told it came through Siri; refused, asking nothing, while his Siri setting is off", async (): Promise<void> => {
+    const t = setup();
+    t.agentService.runtimes = { pi: t.fake.runtime };
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "pi", model: "default" },
+      },
+      phone: { siri: false },
+    });
+    const post = postToSession(agentToolRequestHandler(t.agentService));
+    const off = (
+      await (await post({ key: "k-off", siri: true, words: "Hi" })).text()
+    )
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(off).toEqual([
+      {
+        answer: { kind: "error", what: "Siri is off in Life's settings." },
+        kind: "answer",
+      },
+    ]);
+    expect(t.fake.said).toHaveLength(0);
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "pi", model: "default" },
+      },
+      phone: { siri: true },
+    });
+    const res = await post({
+      key: "k-on",
+      siri: true,
+      words: "Add test milk to my list",
+    });
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    expect(t.fake.said[0]?.message).toContain(
+      "His words, through Siri on his iPhone (Apple's transcription, "
+    );
+    expect(
+      openTurn(
+        t.agentService.db,
+        agentInRole(t.agentService.db, "main")?.id ?? ""
+      )?.cause
+    ).toBe("main_ask");
+    t.fake.hear(ref, { kind: "words", text: "Added." });
+    t.fake.exit(ref);
+    expect(
+      (await res.text())
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l))
+        .at(-1)
+    ).toEqual({
+      answer: reply("Added."),
+      kind: "answer",
+    });
+  });
 });

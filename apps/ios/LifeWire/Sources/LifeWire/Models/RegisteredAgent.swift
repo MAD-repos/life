@@ -91,7 +91,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
 
     public enum Role: String, UnknownTolerant, Sendable {
         case main
-        case siri
         case unknown
     }
 

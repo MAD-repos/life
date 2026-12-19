@@ -7,7 +7,6 @@ import {
   endedAskOf,
   endedAsksBefore,
   handedWorkOfEntry,
-  IS_SIRI_ASK,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
 import { clock, MIN } from "../../core/clock";
@@ -69,11 +68,11 @@ const lateOf = (wroteAt?: string) => {
 const matterLineOf = (id: string) =>
   `He wrote this from matter \`${id}\` (\`read_matter\`): answer a question immediately without changing the matter, its wait, or its pending drafts; act only on a change he asks for.`;
 
-/** His `n` newest asks of the main session (none Siri handed over) before thread entry `entry`, newest first (none: the first). */
+/** His `n` newest asks of the main session before thread entry `entry`, newest first (none: the first). */
 const asksBeforeOf = (db: AgentService["db"], entry: number, n = 1) =>
   db
     .query<{ asked_at: string; id: number }, [number, number]>(
-      `select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null and not ${IS_SIRI_ASK} order by id desc limit ?`
+      `select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit ?`
     )
     .all(entry, n);
 
@@ -202,6 +201,9 @@ function wordsLineOf(ask: Ask) {
     const how =
       ask.spoken.trigger === "press" ? "pendant short press" : '"hey Life"';
     return `His words, spoken to Life (${how}${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
+  }
+  if (ask.siri) {
+    return `His words, through Siri on his iPhone (Apple's transcription, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;
   }
   const words = hisOwnWordsOf(ask);
   const about = ask.screen?.title

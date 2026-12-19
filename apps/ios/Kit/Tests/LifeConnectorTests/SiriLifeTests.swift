@@ -51,12 +51,19 @@ struct SiriLifeTests {
         #expect(await SiriLife(api: life).ask("When?") { true } == SiriLife.answeredInLife)
     }
 
+    @Test("An ask taken into the turn already running is answered there, in Life")
+    func steeredStaysInLife() async {
+        let life = life()
+        life.asked = { _ in #"{"kind":"reply","entry":8,"text":"","refs":[]}"# }
+        #expect(await SiriLife(api: life).ask("And Friday?") { false } == SiriLife.answeredInLife)
+    }
+
     @Test("Life's reason is said as it is, and so is why it can't be reached")
     func saysWhyNot() async {
         let life = life()
-        life.asked = { _ in #"{"kind":"error","what":"Life is still on your last question from Siri."}"# }
+        life.asked = { _ in #"{"kind":"error","what":"Siri is off in Life’s settings."}"# }
         #expect(
-            await SiriLife(api: life).ask("When?") { false } == "Life is still on your last question from Siri.")
+            await SiriLife(api: life).ask("When?") { false } == "Siri is off in Life’s settings.")
         life.asked = { _ in throw MCPError.unreachable }
         #expect(await SiriLife(api: life).ask("When?") { false } == MCPError.unreachable.reason)
     }
