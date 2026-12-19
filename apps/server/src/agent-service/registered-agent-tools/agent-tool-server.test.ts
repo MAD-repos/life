@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import {
   agentInRole,
   currentAssignmentOf,
@@ -22,6 +23,7 @@ import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { AgentWait } from "../../records/registered-agent";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import type { AgentPower } from "../runtimes/contract";
@@ -37,6 +39,8 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
+  agentToolRpcOf,
+  fetchAtReadsOf,
   listAgentTools,
   matterView,
   on,
@@ -706,6 +710,150 @@ async function everyRoleToolServer() {
   }
 }
 
+// Reach: what a role's listing and its tool pages point to is there for that role. Every `ask/<tool>` it is shown opens
+// on its reads, and a Life tool it is shown but cannot call is named only to say who does that (the reviewed list
+// below), never as a step for it to take.
+// `ask/apify` is a versioned prompt (`ask-apify-page`): its worker-only steps (`find_apify_actors`) go with Apify's removal.
+const NAMED_FOR_ANOTHER_ROLE = [
+  "main: ask/apify names find_apify_actors",
+  "main: ask/apify names read_apify_run",
+  "main: ask/read_matters names read_people_and_organization_pictures",
+  "main: ask/read_pending_owner_requests names answer_request_for_owner",
+  "main: ask/read_people_and_organizations names answer_request_for_owner",
+  "main: ask/submit_request_for_owner names read_contested_request",
+  "main: read_pending_owner_requests names answer_request_for_owner",
+  "reader: ask/apify names find_apify_actors",
+  "reader: ask/apify names read_apify_run",
+  "reader: ask/read_instructions names apply_owner_instruction",
+  "reader: ask/read_instructions names delete_from_memory",
+  "reader: ask/read_matters names read_people_and_organization_pictures",
+  "reader: ask/read_pending_owner_requests names answer_request_for_owner",
+  "reader: ask/read_pending_owner_requests names save_owner_words_to_memory",
+  "reader: ask/read_people_and_organizations names answer_request_for_owner",
+  "reader: ask/read_registered_agents names change_registered_agent",
+  "reader: ask/read_settings names change_setting",
+  "reader: ask/read_settings names open_mac_setup_step",
+  "reader: ask/read_settings names revoke_paired_app",
+  "reader: ask/submit_request_for_owner names read_contested_request",
+  "reader: read_life_calendar_appointment names remove_or_restore_life_appointment",
+  "reader: read_open_todo_items names change_todo_item",
+  "reader: read_pending_owner_requests names answer_request_for_owner",
+  "worker: ask/change_setting names apply_owner_instruction",
+  "worker: ask/read_instructions names apply_owner_instruction",
+  "worker: ask/read_instructions names delete_from_memory",
+  "worker: ask/read_matters names read_people_and_organization_pictures",
+  "worker: ask/read_pending_owner_requests names answer_request_for_owner",
+  "worker: ask/read_pending_owner_requests names save_owner_words_to_memory",
+  "worker: ask/read_people_and_organizations names answer_request_for_owner",
+  "worker: ask/read_registered_agents names change_registered_agent",
+  "worker: ask/read_settings names open_mac_setup_step",
+  "worker: ask/read_settings names revoke_paired_app",
+  "worker: read_life_calendar_appointment names remove_or_restore_life_appointment",
+  "worker: read_open_todo_items names change_todo_item",
+  "worker: read_pending_owner_requests names answer_request_for_owner",
+];
+test("each role opens every tool page it is pointed to and is told to call only its own tools", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
+  process.env[APIFY_KEY_ENV] = "test-apify-token";
+  try {
+    const main =
+      agentInRole(service.db, "main")?.id ??
+      (() => {
+        const id = agent("Test brief: a made-up main");
+        seeding(service.db).run("update agent set role = 'main' where id = ?", [
+          id,
+        ]);
+        return id;
+      })();
+    const roles = await Promise.all(
+      (
+        [
+          ["main", main, "full"],
+          ["worker", agent(), "full"],
+          ["reader", agent(), "reads"],
+        ] as const
+      ).map(async ([role, id, power]) => ({
+        id,
+        listed: [
+          ...(await listAgentTools(service, id, power)),
+          ...(await readsListOf(id, power)),
+        ],
+        power,
+        role,
+      }))
+    );
+    const connector: { name: string }[] = (
+      await rpc(await token(), "tools/list")
+    ).json.result.tools;
+    const lifeTools = new Set(
+      [...connector, ...roles.flatMap((r) => r.listed)].map((t) => t.name)
+    );
+    const named: string[] = [];
+    const missing: string[] = [];
+    for (const { id, listed, power, role } of roles) {
+      const has = new Set(listed.map((t) => t.name));
+      const texts: [string, string][] = listed.map((t) => [
+        t.name,
+        t.description,
+      ]);
+      const opened = new Set<string>();
+      for (let i = 0; i < texts.length; i++) {
+        const [from, text] = texts[i] ?? ["", ""];
+        for (const [, tool] of text.matchAll(/ask\/([a-z_]+)/g)) {
+          const ref = `ask/${tool}`;
+          if (!opened.has(ref)) {
+            opened.add(ref);
+            const page = await fetchAtReadsOf(service, id, ref, power);
+            missing.push(
+              ...(page.includes(`no page ${ref}`) ? [`${role}: ${ref}`] : [])
+            );
+            texts.push([ref, page]);
+          }
+        }
+        for (const [, tool] of text.matchAll(/`([a-z_]+)`/g)) {
+          if (tool && lifeTools.has(tool) && !has.has(tool)) {
+            named.push(`${role}: ${from} names ${tool}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+    expect([...new Set(named)].toSorted((a, b) => a.localeCompare(b))).toEqual(
+      NAMED_FOR_ANOTHER_ROLE
+    );
+  } finally {
+    delete process.env[APIFY_KEY_ENV];
+    own.mockRestore();
+    todoList.mockRestore();
+  }
+});
+
+/** What agent `id`'s reads beside its agent tool server list. */
+const readsListOf = async (id: string, power: AgentPower) =>
+  z
+    .object({
+      result: z.object({
+        tools: z.array(z.object({ description: z.string(), name: z.string() })),
+      }),
+    })
+    .parse(
+      JSON.parse(
+        (
+          await agentToolRpcOf(
+            service,
+            "reads",
+            id,
+            { method: "tools/list" },
+            power
+          )
+        )
+          .split("\n")
+          .find((l) => l.startsWith("data:"))
+          ?.slice(5) ?? "{}"
+      )
+    ).result.tools;
+
 // Regression case `every-door-tool-passes-the-send-guard` (#2325): every tool the agent tool server offers, the optional ones on, goes through.
 test("the send guard lets every tool of the agent tool server through", async () => {
   const names = Object.values(await everyRoleToolServer()).flatMap((tools) =>
@@ -725,13 +873,11 @@ test("the send guard lets every tool of the agent tool server through", async ()
 
 // Each tool declares the roles whose agent tool server lists it (`allowedAgentRoles`): the main session its acts on his words,
 // and workers their own work. Pinned here, with what each role's agent tool server costs its agent to read (lowered as texts shrink): its longest description and all
-// of them, in characters, as his own Life shows them (9 Dec 2026): the main session's shared writes as short lines, the
-// workers' as their whole text (no reads beside their agent tool server, `isReadingViaAgentTools`).
-// Q4 adds exactly 122 characters to submit_request_for_owner by keeping owner placeholders literal in static metadata.
-const OWNER_PLACEHOLDER_GROWTH = 122;
+// of them, in characters, as his own Life shows them (19 Dec 2026): every role's tools as short lines, their tool pages
+// on the reads beside their agent tool server (`isReadingThisLife`).
 const ROLE_TOOL_SERVERS = {
   main: {
-    longest: 1013,
+    longest: 750,
     tools: [
       "answer_follow_up",
       "apply_owner_instruction",
@@ -752,11 +898,11 @@ const ROLE_TOOL_SERVERS = {
       "save_owner_words_to_memory",
       "submit_request_for_owner",
     ],
-    // The shared writes as their short lines, their tool pages beside the agent tool server (`readsServerOf`, #2652).
-    total: 8752,
+    // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`).
+    total: 7600,
   },
   worker: {
-    longest: 4358 + OWNER_PLACEHOLDER_GROWTH,
+    longest: 850,
     tools: [
       "answer_assignment_question",
       "change_setting",
@@ -775,7 +921,7 @@ const ROLE_TOOL_SERVERS = {
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],
-    total: 12_470 + OWNER_PLACEHOLDER_GROWTH,
+    total: 7100,
   },
 };
 

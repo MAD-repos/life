@@ -18,6 +18,7 @@ import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
+import { inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import {
   CHAT_MARKS,
@@ -46,8 +47,8 @@ import DIGESTS from "./shared-write-digests.json" with { type: "json" };
 // The fourteen writes the connector and the agent tool server share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
-// (`says`): the connector's line, and through the agent tool server its role line then that line, or its whole text to an agent with no
-// reads beside its agent tool server.
+// (`says`): the connector's line, and through the agent tool server its role line then that line, or its line and page to an agent
+// with no reads beside its agent tool server.
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));
 const agentService: AgentService = {
@@ -78,15 +79,29 @@ const digestsOf = (tools: Listed) =>
 test("each shared write lists exactly as before on the connector and through the agent tool server", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const connector = digestsOf(json.result.tools);
-  // His own Life's main session: the reads beside its agent tool server (`isReadingViaAgentTools`).
+  // His own Life's main session and a worker: the reads beside their agent tool server (`isReadingThisLife`).
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const agentTool = digestsOf(await mainSessionTools());
+  const worker = digestsOf(
+    await listAgentTools(
+      agentService,
+      register(agentService, {
+        brief: "Test brief",
+        folder: dir,
+        runtime: "fake",
+      })
+    )
+  );
   own.mockRestore();
   expect(
     Object.fromEntries(
       Object.keys(DIGESTS).map((name) => [
         name,
-        { connector: connector[name], agentTool: agentTool[name] },
+        {
+          agentTool: agentTool[name],
+          connector: connector[name],
+          ...(worker[name] === undefined ? {} : { worker: worker[name] }),
+        },
       ])
     )
   ).toEqual(DIGESTS);
@@ -102,12 +117,18 @@ test("each shared write has one text: the connector shows its line, the agent to
   own.mockRestore();
   const said = (tools: Listed, name: string) =>
     tools.find((t) => t.name === name)?.description;
-  const mainOnly =
-    "The main session only, on his words (`said`, his own words from this or a recent ask): ";
+  const words =
+    "on his words (`said`, his own words from this or a recent ask): ";
   for (const w of SHARED) {
     const [line, page] = saysOf(w.says);
+    const hasSaid =
+      inputAt(w.input, w.agentTool).shape.said?.isOptional() === false;
     const role =
-      { main: mainOnly }[[...w.allowedAgentRoles].sort().join()] ?? "";
+      w.allowedAgentRoles.join() === "main"
+        ? `The main session only, ${words}`
+        : hasSaid
+          ? `The main session, ${words}`
+          : "";
     expect([w.name, said(connector, w.name)]).toEqual([
       w.name,
       descriptionOf(w.name, line, page !== undefined, w.isHisOnly),
@@ -118,9 +139,32 @@ test("each shared write has one text: the connector shows its line, the agent to
     ]);
     expect([w.name, said(noReads, w.name)]).toEqual([
       w.name,
-      `${role}${page ?? line}`,
+      page === undefined ? `${role}${line}` : `${role}${line}\n\n${page}`,
     ]);
   }
+});
+
+// worker-said-line-only-where-checked: a worker is told to quote its assignment's words only where `said` is required
+// (`change_setting`), never on a card, whose optional `said` is the main session's alone.
+test("a worker is told to quote the owner's words on change_setting, not on submit_request_for_owner", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const worker: Listed = await listAgentTools(
+    agentService,
+    register(agentService, {
+      brief: "Test brief",
+      folder: dir,
+      runtime: "fake",
+    })
+  );
+  own.mockRestore();
+  const quotes = (name: string) =>
+    worker
+      .find((t) => t.name === name)
+      ?.description.startsWith("In `said`, quote the owner's words");
+  expect([
+    quotes("change_setting"),
+    quotes("submit_request_for_owner"),
+  ]).toEqual([true, false]);
 });
 
 // typed-card-only-from-his-app: his typed card is his phone's alone, never the main session's, even forced in.

@@ -40,8 +40,8 @@ export const READ_SETTINGS = connectorTool({
       "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices)),",
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
       '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
-      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; open one with `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share,",
-      "`profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`). `section` or `key` narrows it. Change one with `change_setting`.",
+      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on his Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share,",
+      "`profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`). `section` or `key` narrows it. One changes through `change_setting`.",
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],
@@ -106,7 +106,7 @@ export const CHANGE_SETTING = sharedWrite({
     return kept.map(({ changed: _, ...now }) => now);
   },
   says: [
-    "On his word or tap: change his settings, each `{key, value}` (`null`: its default); keys and rules in `read_settings`.",
+    "Change his settings on his word or tap: `changes`, each `{key, value}` of a setting `read_settings` lists (`null`: its default). A key not listed or a value that does not fit is refused, changing nothing; some need his confirming tap. His mode and push loudness are instructions, not settings.",
     () =>
       [
         'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
@@ -149,7 +149,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
     return opened;
   },
   says: [
-    "Open a Mac step on his Mac.",
+    "Open one setup or permission step on his Mac (`step`, from `read_settings`' `macSteps`) for him to finish there; it changes nothing itself.",
     "Open one Mac step on his Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case his Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: he takes the key or sign-in on his Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
   ],
 });

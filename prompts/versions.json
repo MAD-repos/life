@@ -24,10 +24,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live Claude, Sonnet)",
     "receipt": "prompts/rechecks/ask-apify-page.json"
   },
-  "ask-pages.v6.md": {
+  "ask-pages.v7.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
     "rechecked": "2 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
-    "sha256": "8806e75a7f05a8eef62ef9ecd2be7f83aded4d56a2cc00a813d313d625bfe294"
+    "sha256": "fabab30e57363befcc6cf7f90f1ebc7d4b8677dc20f9423f22ec889be5781f93"
   },
   "ask-qr-page.v3.md": {
     "sha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
@@ -187,7 +187,7 @@
   },
   "owner-request-rules.v3.md": {
     "sha256": "a8de9389db282bd137f016713ce329c4fd1fdbc1d5b394de12a248742836afeb",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live Claude, Sonnet)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
     "receipt": "prompts/rechecks/owner-request-rules.json"
   },
   "owner-request-self-check.v1.md": {

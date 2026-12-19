@@ -32,14 +32,15 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
-test("each tool's description stays within 600 characters, all within 15,400, and `fetch` opens the tool page of each tool that has one", async () => {
+test("each tool's description stays within 600 characters, all within 16,000, and `fetch` opens the tool page of each tool that has one", async () => {
   const bearer = await token();
   const { json } = await rpc(bearer, "tools/list");
   const tools: Tool[] = json.result.tools;
   const said = tools.map((t) => t.description ?? "");
   expect(Math.max(...said.map((d) => d.length))).toBeLessThanOrEqual(600);
-  // 15,400 since Messaging's tools (`read_chat_list` to `act_in_chat`, 9 Dec 2026), each one short line.
-  expect(said.join("").length).toBeLessThanOrEqual(15_400);
+  // 16,000 since the tool clarity pass (19 Dec 2026): each line says when to use it over its neighbor and what it
+  // changes; the detail moved to tool pages, and the workers' and readers' listings fell by 7,000 characters.
+  expect(said.join("").length).toBeLessThanOrEqual(16_000);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(readAskPage(id), id).toBeTruthy();
   }

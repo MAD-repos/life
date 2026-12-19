@@ -149,7 +149,10 @@ export const MEMORY_READ_TOOLS = [
     name: "search",
     run: ({ query, ...rest }, call) =>
       searchInWorker(query, rest, call.traceId),
-    says: "Find anything by its words or topic (a message about a flat, a talk about a trip) in his memory (episodes; observations, each saying who spoke when not him; units), recorded words, chats and mail (no newsletters; the best 5 thread-days, any age) and Apple Notes versions holding all the words (any age); `from`/`to` bound every section; one cut at 12 says so. Returns cited passages with ids; `fetch` one for more. How he or someone is: `read_people_and_organizations` first.",
+    says: [
+      "Search the owner's history by words or topic (a message about a flat, a talk about a trip): chats and mail, recorded conversations, Apple Notes, and what Life made of them (episodes, observations), of any age; `from`/`to` bound it. Returns cited passages with ids; open one with `fetch`. Who someone is: `read_people_and_organizations`; one whole chat in order: `read_chat_history`.",
+      "Find anything by its words or topic (a message about a flat, a talk about a trip) in his memory (episodes; observations, each saying who spoke when not him; units), recorded words, chats and mail (no newsletters; the best 5 thread-days, any age) and Apple Notes versions holding all the words (any age); `from`/`to` bound every section; one cut at 12 says so. Returns cited passages with ids; `fetch` one for more. How he or someone is: `read_people_and_organizations` first.",
+    ],
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -158,7 +161,7 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, { server }) => openFetched(a, server),
     says: [
-      "Open a cited conversation or unit by id (one page), `matter_…`, `<id>/thread`, `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>`, `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, a person's read part, a card section (`ask/<name>`) or full tool help (`ask/<tool>`). Cards link via `life:<ref>`. `at`/`until` cut a recording to a span.",
+      "Open anything a tool or card cited, by its id: a conversation or unit (one page), a Matter (`matter_…`, its timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, a message `msg:<source>|<id>`, a chat `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`. Help:  `ask/<tool>` for a tool's full help, `ask/owner_request` for card rules. A card's `life:<ref>` link is the same ref. `at`/`until` cut a recording to a span.",
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
@@ -199,9 +202,12 @@ export const MEMORY_READ_TOOLS = [
     run: ({ cursor, date, sections, view }) =>
       day(date, { cursor, sections, view }),
     says: [
-      "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
-      '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones.',
-    ].join(" "),
+      'Everything on one day, with ids: what is due, most pressing first (to-dos, promises, replies he owes), birthdays this week, episodes, recorded conversations with their chapters, Matters that ended, key observations, chats and mail. To plan a day (a week: one call per day), review one or see what is due. `view: "summary"` gives counts, highlights and a `cursor`; `sections` expands chosen parts.',
+      [
+        "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
+        '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones.',
+      ].join(" "),
+    ],
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -222,7 +228,7 @@ export const MEMORY_READ_TOOLS = [
     run: ({ name, before, query }) =>
       readPeopleAndOrganizations(name, { before, query }),
     says: [
-      "Before he meets, calls or writes to someone, and for any question about a person or an organization. With `name` (a name, alias or id): who they are, how close, what of theirs needs him, how to reach them, their details, how each writes to the other (draft his messages to them in it), their open matters and what Life knows of them, within about 6,000 characters, older parts by `before` and `fetch`. With no name: the list, closest first; `query` narrows it. Old chats: `read_chat_history` (`who`).",
+      "Who someone is to him: before he meets, calls or writes to them, and for any question about a person or organization. With `name` (a name, alias or id): who they are, how close, how to reach them, their details, how each writes to the other (write his drafts to them in that style), what of theirs needs him and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.",
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],
@@ -235,7 +241,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     name: "read_area_page_by_area_or_project",
     run: ({ name }) => area(name),
-    says: "For a project or a part of his life (a business, the house, health): its area page and its latest observations. A project's id or name reads its area, after the project's line; a name that is neither lists the ids.",
+    says: "Life's page on an area of his life (a business, the house, health) or a project, with its latest observations. `name`: an area or project id or name; a name that is neither lists the ids. One person: `read_people_and_organizations`; one Matter: `read_matter`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -251,7 +257,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     name: "read_chat_history",
     run: (a) => readChatsPage(a),
-    says: "Read chats (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted messages too), as far back as the archive goes. `who` (a person or handle: their 1:1 chats and what they wrote in groups; a chat's title: that chat) or `chat`: the latest 200 messages from `from` (without it, all of `who`'s, 7 days of a `chat`); `before` pages back. A `who` that is one person opens with their communication style: draft in it. Read the thread before drafting a reply. By words: `search`.",
+    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted ones too), back to the archive's start. `who` (a person or handle: their 1:1 chats and what they wrote in groups; or a chat's title) or `chat` (its key): the latest 200 messages from `from` (without it: all of `who`'s, 7 days of a `chat`); `before` pages back. For one person it opens with their communication style: write drafts in it. Read the thread before drafting a reply. By words: `search`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

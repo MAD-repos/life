@@ -281,7 +281,7 @@ const pageVersions = new Map([
   ["owner-request-rules", "owner-request-rules.v3"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
-  ["ask-pages", "ask-pages.v6"],
+  ["ask-pages", "ask-pages.v7"],
   ["ask-access-page", "ask-access-page.v3"],
   ["ask-apify-page", "ask-apify-page.v3"],
 ]);
@@ -341,10 +341,16 @@ const beforeClarifications = (stage: string, text: string): string => {
     );
   }
   if (stage === "ask-pages") {
-    return text.replace(
-      "`translations`, one per bubble, as `translation` is for `text`), `files` (absolute paths",
-      "`translations`, one per bubble, as `translation` is for `text`), `styleDigest` (that style's digest as the read gave it, `\"none\"` where it says none: a words draft without the current one is refused, and one whose style is being made waits a minute; mail: the first `to`'s, from `read_people_and_organizations` with their name or address), `files` (absolute paths"
-    );
+    return text
+      .replace(
+        // v7 (tool clarity, 19 Dec 2026): the payment page no longer names a worker-only tool to the main session.
+        "Several unclear or none: fetch it again later, or ask",
+        "Several unclear or none: fetch it again later (`set_assignment_wake_conditions`), or ask"
+      )
+      .replace(
+        "`translations`, one per bubble, as `translation` is for `text`), `files` (absolute paths",
+        "`translations`, one per bubble, as `translation` is for `text`), `styleDigest` (that style's digest as the read gave it, `\"none\"` where it says none: a words draft without the current one is refused, and one whose style is being made waits a minute; mail: the first `to`'s, from `read_people_and_organizations` with their name or address), `files` (absolute paths"
+      );
   }
   return text;
 };

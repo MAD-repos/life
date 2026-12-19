@@ -16,7 +16,7 @@ import type {
 import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
-import { isReadingViaAgentTools } from "../runtimes/connector-reads";
+import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
@@ -38,19 +38,31 @@ const HIS_WORDS =
   "on his words (`said`, his own words from this or a recent ask)";
 
 /**
- * A shared write's first line through the agent tool server, by the roles whose agent tool server lists it (`allowedAgentRoles`): who may call it, on whose
- * words; none for one a worker may call too (`submit_request_for_owner`).
+ * A shared write's first line through the agent tool server of an agent in `role`, by the roles whose agent tool server
+ * lists it (`allowedAgentRoles`) and whether it requires his words (`hasSaid`: an optional `said`, like a card's, is the
+ * main session's alone and its own description says so): who may call it, on whose words.
  */
-function roleLineOf(roles: readonly AgentToolRole[]) {
-  if (roles.includes("worker") || !roles.includes("main")) {
+function roleLineOf(
+  roles: readonly AgentToolRole[],
+  role: AgentToolRole,
+  hasSaid: boolean
+) {
+  if (roles.length === 1 && roles[0] === "main") {
+    return `The main session only, ${HIS_WORDS}: `;
+  }
+  if (!hasSaid) {
     return "";
   }
-  return `The main session only, ${HIS_WORDS}: `;
+  const lines: Partial<Record<AgentToolRole, string>> = {
+    main: `The main session, ${HIS_WORDS}: `,
+    worker: "In `said`, quote the owner's words this assignment was given: ",
+  };
+  return lines[role] ?? "";
 }
 
 /**
  * The connector's reads agent `id` gets beside its agent tool server (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
- * pages of the shared writes its role holds (its turn's, `grant`), which its agent tool server points to (`sharedWithAgentTools`).
+ * pages of every tool its role holds (its turn's, `grant`), which its agent tool server points to (`registeredAgentToolServer`).
  */
 export function readsServerOf(
   agentService: AgentService,
@@ -67,17 +79,31 @@ export function readsServerOf(
         .join("\n")
     );
   }
-  const allowed = SHARED_WRITES.filter(
-    (w) => w.allowedAgentRoles.includes(role) && w.isOffered?.() !== false
+  const allowed = [
+    ...registeredAgentToolsOf(agentService, id),
+    ...SHARED_WRITES,
+  ].filter(
+    (t) => t.allowedAgentRoles.includes(role) && t.isOffered?.() !== false
   );
-  for (const w of allowed) {
-    const [, page] = saysOf(w.says);
+  for (const t of allowed) {
+    const [, page] = saysOf(t.says);
     if (page !== undefined && page.length > 0) {
-      server.pages.set(w.name, page);
+      server.pages.set(t.name, page);
     }
   }
   return server;
 }
+
+/** A tool's whole text to an agent with no reads beside its agent tool server (a second Life): its line, then its page. */
+const wholeTextOf = (line: string, page: string | undefined) =>
+  page === undefined ? line : `${line}\n\n${page}`;
+
+/** Agent `id`'s own registered agent tools, every role's: each server keeps its role's (`allowedAgentRoles`). */
+const registeredAgentToolsOf = (agentService: AgentService, id: string) => [
+  ...workToolsOf(agentService, id),
+  ...mainSessionToolsOf(agentService),
+  ...outsideWorkToolsOf(agentService, id),
+];
 
 /** The assignment a managed-turn call acts on: strictly the granted `(turnId, assignmentId, subjectId)`. */
 const grantedAssignmentOf = (
@@ -143,6 +169,9 @@ export function registeredAgentToolServer(
   );
   // A turn of read-only power gets the reader's tools alone, whatever its runtime let through (`AgentPower`).
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant.power);
+  // Every session of his own Life reads beside its agent tool server (`isReadingThisLife`): a tool shows its line and points
+  // to its page there; a second Life's agent, with no reads, gets its line and its page (`wholeTextOf`).
+  const hasReads = isReadingThisLife();
   const agentTool = ({
     allowedAgentRoles,
     run,
@@ -152,6 +181,9 @@ export function registeredAgentToolServer(
     allowedAgentRoles.includes(role) &&
     tool(server, {
       ...def,
+      says: hasReads
+        ? def.says
+        : wholeTextOf(saysOf(def.says)[0], saysOf(def.says)[1]),
       input: agentToolInputOf(def.name, def.input),
       run: async (args, call) => {
         const a = agentOf(agentService.db, id);
@@ -169,34 +201,34 @@ export function registeredAgentToolServer(
         return refusedOrAnswerOf(r) ?? "Done.";
       },
     });
-  const hasReads = isReadingViaAgentTools(role === "main" || role === "reader");
   /**
    * A write the connector shares (`SharedWrite`), a `write` as every tool here but a read: its role line, then the
    * connector's line and its tool page (opened from the reads beside the agent tool server, `readsServerOf`), or, to an agent
    * with no reads there, its whole text.
    */
   const sharedWithAgentTools = (w: SharedWrite<z.ZodObject>) => {
-    const roleLine = roleLineOf(w.allowedAgentRoles);
+    const input = inputAt(w.input, w.agentTool);
+    const roleLine = roleLineOf(
+      w.allowedAgentRoles,
+      role,
+      input.shape.said?.isOptional() === false
+    );
     const [line, page] = saysOf(w.says);
     return agentTool({
       access: "write",
       allowedAgentRoles: w.allowedAgentRoles,
-      input: inputAt(w.input, w.agentTool),
+      input,
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),
       says:
         hasReads && page
           ? [`${roleLine}${line}`, page]
-          : `${roleLine}${page ?? line}`,
+          : `${roleLine}${wholeTextOf(line, page)}`,
       turnRules: w.turnRules,
     });
   };
-  for (const t of [
-    ...workToolsOf(agentService, id),
-    ...mainSessionToolsOf(agentService),
-    ...outsideWorkToolsOf(agentService, id),
-  ]) {
+  for (const t of registeredAgentToolsOf(agentService, id)) {
     agentTool(t);
   }
   for (const w of SHARED_WRITES) {

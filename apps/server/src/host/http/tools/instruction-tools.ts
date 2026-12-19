@@ -38,7 +38,7 @@ export const READ_INSTRUCTIONS = connectorTool({
       "Each line: `id`, `scope` (his words), `about` and its `name` (a code effect's subject), `effect`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), " +
       "`deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. `restoreTarget` is the latest version to replace on restore, absent if unsafe. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his default on Everything as Settings draws it, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
-      "a pick writes `apply_owner_instruction` on `all` replacing `line` with `until` never, the null one ends `line` (`until` now). Change one with `apply_owner_instruction`; delete one with `delete_from_memory` on its id.",
+      "a pick writes `apply_owner_instruction` on `all` replacing `line` with `until` never, the null one ends `line` (`until` now). On his word, one changes through `apply_owner_instruction` and is deleted through `delete_from_memory` on its id.",
   ],
   surfaces: ["connector", "reads"],
   versioned: true,
@@ -72,7 +72,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    "On his word: amend a preference (`replaces`; merge more with `alsoReplaces`), end it (`until` now); add only a distinct one.",
+    "On his word, record how Life and its agents should behave from now on (an instruction, preference or alert) until he ends it. Amend the one it changes (`replaces`; merge with `alsoReplaces`) rather than add a near-duplicate; end one with `until` now.",
     [
       "How he wants Life to behave from now on, held until he ends or replaces it. `text`: the complete current wording. Amend the relevant preference by ID, preserving unaffected details and exceptions. Consolidate overlapping prose with the same expiry in one write using `replaces` and an `alsoReplaces` list of additional IDs. Keep independent preferences separate even in the same scope. Omitting `effect` on an edit keeps the control, subject and filter. Only to remove the control, set `effect` to `none` without `about`. Use `read_instructions` if unsure or stale.",
       '`scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches.',
