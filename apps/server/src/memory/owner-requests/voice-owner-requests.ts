@@ -22,6 +22,7 @@ import {
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
 import { episodeSpanOf } from "../units/episode-span";
+import { sourceOf } from "../units/sources";
 import { voiceUnitId } from "../units/unit-ids";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
@@ -100,7 +101,7 @@ const unitMatchesTurn = (
     return true;
   }
   if (
-    u.source === "voice" &&
+    sourceOf(u.source).kind === "voice" &&
     conversationId !== undefined &&
     u.key === conversationId
   ) {
