@@ -3,10 +3,7 @@ import { expect, test } from "bun:test";
 import { deletionsOf } from "../memory/corrections/deletions";
 import type { Correction } from "../records/correction";
 import { SCHEMA } from "./agent-service-schema";
-import {
-  isSessionClearOfDeletions,
-  sessionsHoldingDeletedOf,
-} from "./deleted-content-sessions";
+import { isSessionClearOfDeletions } from "./deleted-content-sessions";
 
 // Which sessions may hold words he deleted, read from his deletion records and the store alone. Made-up rows.
 
@@ -58,21 +55,17 @@ const store = () => {
   return db;
 };
 
-test("no deletion: every session goes on, none listed", () => {
+test("no deletion: every session goes on", () => {
   const db = store();
   const d = deletionsOf([]);
   expect(isSessionClearOfDeletions(db, "agt_a", "s_a", d)).toBe(true);
-  expect(sessionsHoldingDeletedOf(db, d)).toEqual([]);
 });
 
 test("a memory ref: every session opened before the deletion holds it, a later one does not", () => {
   const db = store();
   const d = deletionsOf([deletion(30, ["obs_made_up"])]);
-  expect(sessionsHoldingDeletedOf(db, d).map((s) => s.ref)).toEqual([
-    "s_a",
-    "s_b",
-  ]);
-  expect(sessionsHoldingDeletedOf(db, d)[1]?.isRunning).toBe(true);
+  expect(isSessionClearOfDeletions(db, "agt_a", "s_a", d)).toBe(false);
+  expect(isSessionClearOfDeletions(db, "agt_b", "s_b", d)).toBe(false);
   expect(isSessionClearOfDeletions(db, "agt_c", "s_c", d)).toBe(true);
 });
 
@@ -87,7 +80,6 @@ test("a thread entry: a session whose turns all ended before it was asked does n
   const d = deletionsOf([deletion(30, ["thread:7"])]);
   expect(isSessionClearOfDeletions(db, "agt_a", "s_a", d)).toBe(true);
   expect(isSessionClearOfDeletions(db, "agt_b", "s_b", d)).toBe(false);
-  expect(sessionsHoldingDeletedOf(db, d).map((s) => s.ref)).toEqual(["s_b"]);
 });
 
 test("a session the store has no row for is not trusted once he deleted anything", () => {

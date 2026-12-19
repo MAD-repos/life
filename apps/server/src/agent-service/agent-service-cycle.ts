@@ -35,7 +35,6 @@ import {
 import { pollAnswers } from "./owner-requests/answer-poll";
 import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
-import { discardDeletedContentThreads } from "./runtimes/deleted-content-threads";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   pollCalls,
@@ -172,8 +171,7 @@ export async function runPhases(
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session (`standUp`);
  * 3. his spoken and forwarded asks for the main session and workers;
- * 4. his deleted thread entries blanked, and, when the poll is due, the runtime threads that may hold deleted words
- *    deleted there (`discardDeletedContentThreads`) and the ask files swept;
+ * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);
@@ -213,13 +211,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: [],
     name: "thread_deletions",
     run: (agentService) => applyThreadDeletions(agentService.db),
-  },
-  // The runtime threads that may hold words he deleted, deleted there (resume is refused at each turn meanwhile).
-  {
-    after: ["thread_deletions"],
-    isPoll: true,
-    name: "deleted_content_threads",
-    run: discardDeletedContentThreads,
   },
   {
     after: [],

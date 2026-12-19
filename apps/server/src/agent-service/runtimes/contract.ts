@@ -106,13 +106,6 @@ export interface Runtime {
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
-  /**
-   * Deletes session `ref` in the runtime for good (the embedded T3's `thread.delete`, which also purges its
-   * conversation), once nothing runs on it: true once the runtime holds it deleted or never held it, false when not now
-   * (a run on it, or the runtime not up); throws when the runtime failed it. Only a session that may hold words he
-   * deleted is discarded (`discardDeletedContentThreads`).
-   */
-  discard?: (ref: string) => Promise<boolean>;
   /** Warms the runtime for session `ref` without prompting (his presence on Ask Life, `keepMainSession`). */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**

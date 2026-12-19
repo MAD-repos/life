@@ -886,31 +886,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
     },
     cancel: (ref) => stopRun(ref),
-    // T3's own delete (`thread.delete`): it cancels the thread's work, detaches its provider sessions, cascades to its
-    // live side chats and delegated children, and purges its conversation (deferred while a live fork still shows it).
-    // Never starts the server for it: with T3 down nothing serves the thread, and the next sweep tries again.
-    discard: async (ref) => {
-      if (active.has(ref) || running === undefined) {
-        return false;
-      }
-      const r = await running;
-      await unloading.get(ref);
-      if (active.has(ref)) {
-        return false;
-      }
-      try {
-        if ((await r.client.projection(ref)).thread?.deletedAt) {
-          return true;
-        }
-      } catch (error) {
-        if (isThreadMissing(error)) {
-          return true;
-        }
-        throw error;
-      }
-      await r.client.dispatch({ threadId: ref, type: "thread.delete" });
-      return true;
-    },
     keep: async () => {
       await up();
     },

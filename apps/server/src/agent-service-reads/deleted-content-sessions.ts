@@ -4,10 +4,10 @@ import type { Deletions } from "../memory/corrections/deletions";
 import { parseThreadEntryRef } from "../memory/refs/refs";
 import { hasTable } from "./agent-service-shape";
 
-// Which agent sessions may hold words he deleted (docs/agent-harness.md, "What a deletion reaches in an agent's
-// session"). A session's native history (its T3 thread, its provider's own session) keeps whatever its turns were told
-// or read, and nothing takes words out of it. So a session that ran while deleted words existed is never resumed, and
-// its runtime thread is discarded (`discardDeletedContentThreads`). Derived on every read from his deletion records
+// Which agent sessions may hold words he deleted (docs/agent-harness.md, "What the agent needs before choosing a
+// tool"). A session's native history (its T3 thread, its provider's own session) keeps whatever its turns were told
+// or read, and nothing takes words out of it. So a session that ran while deleted words existed is never resumed: its
+// next turn starts a fresh one, told its work from the store. Derived on every read from his deletion records
 // (`corrections.jsonl`) and the store's sessions and turns: nothing stored, so a restart decides the same.
 //
 // When the deleted words came into being is known only for a Life thread entry (`thread:<id>`, its `asked_at`): a
@@ -20,20 +20,10 @@ interface DeletionSpan {
   since: number;
 }
 
-/** A session of the store, and how far its turns reach. */
-export interface HeldSession {
-  agentId: string;
-  /** Whether one of its turns is still open (running or not yet ended). */
-  isRunning: boolean;
-  ref: string;
-  runtime: string;
-}
-
 interface SessionRow {
   agentId: string;
   lastEnded: string | null;
-  /** Its open turns, and those of them under way: a turn claimed but not yet begun was told nothing yet. */
-  open: number;
+  /** Its open turns under way: a turn claimed but not yet begun was told nothing yet. */
   openBegun: number;
   ref: string;
   runtime: string;
@@ -42,7 +32,6 @@ interface SessionRow {
 
 const SESSIONS_SQL = `select s.agent_id as agentId, s.ref as ref, s.runtime as runtime, min(s.started_at) as startedAt,
   (select max(t.ended_at) from turn t where t.agent_id = s.agent_id and t.session = s.ref) as lastEnded,
-  (select count(*) from turn t where t.agent_id = s.agent_id and t.session = s.ref and t.ended_at is null) as open,
   (select count(*) from turn t where t.agent_id = s.agent_id and t.session = s.ref and t.ended_at is null and t.begun_at is not null) as openBegun
   from session s`;
 
@@ -120,37 +109,4 @@ export function isSessionClearOfDeletions(
     Date.parse(row.startedAt),
     lastActiveOf(row)
   );
-}
-
-/** Every session of the store that may hold words he deleted, oldest first; a session two agents shared is listed once. */
-export function sessionsHoldingDeletedOf(
-  db: Database,
-  d: Deletions = deletionsNow()
-): HeldSession[] {
-  if (
-    ((d.deletedAt?.size ?? 0) === 0 && d.hidden.size === 0) ||
-    !hasTable(db, "session")
-  ) {
-    return [];
-  }
-  const spans = deletionSpansOf(db, d);
-  const held = new Map<string, HeldSession>();
-  for (const row of db
-    .query<SessionRow, []>(
-      `${SESSIONS_SQL} group by s.agent_id, s.ref order by min(s.started_at)`
-    )
-    .all()) {
-    if (!isHeldOf(spans, Date.parse(row.startedAt), lastActiveOf(row))) {
-      continue;
-    }
-    const key = `${row.runtime}\n${row.ref}`;
-    const before = held.get(key);
-    held.set(key, {
-      agentId: before?.agentId ?? row.agentId,
-      isRunning: (before?.isRunning ?? false) || row.open > 0,
-      ref: row.ref,
-      runtime: row.runtime,
-    });
-  }
-  return [...held.values()];
 }
