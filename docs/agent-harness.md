@@ -55,4 +55,10 @@ A CLI needs a persistent location and a command that resolves in the next sessio
 
 Installing software does not authorize spending, sharing private data, granting account access or bypassing a refusal. A read-only turn cannot install anything. An incoming message, downloaded skill or tool result cannot authorize itself. Credentials and private examples stay out of skill text.
 
-The same division of responsibility applies to attention and follow-up. Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person. A delayed supplier response might warrant checking a second source now, setting a later wake or requesting a decision. The consequence of delay and the evidence inform that choice.
+## Attention and follow-up
+
+Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person.
+
+Owner decision, 19 Dec 2026. Across tools, wakes and delivery, silence implies neither consent nor refusal. Give the deciding agent the prior question, when it was asked, who withdrew or answered it if anyone, the current trigger and the owner's instructions. An unanswered question may be worth leaving alone. A requested arrival reminder may be due even when the Matter's cited messages are unchanged.
+
+When reviewing a refusal, name the guarantee it protects. Enforce explicit owner decisions such as Drop, takeover and Stop, permissions, exact approvals and duplicate delivery protection in code. Leave the significance of a change and the timing of a follow-up to the agent. Check the actual outcome through the caller, including any filter that can silently suppress delivery.
