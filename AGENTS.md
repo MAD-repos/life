@@ -123,7 +123,8 @@ doc named.
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
-  portals and double puppeting per network, off again by code on a failure; his read receipts and typing on networks
+  portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
+  for that room alone, not retried while still invited; his read receipts and typing on networks
   he switched on. `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,

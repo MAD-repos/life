@@ -41,7 +41,6 @@ import {
   isPortalJoinGateOpen,
   PORTAL_JOINS,
   readPortalJoins,
-  recordPortalJoinProof,
 } from "./portal-joins";
 
 // `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
@@ -424,53 +423,35 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
 
 /**
  * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, once while still invited (`joined`); none, ever, while it is closed. The
- * invites are read at the homeserver, so those from before the gate opened are joined too. A failed join closes the
- * gate (a `fail`, double puppeting off with it: the invariant's "off again by code on a failure"), so nothing is tried
- * again until he passes the proof again by hand.
+ * never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever, while it is
+ * closed. The invites are read at the homeserver, so those from before the gate opened are joined too. A failed join
+ * is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
+ * keeps failing); the gate and double puppeting stay as they are for every other room. A restart forgets `tried`, so
+ * such a room is tried once more per run.
  */
-const pruneJoinedInvites = (
-  joined: Set<string>,
-  invited: Set<string>
-): void => {
-  const expired = joined.difference(invited);
-  for (const room of expired) {
-    joined.delete(room);
+const pruneTriedInvites = (tried: Set<string>, invited: Set<string>): void => {
+  for (const room of tried.difference(invited)) {
+    tried.delete(room);
   }
 };
 
 export function joinInvitedPortals(
   deps: Pick<ChatSyncDeps, "invited" | "join" | "portalJoins" | "sources">,
-  joined: Set<string>
+  tried: Set<string>
 ): void {
   if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
     return;
   }
   const sources = deps.sources();
   const invited = new Set(deps.invited());
-  pruneJoinedInvites(joined, invited);
+  pruneTriedInvites(tried, invited);
   const portals = [...invited].filter(
-    (r) => !joined.has(r) && chatOfRoom(sources, r)
+    (r) => !tried.has(r) && chatOfRoom(sources, r)
   );
   for (const room of portals) {
-    joined.add(room);
+    tried.add(room);
     deps.join(room).catch((e) => {
-      joined.delete(room);
-      log("run.error", { ...errorOf(e), step: "chat-sync.join" });
-      try {
-        recordPortalJoinProof(
-          {
-            kind: "fail",
-            why: `chat-sync join failed: ${(e as Error).message}`,
-          },
-          deps.portalJoins
-        );
-      } catch (closing) {
-        log("run.error", {
-          ...errorOf(closing as Error),
-          step: "chat-sync.join-close",
-        });
-      }
+      log("run.error", { ...errorOf(e), room, step: "chat-sync.join" });
     });
   }
 }
@@ -636,7 +617,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   });
 
   // The service lock owns this producer; each long poll publishes its own outcome.
-  const joined = new Set<string>();
+  const tried = new Set<string>();
   const syncJob = supervisedJob({
     every: SYNC_RETRY_MS,
     isQuietWhileFailing: true,
@@ -645,7 +626,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
       if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
-        joinInvitedPortals(deps, joined);
+        joinInvitedPortals(deps, tried);
       }
       return Boolean(answer);
     },
