@@ -23,6 +23,7 @@ import { QuietLine } from "../../records/registered-agent";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
   endAssignment,
+  endStepsOfWork,
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
@@ -136,6 +137,21 @@ export function workToolsOf(
         return "Done.";
       },
       says: "End this assignment when nothing is left to do on it, with its `outcome` in one line; for work the owner handed over with no result reported, that line is its result. Delivered cards on its Matter stay open (his answer can bring a worker back); held and direct-task cards are withdrawn. While a reply, deadline or card is pending, wait instead (`set_assignment_wake_conditions`). Refused while words of his wait unread.",
+      turnRules: ENDS_WORK,
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["worker"],
+      input: z.object({
+        proof: z.array(z.string().trim().min(1).max(400)).min(1).max(6),
+        steps: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
+      }),
+      name: "end_matter_steps",
+      run: ({ proof, steps }, s) => {
+        admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
+        return endStepsOfWork(s, steps, proof);
+      },
+      says: "Mark steps of this assignment's Matter done that your work completed (`steps`: their ids from `read_matter`), citing `proof`, the raw records that show each done (a message, a mail, a payment, a to-do item: refs as `read_*` gave them; Life's own readings and cards prove nothing). Its last step ended closes the Matter. He sees it on the Matter and can reopen a step; one he reopened stays his until a record newer than his reopen shows it done. Refused while words of his wait unread.",
       turnRules: ENDS_WORK,
     }),
     registeredAgentTool({

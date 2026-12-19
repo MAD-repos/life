@@ -159,7 +159,7 @@ export function registeredAgentToolServer(
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
-    // Declared here, not by the first tool: a role with none (the Siri session's) still answers an empty list.
+    // Declared here, not by the first tool: a role with none still answers an empty list.
     new McpServer(
       { name: "agent_service", version: "1" },
       { capabilities: { tools: {} } }

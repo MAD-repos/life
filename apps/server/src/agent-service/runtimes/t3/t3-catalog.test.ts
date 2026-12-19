@@ -300,7 +300,7 @@ test("Claude's and Codex's effort selects, which carry no role, are their reason
       ["serviceTier", null],
     ],
   ]);
-  // The main and Siri sessions' quick default reaches both.
+  // The main session's quick default reaches both.
   expect(
     withReasoningOf(on("claudeAgent", "claude-opus-5-5"), "low", choices)
       .options

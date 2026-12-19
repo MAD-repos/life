@@ -254,3 +254,30 @@ test("ask-told-cards-once: a card stamped before an ask but written after its pr
     setSystemTime();
   }
 });
+
+// The owner's ruling of 19 Dec 2026: a Siri ask is his ask; the session is told it came through Siri, and when.
+test("a Siri ask is his words, told as words Siri's model composed, with the time", () => {
+  setSystemTime(new Date("2026-12-19T09:30:00.000Z"));
+  try {
+    const db = openAgentServiceStore(
+      join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+    );
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, screen, answer, answered_at, turn_id) values ('2026-12-19T09:00:00.000Z', 'Cancel the test plumber', '{\"tab\":\"siri\"}', 'Done.', '2026-12-19T09:01:00.000Z', 1)"
+    );
+    const { text } = messageOf(
+      db,
+      { siri: true, words: "And tell Sam it's off" },
+      2
+    );
+    expect(text).toContain(
+      "His ask, through Siri on his iPhone (words Siri's model composed from what it heard, "
+    );
+    expect(text).toContain(
+      `Siri reads your answer aloud): "And tell Sam it's off"`
+    );
+    expect(text).not.toContain("through Ask Life");
+  } finally {
+    setSystemTime();
+  }
+});

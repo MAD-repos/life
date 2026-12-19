@@ -5,7 +5,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
-import { isEntryOpen, SIRI_TAB } from "../../agent-service-reads/thread-reads";
+import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
@@ -67,7 +67,6 @@ import {
   openEntry,
   react,
   recordTold,
-  screenOf,
 } from "./thread-entries";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
@@ -610,19 +609,18 @@ async function answerNow(
 
 /**
  * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
- * not (other words or files, or a key of the other kind of ask: Siri's or the main session's); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
+ * not (other words or files); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
  */
 export function storedAnswerOf(
   db: AgentService["db"],
   key: string,
-  ask: Pick<Ask, "files" | "siri" | "words">
+  ask: Pick<Ask, "files" | "words">
 ): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
     return undefined;
   }
   if (
-    (screenOf(e.screen).screen?.tab === SIRI_TAB) !== (ask.siri === true) ||
     e.words !== (ask.words ?? "") ||
     filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
   ) {

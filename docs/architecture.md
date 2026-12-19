@@ -204,7 +204,7 @@ someone else is capped at 0.6 confidence.
 
 For example, the delivery date changes. Life can connect the update to a launch, supply the owner's latest deadline and identify who is already investigating. The T3 agent decides whether to verify it, involve a helper, revise a plan, ask the owner or stay quiet. Life enforces access, records what was promised and delivers the result. Only Life can turn an approved draft into a send.
 
-Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex, Claude and pi on the embedded T3. It runs his asks of the main session, workers' turns and read-only turns (a stranger's work, Siri's questions); a read-only turn's thread is held to Life's tools by the send guard (SECURITY.md, "Agents"). [Finishing the migration](../plan/2026-12-18-finish-t3.md) tracks what remains. The owner's rulings are in [the agent service rules](../.claude/rules/agent-service.md#running-agents-on-the-embedded-t3).
+Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex, Claude and pi on the embedded T3. It runs his asks of the main session, workers' turns and read-only turns (a stranger's work); a read-only turn's thread is held to Life's tools by the send guard (SECURITY.md, "Agents"). [Finishing the migration](../plan/2026-12-18-finish-t3.md) tracks what remains. The owner's rulings are in [the agent service rules](../.claude/rules/agent-service.md#running-agents-on-the-embedded-t3).
 
 | Owner | Responsibility |
 | --- | --- |

@@ -6,7 +6,7 @@ import { readAssignmentMatterTitle, sessionTitleOf } from "./session-agent";
 // A session's title in the owner's T3 app (the runtime adds "Life · "): a worker's names the matter its turn is on.
 // Made-up agents and matters.
 
-test("a worker's title names its turn's matter, else the worker alone; the main and Siri sessions keep theirs", () => {
+test("a worker's title names its turn's matter, else the worker alone; the main session keeps its own", () => {
   const worker = { name: null, role: null };
   expect(sessionTitleOf(worker)).toBe("Worker");
   expect(sessionTitleOf(worker, "Book a  table\nfor two")).toBe(
@@ -21,9 +21,6 @@ test("a worker's title names its turn's matter, else the worker alone; the main 
   expect(long).toBe(`Worker · ${"x".repeat(59)}…`);
   expect(sessionTitleOf({ name: null, role: "main" }, "Fix the sink")).toBe(
     "Ask Life"
-  );
-  expect(sessionTitleOf({ name: null, role: "siri" }, "Fix the sink")).toBe(
-    "Ask Life from Siri"
   );
 });
 

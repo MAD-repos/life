@@ -39,12 +39,22 @@ import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import {
+  isEligibleForMatterReview,
+  stepOfRef,
+} from "../../memory/matters/matter-events";
+import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import type { MatterEventRefusal } from "../../memory/matters/matter-writer";
+import {
+  appendMatterEvent,
+  appendMatterEvents,
+} from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
+import { isOpenableRef } from "../../memory/reads/find-refs";
+import { isDerivedRefOf } from "../../memory/refs/refs";
 import { encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
@@ -117,6 +127,75 @@ const writeStoredMatterBody = (
   }
   return { ok: true };
 };
+
+/**
+ * Ends `steps` (ids or refs) of assignment `s`'s matter as done by its agent's work, citing `proof` (raw refs showing it):
+ * one `step_ended` each through the matter log's writer, which refuses an ending against his reopen. A step already
+ * ended is left as it is. What ended, and whether the matter closed with its last step; or why nothing was written.
+ */
+/** What each matter log refusal of a step's ending means to the agent. */
+const REFUSED: Partial<Record<MatterEventRefusal, string>> = {
+  busy: "the matter log is busy, try again",
+  not_accepted:
+    "the matter kept it open: a step he reopened stays his until a raw record newer than his reopen shows it done",
+};
+
+export function endStepsOfWork(
+  s: Pick<AssignmentRow, "matter_id">,
+  steps: readonly string[],
+  proof: readonly string[]
+):
+  | { error: string }
+  | { ended: string[]; isMatterClosed: boolean; refused?: string[] } {
+  const id = MatterId.safeParse(s.matter_id);
+  const m = id.success ? readMatterById(readMergedInto()(id.data)) : undefined;
+  if (!m) {
+    return { error: "Not done: this assignment works no matter." };
+  }
+  const found = steps.map((ref) => ({ ref, step: stepOfRef(m, ref) }));
+  const missing = found.filter((f) => !f.step).map((f) => f.ref);
+  if (missing.length > 0) {
+    return {
+      error: `Not done: ${m.id} has no step ${missing.join(", ")} (\`read_matter\` lists its steps).`,
+    };
+  }
+  // A proof is a raw record that opens: never Life's own reading, nor a made-up string (any parses as a conversation).
+  const unproven = proof.filter((r) => isDerivedRefOf(r) || !isOpenableRef(r));
+  if (unproven.length > 0) {
+    return {
+      error: `Not done: ${unproven.join(", ")} is no raw record (cite the message, mail, payment or to-do item that shows the step done, as \`read_*\` gave its ref).`,
+    };
+  }
+  const at = clock().toISOString();
+  const open = [
+    ...new Set(
+      found.flatMap((f) => (f.step?.ending ? [] : [f.step?.id ?? ""]))
+    ),
+  ];
+  const res = appendMatterEvents(
+    open.map((step) => ({
+      at,
+      by: "code" as const,
+      ending: "done" as const,
+      kind: "step_ended" as const,
+      matterId: m.id,
+      refs: proof.map((ref) => ({ at, ref })),
+      step,
+    }))
+  );
+  const refused = [
+    ...new Set(res.refused.map((r) => REFUSED[r.reason] ?? r.reason)),
+  ];
+  if (res.events.length === 0 && refused.length > 0) {
+    return { error: `Not done: ${refused.join("; ")}.` };
+  }
+  const now = res.matters.get(m.id);
+  return {
+    ended: res.events.flatMap((e) => (e.kind === "step_ended" ? [e.step] : [])),
+    isMatterClosed: !!now && !isEligibleForMatterReview(now),
+    ...(refused.length > 0 && { refused }),
+  };
+}
 
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";

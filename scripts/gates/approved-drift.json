@@ -1585,10 +1585,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:01b078a1ab53f9cb"],
+    "after": ["sha256:1d524d75f28912da"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v12.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences."
+    "key": "prompt:prompts/agent-service-brief.v13.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's decision of 19 Dec 2026 in chat: \"Drop the forced closing card\": agents mark the steps their work completed done (`end_matter_steps`)."
   },
   {
     "after": null,
@@ -1693,10 +1693,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["{\"main\":\"Ask Life\",\"siri\":\"Ask Life from Siri\"}"],
+    "after": ["{\"main\":\"Ask Life\"}"],
     "before": ["{\"caretaker\":\"Caretaker\",\"main\":\"Ask Life\"}"],
     "key": "const:ROLE_NAMES",
-    "ruling": "17 Dec 2026, owner approved the Siri trial (go, build the trial). Name its read-only session. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "17 Dec 2026, owner approved the Siri trial (go, build the trial). Name its read-only session. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
     "after": ["{\"main\":\"No main session: Ask Life can't answer.\"}"],
@@ -1761,10 +1761,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:d83aec51f8f7b8b0"],
+    "after": ["sha256:9f62dc1c9268ec2f"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
     "after": ["sha256:63ec722a961fe10a"],
@@ -1788,7 +1788,7 @@
     "after": ["sha256:2372db0f019716f6"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
     "after": ["sha256:670d7ceb8210e999"],

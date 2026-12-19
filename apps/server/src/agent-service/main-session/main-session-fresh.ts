@@ -52,13 +52,9 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
 };
 
 /** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
-const carriedExchanges = (
-  db: AgentService["db"],
-  entry: number,
-  withSiri: boolean
-): string[] => {
+const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
   const gone = deletionsNow().refs;
-  const lines = exchangesBefore(db, entry, EXCHANGES_READ, withSiri)
+  const lines = exchangesBefore(db, entry, EXCHANGES_READ)
     .filter((e) => !isGoneOf(gone, e))
     .map((e, i) => exchangeLineOf(e, i < ANSWERED));
   let left = CARRIED_CHARS;
@@ -72,15 +68,10 @@ const carriedExchanges = (
 /**
  * The conversation before thread entry `entry`, for a fresh main session's first message to open with (none: empty): his
  * exchanges, the work handed on whose result is still owed, and the cards waiting on him. One data block each, never this
- * turn's instruction, and no permission to act. What Siri handed over is told to the Siri session alone (`withSiri`): Apple's
- * model chose those words, so they correct and decide nothing for the main session.
+ * turn's instruction, and no permission to act.
  */
-export function carriedOf(
-  db: AgentService["db"],
-  entry: number,
-  withSiri = false
-) {
-  const exchanges = carriedExchanges(db, entry, withSiri);
+export function carriedOf(db: AgentService["db"], entry: number) {
+  const exchanges = carriedExchanges(db, entry);
   if (exchanges.length === 0) {
     return "";
   }

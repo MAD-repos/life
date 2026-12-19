@@ -4,6 +4,7 @@ import {
   isRetiredRuntime,
   RETIRED_RUNTIME_INSTANCES,
 } from "../../agent-service-reads/retired-runtimes";
+import { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { log } from "../../core/log";
@@ -51,12 +52,16 @@ export function agentSelectionSettingsOf(raw: Record<string, unknown>): {
   unconverted: string[];
 } {
   const service = raw.agentService;
+  // A retired role (`siri`, the owner's ruling of 19 Dec 2026) has no selection left to keep, converted or not.
+  const isRetired = (role: string) => !AgentRole.safeParse(role).success;
+  const kept = isObject(service) ? service.roleSelections : undefined;
   if (
     !(
       isObject(service) &&
       ("defaultRuntime" in service ||
         "roleRuntimes" in service ||
-        "runtimes" in service)
+        "runtimes" in service ||
+        (isObject(kept) && Object.keys(kept).some(isRetired)))
     )
   ) {
     return { next: raw, unconverted: [] };
@@ -64,6 +69,7 @@ export function agentSelectionSettingsOf(raw: Record<string, unknown>): {
   const {
     defaultRuntime,
     roleRuntimes = {},
+    roleSelections: _kept,
     runtimes = {},
     ...rest
   } = service as Record<string, unknown> & {
@@ -98,12 +104,18 @@ export function agentSelectionSettingsOf(raw: Record<string, unknown>): {
     defaultRuntime === undefined
       ? undefined
       : selectionOf("defaultRuntime", defaultRuntime);
-  const roleSelections = Object.fromEntries(
-    Object.entries(roleRuntimes).flatMap(([role, name]) => {
+  const roleSelections = Object.fromEntries([
+    ...Object.entries(isObject(kept) ? kept : {}).filter(
+      ([role]) => !isRetired(role)
+    ),
+    ...Object.entries(roleRuntimes).flatMap(([role, name]) => {
+      if (isRetired(role)) {
+        return [];
+      }
       const s = selectionOf(`roleRuntimes.${role}`, name);
       return s ? [[role, s]] : [];
-    })
-  );
+    }),
+  ]);
   return {
     next: {
       ...raw,

@@ -13,7 +13,6 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { titleOfMatter } from "../../records/matter-event";
-import { isReadsOnlyRole } from "../../records/registered-agent";
 import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
@@ -23,9 +22,9 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
-import { readSiriBrief, readWorkerBrief } from "./role-agents";
+import { readWorkerBrief } from "./role-agents";
 
-/** Whose standing-instructions reading a session gets: the main session's (the Siri session answers him too), else an agent's. Pure. */
+/** Whose standing-instructions reading a session gets: the main session's, else an agent's. Pure. */
 const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
   role === null ? "agent" : "main";
 
@@ -35,7 +34,6 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 /** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
 const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
-  siri: "Ask Life from Siri",
 };
 
 /** The longest matter title a worker's session title carries, in characters: past it, cut with "…". */
@@ -126,19 +124,13 @@ interface SessionStart {
 }
 
 /**
- * What a session of `a` may do: the main session's is his in full, a reads-only role's always `reads` and only on a
- * turn's own credential, any other's its turn's (defaulting to `full` when no turn is claimed, as in `keepMainSession`).
+ * What a session of `a` may do: the main session's is his in full, any other's its turn's (defaulting to `full` when no
+ * turn is claimed, as in `keepMainSession`).
  */
 function powerOfSession(
   { role }: Pick<AgentRow, "role">,
   grant: TurnCredentialGrant | undefined
 ): AgentPower {
-  if (isReadsOnlyRole(role)) {
-    if (grant?.power !== "reads") {
-      throw new PrePromptCancelled("a Siri session runs only on its own turn");
-    }
-    return "reads";
-  }
   return role === "main" ? "full" : (grant?.power ?? "full");
 }
 
@@ -183,8 +175,7 @@ export function sessionAgentFor(
     inForce: readInForce(standingStepOf(a.role)),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
-    // The Siri session's brief is all it holds: no agent tool contract, for it has no agent tool.
-    rules: a.role === "siri" ? readSiriBrief() : rulesOf(profile, isOwnLife()),
+    rules: rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(
       a,
       a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)

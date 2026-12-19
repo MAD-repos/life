@@ -1368,9 +1368,9 @@
       "default": true,
       "info": {
         "default": "On. Turned off, Siri gets nothing from Life.",
-        "effect": "Siri hears your question and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. A question can only read. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
+        "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; a message in your name still waits for your Send on a card. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
         "title": "Siri",
-        "what": "Ask Life a question, tell it something or see a person by talking to Siri."
+        "what": "Ask Life something, have it do something, tell it something or see a person by talking to Siri."
       },
       "isChanged": false,
       "key": "phone.siri",
@@ -2043,7 +2043,7 @@
             ],
             "kind": "object"
           },
-          "keys": ["main", "siri"],
+          "keys": ["main"],
           "kind": "map"
         },
         "kind": "page"

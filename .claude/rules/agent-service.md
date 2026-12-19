@@ -196,8 +196,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
-  (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
-  `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
+  (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the
+  owner's ruling of 19 Dec 2026, "drop the forced closing card"; `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has
   access to that account's mailbox, recovery or an email code is optional. Save a replacement in 1Password (9 Dec 2026).
   A declined sign-in ends all routes to that sign-in for the task. Independent evidence stays usable (17 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
@@ -213,10 +213,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   and MCP servers; none of his own hooks or plugins), never T3's own servers but its task tools (no agent starts or steers a thread but through Life; the send guard
   refuses them) (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
-- The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
-  always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per
-  question, beside the main session and never steered. Its words are never evidence for an act (`IS_SIRI_ASK`), never taken up by Continue, and never told to a fresh main session. One question ends at `SIRI_TURN_LIMIT`: he has no Stop for it and the next waits. Never give it a tool that
-  writes: Apple's model chose its words.
+- **A Siri ask is his ask of the main session** (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within
+  life, it should be able to do so… If the user says never do an action with Siri, then that's it", and "Require
+  unlocked"): `ask_life` with `siri` goes `askLife`'s path like Ask Life, its words his, told as Siri's model's composition
+  and when (`wordsLineOf`); a new one steers a running turn like any ask. His iPhone enforces the unlock (every Siri intent
+  `requiresLocalDeviceAuthentication`: the phone itself, never a nearby Watch); the Mac adds no lock check. His word against acting from Siri is an instruction the session
+  reads, never code. Off while his `phone.siri` is off.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
