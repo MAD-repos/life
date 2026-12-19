@@ -288,60 +288,45 @@ import Timeline
         #expect(await harness.acks.last == 104)
     }
 
-    @Test func encryptedPageHoldsTheAckUntilTheOwnerAcceptsAGap() async throws {
+    // Regression (19 Dec 2026): a held page stopped every ACK until the owner answered its card, so an ignored card
+    // filled the Pendant's flash and it stopped recording. Its bytes are on the phone; deletes continue past it.
+    @Test func encryptedPageIsKeptOnThePhoneAndTheAckPassesIt() async throws {
         let harness = Harness(.acknowledge, ackBatchSize: 1)
         await harness.fake.record(pages: 10)
         await harness.fake.encrypt(index: 105)
-        try await harness.run {
-            #expect(await eventually { await harness.status().sync == .failed(.incomplete(missingFrom: 105)) })
-            #expect(await harness.acks.last == 104)
-            try await harness.sink.acceptHeld(105)
-            await harness.coordinator.syncNow()
+        await harness.run {
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
-        #expect(await harness.acks.last == 109)
+        #expect(await harness.acks.last == 109, "deletes go past the held page")
+        #expect(await harness.fake.flash.isEmpty)
+        #expect(await harness.status().incidents.contains(.encryptedAudio(index: 105)))
+        let incident = try #require(await harness.sink.incidents(at: 105).first)
+        #expect(incident.kind == .encryptedAudio && incident.resolution == nil, "the card stays open")
+        #expect(try StorageBuffer(decoding: try #require(incident.evidence)).index == 105, "its bytes stay")
+        try await harness.sink.acceptHeld(105)
         #expect(await harness.sink.gap(at: 105)?.reason == .encrypted)
     }
 
-    @Test func undecodablePageHoldsTheAckUntilTheOwnerAcceptsAGap() async throws {
-        let harness = Harness(.acknowledge, ackBatchSize: 1)
-        await harness.fake.record(pages: 10)
-        await harness.fake.garble(index: 105)
-        try await harness.run {
-            #expect(await eventually { await harness.status().sync == .failed(.incomplete(missingFrom: 105)) })
-            #expect(await harness.status().incidents.contains(.undecodablePage(index: 105)))
-            #expect(await harness.acks.last == 104, "the Pendant keeps the page")
-            let incident = try #require(await harness.sink.incidents(at: 105).first)
-            #expect(incident.kind == .undecodablePage && incident.resolution == nil)
-            #expect(
-                try StorageBuffer(decoding: try #require(incident.evidence)).index == 105,
-                "evidence is the raw envelope")
-            try await harness.sink.acceptHeld(105)
-            await harness.coordinator.syncNow()
-            #expect(await eventually { await harness.status().sync.isCaughtUp })
-        }
-        #expect(await harness.acks.last == 109)
-        guard case .undecodable? = await harness.sink.gap(at: 105)?.reason else {
-            Issue.record("105 is not an undecodable gap: \(String(describing: await harness.sink.gap(at: 105)))")
-            return
-        }
-    }
-
-    @Test func anUndecodablePageThatComesBackReadableIsStoredAndAcked() async throws {
-        // A newer app, or a clean re-send, reads the page: it's stored, and nobody has to accept a gap.
+    @Test func undecodablePageIsKeptOnThePhoneAndTheAckPassesIt() async throws {
         let harness = Harness(.acknowledge, ackBatchSize: 1)
         await harness.fake.record(pages: 10)
         await harness.fake.garble(index: 105)
         await harness.run {
-            #expect(await eventually { await harness.status().sync == .failed(.incomplete(missingFrom: 105)) })
-            await harness.fake.garble(index: 105, false)
-            await harness.coordinator.syncNow()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
-        #expect(await harness.acks.last == 109)
-        #expect(await harness.sink.page(at: 105) != nil)
-        #expect(await harness.sink.incidents(at: 105).map(\.resolution) == [.repaired])
-        #expect(await harness.sink.gaps.isEmpty)
+        #expect(await harness.acks.last == 109, "deletes go past the held page")
+        #expect(await harness.fake.flash.isEmpty)
+        #expect(await harness.status().incidents.contains(.undecodablePage(index: 105)))
+        let incident = try #require(await harness.sink.incidents(at: 105).first)
+        #expect(incident.kind == .undecodablePage && incident.resolution == nil, "the card stays open")
+        #expect(
+            try StorageBuffer(decoding: try #require(incident.evidence)).index == 105,
+            "evidence is the raw envelope")
+        try await harness.sink.acceptHeld(105)
+        guard case .undecodable? = await harness.sink.gap(at: 105)?.reason else {
+            Issue.record("105 is not an undecodable gap: \(String(describing: await harness.sink.gap(at: 105)))")
+            return
+        }
     }
 
     @Test func staleReceiptsNeverAuthorizeAnAck() async throws {

@@ -177,18 +177,19 @@ private func fileSize(_ url: URL) throws -> Int {
 }
 
 @Test(arguments: [HeldReason.encrypted, .undecodable(detail: "truncated")])
-func heldPageBecomesAGapOnlyWhenTheOwnerSays(reason: HeldReason) async throws {
+func heldPageIsAckableAndBecomesAGapOnlyWhenTheOwnerSays(reason: HeldReason) async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     _ = try await store.persist(page(0))
     _ = try await store.persist(page(2))
     let evidence = Data("held".utf8)
     #expect(try await store.recordHeld(key(1), reason: reason, evidence: evidence) == false)
     #expect(try await store.recordHeld(key(1), reason: reason, evidence: evidence) == false)
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 0)
-    #expect(try await store.savedIndex(deviceID: device, startingAt: 0) == 2, "held is on the phone, not acked")
+    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2, "its bytes are kept: ACK passes it")
+    #expect(try await store.savedIndex(deviceID: device, startingAt: 0) == 2)
     let incident = try #require(try await store.incidents().first)
     #expect(try await store.incidents().count == 1, "a re-send adds nothing")
     #expect(incident.kind == (reason == .encrypted ? .encryptedAudio : .undecodablePage))
+    #expect(incident.evidence == evidence && incident.resolution == nil)
 
     await #expect(throws: SourceStoreError.resolutionNotAllowed) {
         try await store.resolveIncident(incident.id, keeping: .storedCopy)
@@ -198,14 +199,14 @@ func heldPageBecomesAGapOnlyWhenTheOwnerSays(reason: HeldReason) async throws {
     #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2)
     #expect(try await store.recordHeld(key(1), reason: reason, evidence: evidence) == true)
     #expect(try await store.recordHeld(key(1), reason: reason, evidence: Data("other".utf8)) == false)
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 0, "other bytes are held again")
+    #expect(try await store.incidents().filter { $0.resolution == nil }.count == 1, "other bytes are held again")
+    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2)
 }
 
 @Test func undecodablePageStoredLaterIsRepaired() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     _ = try await store.persist(page(0))
     #expect(try await store.recordHeld(key(1), reason: .undecodable(detail: "truncated"), evidence: Data()) == false)
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 0)
     #expect(try await store.persist(page(1)) == .stored)
     #expect(try await store.incidents().map(\.resolution) == [.repaired])
     #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 1)

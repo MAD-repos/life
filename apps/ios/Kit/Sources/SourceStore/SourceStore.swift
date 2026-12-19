@@ -221,23 +221,27 @@ public actor SourceStore: PageSink {
         return false
     }
 
+    /// A held page (encrypted or undecodable) is settled for ACK: its full raw envelope is the incident's evidence in
+    /// this database, committed with `synchronous=FULL`, so deleting it on the Pendant loses nothing, and the owner's
+    /// choice later reads only that copy.
     public func ackableIndex(deviceID: String, startingAt oldest: UInt64) throws -> UInt64? {
         try run(
-            from: oldest, deviceID: deviceID,
+            from: oldest, deviceID: deviceID, held: Self.heldPages,
             stop: """
                 SELECT MIN(page_index) FROM incidents
-                WHERE device_id = ?1 AND page_index >= ?2 AND resolved_at IS NULL AND kind != 'unreadablePage'
+                WHERE device_id = ?1 AND page_index >= ?2 AND resolved_at IS NULL
+                AND kind IN ('replayConflict', 'checksumMismatch')
                 """)
     }
 
     public func savedIndex(deviceID: String, startingAt oldest: UInt64) throws -> UInt64? {
-        try run(
-            from: oldest, deviceID: deviceID,
-            held: """
-                UNION SELECT page_index FROM incidents WHERE device_id = ?1 AND page_index >= ?2
-                AND resolved_at IS NULL AND kind IN ('encryptedAudio', 'undecodablePage')
-                """)
+        try run(from: oldest, deviceID: deviceID, held: Self.heldPages)
     }
+
+    private static let heldPages = """
+        UNION SELECT page_index FROM incidents WHERE device_id = ?1 AND page_index >= ?2
+        AND resolved_at IS NULL AND kind IN ('encryptedAudio', 'undecodablePage') AND evidence IS NOT NULL
+        """
 
     public func newestIndex(deviceID: String, in life: FlashLife) throws -> UInt64? {
         let band: [SQLValue] = [.text(deviceID), .int(Int64(life.base)), .int(Int64(life.base + (1 << 40)))]

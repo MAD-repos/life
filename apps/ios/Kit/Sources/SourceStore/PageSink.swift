@@ -80,7 +80,8 @@ public enum HeldReason: Sendable, Equatable {
 ///
 /// The only thing that may authorize an ACK — which deletes flash pages on the Pendant — is
 /// `ackableIndex`, and it only ever covers a contiguous run of pages that are durably stored
-/// (fsync'd pack bytes plus a committed receipt) or explicitly recorded as gaps.
+/// (fsync'd pack bytes plus a committed receipt), explicitly recorded as gaps, or held with their full bytes as an
+/// incident's committed evidence.
 public protocol PageSink: Sendable {
     /// The flash life to store under. `evidence` is the Pendant's identity and generation (`DeviceInfo`); evidence
     /// that differs from the current life's starts a new one. `nil` (the Pendant didn't say) keeps the current life.
@@ -93,20 +94,20 @@ public protocol PageSink: Sendable {
     /// `false`, recording nothing, when the page is already stored: its saved copy stands.
     @discardableResult
     func recordGap(_ key: PageKey, reason: GapReason, evidence: Data) async throws -> Bool
-    /// Keeps a page we can't store as an incident that blocks ACK, with its raw envelope as evidence. Returns `true`
+    /// Keeps a page we can't store as an incident, with its raw envelope as evidence, so ACK may pass it. Returns `true`
     /// once the owner has accepted exactly these bytes as a gap, so the drain may settle it.
     func recordHeld(_ key: PageKey, reason: HeldReason, evidence: Data) async throws -> Bool
-    /// End of the contiguous run of durable-or-gapped indices that starts at `oldest`, the device's oldest
-    /// unacked index. `nil` when `oldest` itself is not durable. Stops below any unresolved incident (a replay
-    /// conflict, or stored bytes that no longer match their receipt).
+    /// End of the contiguous run of durable, gapped or held indices that starts at `oldest`, the device's oldest
+    /// unacked index. `nil` when `oldest` itself is not durable. Stops below an unresolved replay conflict or stored
+    /// bytes that no longer match their receipt.
     ///
     /// Stored receipts outlive the device's flash, so after an index restart old receipts could cover new,
     /// unsaved pages. Capture must also cap the ACK at the unbroken run from `oldest` that the same drain got
     /// back as `.stored`, `.duplicate` or a recorded gap.
     func ackableIndex(deviceID: String, startingAt oldest: UInt64) async throws -> UInt64?
     /// End of the contiguous run of indices from `oldest` the phone has: stored, recorded as gaps, or held (kept as an
-    /// incident's evidence until the owner lets it go). What the backlog counts as saved, so a held page doesn't hold
-    /// back what the phone reports it heard. Never authorizes an ACK.
+    /// incident's evidence until the owner lets it go). What the backlog counts as saved. Unlike `ackableIndex` it runs
+    /// past conflicts. Never authorizes an ACK.
     func savedIndex(deviceID: String, startingAt oldest: UInt64) async throws -> UInt64?
     /// The highest index `life` holds, stored or gapped; `nil` when it holds none. Never authorizes an ACK.
     func newestIndex(deviceID: String, in life: FlashLife) async throws -> UInt64?

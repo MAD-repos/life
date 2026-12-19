@@ -54,9 +54,9 @@ public enum DrainPhase: Sendable, Equatable {
 public enum CaptureIncident: Sendable, Equatable, Hashable {
     /// Same index came back with different bytes or time (possible index restart). ACK stops below it.
     case integrityConflict(index: UInt64)
-    /// A previous host turned on audio encryption. Reboot the Pendant; these pages are never ACKed.
+    /// A previous host turned on audio encryption. Reboot the Pendant; these pages' bytes are kept on the phone.
     case encryptedAudio(index: UInt64)
-    /// A page this app can't decode. Kept on the Pendant until the owner accepts it as a gap.
+    /// A page this app can't decode. Its bytes are kept on the phone until the owner accepts it as a gap.
     case undecodablePage(index: UInt64)
     case storageWriteFailed(String)
     case recordingStoppedUnexpectedly

@@ -38,11 +38,11 @@ checked against the owner's unit; details and citations are in `docs/voice/resea
 - A replayed page that differs from the stored one holds the ACK at its index until the owner keeps the stored
   copy or the replay (the other stays as evidence). A replay that matches a receipt whose stored bytes rotted
   repairs them.
-- **Held pages.** A page that is encrypted, that the app can't decode, or that has no timestamp holds the ACK at
-  its index, so the Pendant keeps it. A decoder bug or a new firmware format then stalls the ACK instead of
-  deleting audio. The owner can let a run of held pages go as gaps with one card (their bytes kept). If an
-  undecodable page later arrives readable, from a newer app or a clean re-send, it's stored and its incident
-  closes by itself.
+- **Held pages.** A page that is encrypted, that the app can't decode, or that has no timestamp is held: its raw
+  bytes are committed on the phone as its incident's evidence, and the ACK goes past it, so an unanswered card never
+  fills the Pendant. The owner can let a run of held pages go as gaps with one card (their bytes kept). If an
+  undecodable page arrives readable again before its ACK, from a clean re-send, it's stored and its incident closes
+  by itself.
 
 ## Pages and time 🟢
 

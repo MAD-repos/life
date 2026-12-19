@@ -308,7 +308,7 @@ extension CaptureIncident {
         if case .storageWriteFailed = self { true } else { false }
     }
 
-    /// Pages the store keeps on the Pendant until the owner decides.
+    /// An incident whose pages wait for the owner's choice: on the Pendant for a conflict, on the phone when held.
     var holdsPages: Bool {
         switch self {
         case .integrityConflict, .encryptedAudio, .undecodablePage: true

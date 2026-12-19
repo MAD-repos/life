@@ -43,7 +43,8 @@ See [the check](../../docs/operations.md#the-check) for check selection and fail
 Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 - **ACK deletes pages from the Pendant's flash.** Only ACK the contiguous prefix of pages that are durable (fsync'd
-  pack plus committed receipt) or recorded as gaps; `PageSink.ackableIndex` is the only authority (on Android, the
+  pack plus committed receipt), recorded as gaps, or held with their full bytes committed as an incident's evidence
+  (no step waits on the owner); `PageSink.ackableIndex` is the only authority (on Android, the
   Omi's ADVANCE goes to `DrainedRun.advanceTo`, past what `OmiDrain` fsync'd). A page ACKed before it is safe is gone
   for good.
 - **Never wipe the archive, the Pendant or its pairing, and never factory-reset as a fix.** They hold the only copy.
