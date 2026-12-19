@@ -158,3 +158,18 @@ private typealias Store = ComposerStore<String>
         store[mira].ownerComposedMessage(into: chat, isTranslated: false, files: [], newest: nil))
     #expect(typedCard.words == ["See you at 10"])
 }
+
+/// Regression: two bubbles with the same words both translate, so Send is not muted for good.
+@Test @MainActor func twoBubblesWithTheSameWordsBothTranslate() async throws {
+    let store = Store { _ in () }
+    let chat = ChatRef(source: "whatsapp", key: "mira")
+    store[mira].bubbles = [.init(words: "See you at 10"), .init(words: "See you at 10")]
+    let issue: Store.TranslationIssue? = await store.translate(in: mira, into: "th", his: "en") { _, _, _ in
+        "เจอกันสิบโมง"
+    }
+    #expect(issue == nil)
+    #expect(store[mira].bubbles.map(\.translatedFrom) == ["See you at 10", "See you at 10"])
+    let card: OwnerComposedMessage = try #require(
+        store[mira].ownerComposedMessage(into: chat, isTranslated: true, files: [], newest: nil))
+    #expect(card.words == ["เจอกันสิบโมง", "เจอกันสิบโมง"])
+}

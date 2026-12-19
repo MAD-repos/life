@@ -239,7 +239,9 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let life = FakeLife()
     life.asked = { _ in replyText }
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
-    LifeThread(api: life, cache: cache).adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
+    let first = LifeThread(api: life, cache: cache)
+    first.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
+    await first.savesWritten()
     let resumed = LifeThread(api: life, cache: cache)
     #expect(resumed.entries.count == 1)
     var setup = Onboarding()
@@ -254,7 +256,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(setup.answered.contains(.setupInterview))
 }
 
-@MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() throws {
+@MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() async throws {
     let life = FakeLife()
     life.asked = { _ in throw MCPError.offline }
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
@@ -265,6 +267,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     queue.add(
         .later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, clientID: "client-a", at: Date())
     thread.ask("Another question", screen: queue.threadScreen(open: ref))
+    await thread.savesWritten()
     let restored = LifeThread(api: life, cache: cache)
     let entry = try #require(restored.entries.last)
     #expect(entry.screen == MainSessionScreen(tab: "thread"))
@@ -279,6 +282,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let first = LifeThread(api: life, cache: cache)
     first.ask("Hello", screen: MainSessionScreen())
     try await until { first.entries.last?.phase == .waiting }
+    await first.savesWritten()
     let saved = try #require(cache.load("thread"))
     var kept = try #require(JSONSerialization.jsonObject(with: Data(saved.text.utf8)) as? [String: Any])
     kept["changes"] = [
@@ -480,6 +484,7 @@ func wireEntry(
     }
     #expect(carried() == ["bluetooth allowed", "location approximate", "opened diagnostics"])
     // A failed send keeps them, in the saved file too.
+    await thread.savesWritten()
     thread = LifeThread(api: life, cache: cache)
     let held = holdReply(life)
     defer { held.release() }
@@ -692,6 +697,7 @@ func wireEntry(
     #expect(thread.entries.map(\.words) == ["Question for Mac B"])
     #expect(thread.entries.map(\.answer) == ["From Mac B"])
     // Reload from disk cache to verify Mac A's reply did not overwrite Mac B's cache.
+    await thread.savesWritten()
     let reloaded = LifeThread(api: life, cache: cache, generation: generation)
     #expect(reloaded.entries.map(\.words) == ["Question for Mac B"])
     #expect(reloaded.entries.map(\.answer) == ["From Mac B"])
@@ -772,4 +778,32 @@ func wireEntry(
     thread.ask("Try again", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .failed }
     #expect(settingsReads == 1)
+}
+
+/// Regression: a kept thread no build can decode (a changed shape, a cut-off write) counts as none, so an offline ask
+/// is still saved and survives a relaunch.
+@MainActor @Test func anUndecodableKeptThreadStillSavesTheNextAsk() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    cache.store(#"{"pending":"not a list"#, key: "thread")
+    let first = LifeThread(api: life, cache: cache)
+    #expect(first.entries.isEmpty)
+    first.ask("Hello", screen: MainSessionScreen())
+    try await until { first.entries.last?.phase == .waiting }
+    await first.savesWritten()
+    #expect(LifeThread(api: life, cache: cache).entries.map(\.words) == ["Hello"])
+}
+
+/// Regression: a save that trims nothing keeps the parsed timeline and answers.
+@MainActor @Test func aSaveThatTrimsNothingKeepsTheParsedTimeline() async throws {
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    let thread = LifeThread(api: FakeLife(), cache: cache)
+    thread.adopt([try wireEntry(4, words: "Hello", answer: "Done.")])
+    let revision = thread.threadRevision
+    thread.note(.opened, .settings)
+    thread.keep(read: "{}", at: Date())
+    #expect(thread.threadRevision == revision)
+    await thread.savesWritten()
+    #expect(LifeThread(api: FakeLife(), cache: cache).entries.count == 1)
 }

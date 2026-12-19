@@ -32,7 +32,7 @@ public final class ComposerStore<Attachment: Equatable> {
         translations[chat]?.cancel()
         let work = Task { [self] () -> TranslationIssue? in
             do { try await sleep(.milliseconds(350)) } catch { return nil }
-            for bubble in self[chat].bubbles where !bubble.words.isEmpty {
+            for (index, bubble) in self[chat].bubbles.enumerated() where !bubble.words.isEmpty {
                 guard !Task.isCancelled else { return nil }
                 let source = ChatLanguage.detect(bubble.words)
                 let from: String
@@ -40,7 +40,7 @@ public final class ComposerStore<Attachment: Equatable> {
                 let text: String
                 let isBack: Bool
                 if bubble.translatedFrom != bubble.words, let source, ChatLanguage.isSame(source, language) {
-                    update(bubble, in: chat) {
+                    update(bubble, at: index, in: chat) {
                         $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false
                     }
                     continue
@@ -55,7 +55,7 @@ public final class ComposerStore<Attachment: Equatable> {
                 do {
                     let made = try await translate(text, from, to)
                     guard !Task.isCancelled else { return nil }
-                    update(bubble, in: chat) {
+                    update(bubble, at: index, in: chat) {
                         if isBack {
                             $0.backTranslation = made
                         } else {
@@ -84,12 +84,12 @@ public final class ComposerStore<Attachment: Equatable> {
         guard !rewording.contains(chat) else { return nil }
         rewording.insert(chat)
         let work = Task { [self] () -> MCPError? in
-            for bubble in self[chat].bubbles where !bubble.words.isEmpty {
+            for (index, bubble) in self[chat].bubbles.enumerated() where !bubble.words.isEmpty {
                 let result = await reword(bubble.words)
                 guard !Task.isCancelled else { return nil }
                 switch result {
                 case .success(let better):
-                    update(bubble, in: chat) {
+                    update(bubble, at: index, in: chat) {
                         $0.translated = better; $0.translatedFrom = bubble.words; $0.isReworded = true;
                         $0.backTranslation = nil
                     }
@@ -104,9 +104,14 @@ public final class ComposerStore<Attachment: Equatable> {
         return error
     }
 
-    private func update(_ bubble: ComposerBubble, in chat: ChatPageTarget, _ change: (inout ComposerBubble) -> Void) {
-        guard let i = self[chat].bubbles.firstIndex(where: { $0.words == bubble.words }) else { return }
-        change(&self[chat].bubbles[i])
+    /// By position, not words: two bubbles can hold the same words. Words changed there since: nothing to update.
+    private func update(
+        _ bubble: ComposerBubble, at index: Int, in chat: ChatPageTarget, _ change: (inout ComposerBubble) -> Void
+    ) {
+        guard self[chat].bubbles.indices.contains(index), self[chat].bubbles[index].words == bubble.words else {
+            return
+        }
+        change(&self[chat].bubbles[index])
     }
 
     /// One chat's composer.

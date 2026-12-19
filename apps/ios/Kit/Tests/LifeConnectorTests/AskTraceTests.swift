@@ -178,6 +178,7 @@ func wordsThatSteerAnotherAskAreToldByTheAnswerTheyGet(_ ask: (text: String, out
     first.ask("Hello", screen: MainSessionScreen())
     try await until { first.entries.first?.phase == .waiting }
     #expect(told.events.isEmpty)
+    await first.savesWritten()
     told.pass(8 * 3600)
     life.asked = { _ in
         told.pass(2)
@@ -198,6 +199,7 @@ func wordsThatSteerAnotherAskAreToldByTheAnswerTheyGet(_ ask: (text: String, out
     first.ask("Hello", screen: MainSessionScreen())
     try await until { first.entries.first?.phase == .waiting }
     let key = try #require(first.entries.first?.key)
+    await first.savesWritten()
     let resumed = told.thread(life, cache: cache)
     var record = try wireEntry(4, words: "Hello", answer: "Done.")
     record.askKey = key
