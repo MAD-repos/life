@@ -1,15 +1,26 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLineCount } from "../../core/file-lines";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
 import { Correction } from "../../records/correction";
+import { Extracted } from "../../records/extracted";
+import { InferredPerson } from "../../records/inferred-person";
 import { isListed, LedgerEntry } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
-import { action } from "../../test-data/record-fixtures";
-import { CORRECTIONS, LEDGER, OBSERVATIONS } from "../store/memory-paths";
+import { Supersession } from "../../records/supersession";
+import { action, unit } from "../../test-data/record-fixtures";
+import {
+  CORRECTIONS,
+  EXTRACTED,
+  INFERRED,
+  LEDGER,
+  OBSERVATIONS,
+  SUPERSESSIONS,
+  UNITS,
+} from "../store/memory-paths";
 import {
   changeFeed,
   feedPage,
@@ -271,5 +282,153 @@ test("a deleted observation's words never reach the change feed or read_observat
   } finally {
     rmSync(month, { force: true });
     rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+// deleted-means-gone (follow-up to #3602): a supersession's why and an inferred person's quotes are read from his words too.
+test("a supersession's why and an inferred person's quote from words he deleted never reach the change feed", async () => {
+  const oldHash = "d".repeat(16);
+  const madeBy = {
+    engine: "claude" as const,
+    model: "test",
+    prompt: "p",
+    run: "2026-10-14T10-00-00Z",
+  };
+  const o: Observation = {
+    area: null,
+    at: "2026-10-14T10:02:00.000Z",
+    confidence: 0.95,
+    date: "2026-10-14",
+    id: "obs_00000000beef",
+    importance: 3,
+    madeBy: { ...madeBy, unitHash: oldHash },
+    quote: "a made-up quote",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "m7" },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: "A made-up fact",
+    type: "news",
+    tz: "UTC",
+    unit: "unit_00000000beef",
+    validFrom: "2026-10-14",
+    validTo: null,
+    when: null,
+  };
+  // An older fact the deleted one replaced: kept, but the why was written from the deleted words.
+  const older: Observation = {
+    ...o,
+    id: "obs_00000000cafe",
+    madeBy: { ...madeBy, unitHash: "e".repeat(16) },
+    source: { channel: "whatsapp", ref: "m1" },
+    unit: "unit_00000000cafe",
+  };
+  const evidence = (quote: string, unitId: string) => ({
+    quote,
+    unit: unitId,
+  });
+  const month = join(OBSERVATIONS, "2026-10.jsonl");
+  const day = join(UNITS, "2026-10-14.jsonl");
+  try {
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(
+      day,
+      [o.unit, older.unit]
+        .map((id) => `${JSON.stringify(unit({ date: "2026-10-14", id }))}\n`)
+        .join("")
+    );
+    appendJsonl(month, Observation, [older, o]);
+    appendJsonl(SUPERSESSIONS, Supersession, [
+      {
+        at: "2026-10-15T10:00:00.000Z",
+        by: o.id,
+        madeBy,
+        observation: older.id,
+        schemaVersion: 1,
+        validTo: "2026-10-15",
+        why: "the made-up lantern moved",
+      },
+    ]);
+    appendJsonl(EXTRACTED, Extracted, [
+      {
+        at: "2026-10-14T10:02:00.000Z",
+        observations: 1,
+        prompt: "p",
+        run: madeBy.run,
+        schemaVersion: 1,
+        unit: o.unit,
+        unitHash: oldHash,
+      },
+    ]);
+    appendJsonl(INFERRED, InferredPerson, [
+      {
+        area: null,
+        at: "2026-10-14T12:00:00.000Z",
+        confidence: 0.9,
+        evidence: [
+          evidence("the made-up lantern keeper", o.unit),
+          evidence("a kept made-up line", "unit_000000000ok1"),
+          evidence("the made-up lantern again", "unit_00000000gone"),
+        ],
+        id: "inf_made-up-keeper",
+        madeBy,
+        name: "a keeper",
+        namesAndHandles: ["+10000000000"],
+        project: null,
+        relation: "a made-up neighbour",
+        schemaVersion: 1,
+      },
+    ]);
+    // Deleted by the unit's hash alone (the unit read again), and one unit whole: no ref names the observation.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-10-16T11:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [oldHash],
+        refs: ["unit_00000000gone"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const { items } = await changeFeed({
+      types: ["observation", "inferred_person"],
+    });
+    const s = items.find((i) => i.type === "observation.superseded");
+    expect(s?.record).toMatchObject({
+      by: o.id,
+      observation: older.id,
+      why: null,
+    });
+    const kept = items.find(
+      (i) => (i.record as { id?: string }).id === older.id
+    );
+    expect(kept?.status).toMatchObject({
+      by: o.id,
+      state: "retired",
+      why: null,
+    });
+    const read = await readObservation(older.id);
+    expect(read.status).toMatchObject({ state: "retired", why: null });
+    const p = items.find((i) => i.type === "inferred_person");
+    expect((p?.record as InferredPerson).evidence).toEqual([
+      { deleted: true, unit: o.unit } as never,
+      evidence("a kept made-up line", "unit_000000000ok1"),
+      { deleted: true, unit: "unit_00000000gone" } as never,
+    ]);
+    expect(JSON.stringify(items)).not.toContain("lantern");
+  } finally {
+    for (const f of [
+      month,
+      day,
+      SUPERSESSIONS,
+      EXTRACTED,
+      INFERRED,
+      CORRECTIONS,
+    ]) {
+      rmSync(f, { force: true });
+    }
   }
 });
