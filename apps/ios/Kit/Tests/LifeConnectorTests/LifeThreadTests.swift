@@ -79,8 +79,6 @@ import Wire
     #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
-    entry.why = "Invalid arguments: too small at words"
-    #expect(entry.failure.contains("Check the text and attachments"))
 }
 
 /// Holds the next fake reply until the test opens it; later calls answer even while that one is held.

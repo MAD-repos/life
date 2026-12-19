@@ -2,7 +2,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
-import { notDone } from "../../core/refused";
+import { notDone, refusalDetailOf } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
@@ -191,7 +191,8 @@ export const notSentOf = (
     ? {
         at: n.at,
         canRetry: n.canRetry !== false && n.at < d.deadline,
-        reason: n.error,
+        // Its state already says not sent: the reason is the detail alone, which the app shows as is.
+        reason: refusalDetailOf(n.error),
         wrote: n.wrote ?? null,
       }
     : null;

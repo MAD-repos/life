@@ -1,6 +1,7 @@
 import { clock, daysBefore } from "../../core/clock";
 import type { StoredDraft } from "../asks/draft";
 import { HOME_LATER_FOR } from "../intake/arrival-home";
+import type { CodeEffect } from "../ledger/instructions";
 import { decidingOf } from "../ledger/instructions";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
 import { requestInstructionsOf } from "./owner-request-problems";
@@ -175,7 +176,9 @@ const deadlineCapOf = (deadline: string | null | undefined, nowMs: number) => {
 export function laterOf(
   c: LaterOn,
   now = clock(),
-  instruction = laterInstructionOf(c, now)
+  instruction:
+    | Pick<CodeEffect, "home" | "times">
+    | undefined = laterInstructionOf(c, now)
 ) {
   const persisted = effectiveAskAgainAtOf(c.askAgainAt, c.deadline, now);
   if (persisted !== null && instruction === undefined) {

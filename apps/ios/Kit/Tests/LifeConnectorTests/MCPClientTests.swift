@@ -93,6 +93,14 @@ private func progress(_ token: String, _ message: String) -> String {
     await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_request_for_owner") }
 }
 
+/// Refused arguments are told by Life's `_meta` `life/refusal`, never by the words' prefix (ios-state audit #3).
+@Test func refusedArgumentsAreReadFromTheRefusalsKind() async throws {
+    let reply =
+        #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"too small at words"}],"isError":true,"_meta":{"life/refusal":"invalid_arguments"}}}"#
+    let mcp = client(host: newHost()) { _ in .json(reply) }
+    await #expect(throws: MCPError.invalidArguments("too small at words")) { try await mcp.call("ask_life") }
+}
+
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
     let broken = client(host: newHost()) { _ in Reply(status: 500) }
     await #expect(throws: MCPError.failed("Life answered 500.")) {

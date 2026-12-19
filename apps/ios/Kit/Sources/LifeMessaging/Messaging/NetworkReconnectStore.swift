@@ -36,11 +36,11 @@ public final class NetworkReconnectStore {
         self.call = call
     }
 
-    /// Maps a reconnect error to its resting phase, treating an already-signed-in refusal as `.done`.
+    /// Maps a reconnect error to its resting phase (an already-signed-in network answers `done`, never an error).
     public static func ending(_ error: any Error) -> Phase {
         switch MCPError.of(error) {
-        case .refused(let why) where why.hasSuffix("need signing in now."): .done
-        case .refused(let why): .failed(why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why)
+        case .refused(let why), .invalidArguments(let why):
+            .failed(why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why)
         case .offline: .failed("This iPhone has no internet connection.")
         case .unreachable, .timedOut, .streamDropped: .failed("Your computer isn’t answering right now. Try again.")
         case .notPaired: .failed("This phone isn’t paired with your computer.")

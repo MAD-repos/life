@@ -42,9 +42,6 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
     public var failure: String {
-        if let why, why.hasPrefix("Invalid arguments:") {
-            return "Life couldn’t accept this message. Check the text and attachments, then try again."
-        }
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
@@ -626,7 +623,13 @@ public final class LifeThread {
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(let what, let number, let code)):
             update(id) { ($0.phase, $0.why, $0.code, $0.entry) = (wasStopped ? .stopped : .failed, what, code, number) }
-        case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
+        case .failure(let failure):
+            // Refused arguments: the phone's own words, never Life's technical why.
+            let why =
+                if case .invalidArguments = failure {
+                    "Life couldn’t accept this message. Check the text and attachments, then try again."
+                } else { failure.reason }
+            update(id) { ($0.phase, $0.why, $0.code) = (.failed, why, nil) }
         }
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         endTrace(ofDelivered: id, outcome)

@@ -10,6 +10,8 @@ public enum MCPError: Error, Equatable, Sendable {
     case wrongCode
     /// Life answered `isError`: the text is why.
     case refused(String)
+    /// Life refused the call's arguments (`_meta` `life/refusal` `invalid_arguments`): the text is its technical why.
+    case invalidArguments(String)
     /// A 5xx, a JSON-RPC error, an answer that is not what was asked.
     case failed(String)
     /// No internet from here at all: nothing was sent, and trying again at once cannot help.
@@ -34,7 +36,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .timedOut: "Life did not answer in time. It may not have gone: check before answering again."
         case .notPaired: "This iPhone is not paired with Life."
         case .wrongCode: "That pairing code did not match, or it expired."
-        case .refused(let why), .failed(let why): why
+        case .refused(let why), .failed(let why), .invalidArguments(let why): why
         case .streamDropped: "The connection dropped before Life answered."
         case .cancelled: "Cancelled."
         case .gone: "Not on your computer."
@@ -54,7 +56,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// `life.call.failed`): its kind, never its words (which may be Life's own text).
     public var kind: String {
         switch self {
-        case .refused, .notPaired, .wrongCode: "refused"
+        case .refused, .invalidArguments, .notPaired, .wrongCode: "refused"
         case .timedOut: "timedOut"
         case .streamDropped: "dropped"
         case .unreachable: "unreachable"

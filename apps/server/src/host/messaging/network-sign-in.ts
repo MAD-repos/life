@@ -188,18 +188,22 @@ const fallbackFor = (n: Network, chosen: string) =>
     ? n.fallbackLoginFlow
     : undefined;
 
-/** Only a network he must sign in (signed out, or never linked): never one whose login works, so no account is swapped. */
-async function gate(n: Network) {
+/** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
+async function needsSignIn(n: Network) {
   if (!isBridgeAdded(n.name)) {
     throw notDone(`${n.label} isn't added to Life on your Mac.`);
   }
   const logins = await readLogins(n.name).catch((e: unknown) => {
     throw refusalOf(e, n);
   });
-  if (!signInOf(logins)) {
-    throw notDone(`${n.label} doesn't need signing in now.`);
-  }
+  return Boolean(signInOf(logins));
 }
+
+/** Already signed in, the answer is done and no login starts, so no account is swapped. */
+const ALREADY_LINKED = (n: Network) => ({
+  network: n.name,
+  status: "done" as const,
+});
 
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
 const linkedOf = (n: Network, step: Promise<LoginStep>) =>
@@ -345,7 +349,7 @@ const loginStepKey = (
 
 /**
  * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed, asks for `app_keys` if
- * pending, then starts its `loginFlow` (only while he must sign it in); with `loginId`, `stepId`, `type` and `answers`,
+ * pending, then starts its `loginFlow` (only while he must sign it in, else `done`); with `loginId`, `stepId`, `type` and `answers`,
  * one step answered. The answer is the next step, `waiting` (ask again with the same step), or `done`.
  */
 export async function signInToNetwork(
@@ -373,7 +377,9 @@ export async function signInToNetwork(
         return step;
       }
     }
-    await gate(n);
+    if (!(await needsSignIn(n))) {
+      return ALREADY_LINKED(n);
+    }
     return answerOf(
       n,
       await linkedOf(n, startLogin(n.name, chosen)),
@@ -388,7 +394,9 @@ export async function signInToNetwork(
     await saveKeys(n, a.answers ?? {}).catch((e: unknown) => {
       throw refusalOf(e, n);
     });
-    await gate(n);
+    if (!(await needsSignIn(n))) {
+      return ALREADY_LINKED(n);
+    }
     return answerOf(
       n,
       await linkedOf(n, startLogin(n.name, chosen)),
@@ -609,7 +617,9 @@ const startPhoneReconnect = async (
     throw notDone(`${n.label} needs its setup keys on your computer first.`);
   }
   const chosen = phoneFlowOf(n, requestedFlow);
-  await gate(n);
+  if (!(await needsSignIn(n))) {
+    return ALREADY_LINKED(n);
+  }
   const started = await linkedOf(n, startLogin(n.name, chosen));
   const step = await resolveRememberedStep(n, started, submitSaved);
   return phoneAnswerOf(n, step, alternateFlowFor(n, chosen));

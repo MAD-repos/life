@@ -22,9 +22,10 @@ private func failed(_ send: String) throws -> ActionFailure? {
 /// matched only Life's words; Kit now gives the card's line whole.
 @Test func aNotSentWithNoReasonSaysNothingWent() throws {
     #expect(try failed(#"{"state":"not_sent"}"#)?.reason == "It did not go. Nothing was sent.")
-    #expect(try failed(#"{"state":"not_sent","reason":"not sent:"}"#)?.reason == "It did not go. Nothing was sent.")
+    #expect(try failed(#"{"state":"not_sent","reason":""}"#)?.reason == "It did not go. Nothing was sent.")
+    // Life sends the detail alone (`notSentOf`): the phone reads no prefix (ios-state audit #3).
     #expect(
-        try failed(#"{"state":"not_sent","reason":"not sent: the bridge is down"}"#)?.reason
+        try failed(#"{"state":"not_sent","reason":"the bridge is down"}"#)?.reason
             == "Not sent: the bridge is down")
 }
 

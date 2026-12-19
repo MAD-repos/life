@@ -51,6 +51,11 @@ test("a reminder is added once; the same title again changes nothing and says so
     expectWire("change_todo_item_added", JSON.stringify(first));
     const again = await call(bearer, "change_todo_item", reminder);
     expectWire("change_todo_item_duplicate", JSON.stringify(again));
+    // A client reads `result`, never the line's words (ios-state audit #3).
+    expect([JSON.parse(first).result, JSON.parse(again).result]).toEqual([
+      "ok",
+      "duplicate",
+    ]);
     expect(added).toHaveBeenCalledTimes(1);
     expect(added.mock.calls[0]?.[0]).toMatchObject({
       due: "2026-12-18",

@@ -24,8 +24,6 @@ public final class NetworkSignIn {
     private var task: Task<Void, Never>?
     private var isStopped = false
 
-    public static let needsNoSignIn = "doesn't need signing in now."
-
     public init(
         network: String, isDownloadingServer: Bool = false,
         call: @escaping @Sendable (SignInRequest) async throws -> SignInReply
@@ -118,8 +116,7 @@ public final class NetworkSignIn {
     public static func ending(_ error: any Error) -> Phase {
         switch error {
         case NetworkSignInError.refused(let why):
-            let words = why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why
-            return words.hasSuffix(needsNoSignIn) ? .done : .failed(words)
+            return .failed(why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why)
         case NetworkSignInError.unreachable:
             return .failed("Life isn't answering on this Mac right now.")
         default:

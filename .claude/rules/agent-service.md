@@ -89,7 +89,7 @@ The dated rulings below say what each step may and may not do.
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
 - An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The agent service checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.
 - A mark only keeps a unit read. Apple Notes and imported assistant chats are never his words for actions.
-- One fact of a message acts: his writing in an open draft card's chat, or his mail to its recipients, withdraws the
+- One fact of a message acts: his writing in an open draft card's chat, or his mail on its thread, withdraws the
   card and makes its matter his (`withdrawDraftsAnsweredInChat`, life#731).
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
