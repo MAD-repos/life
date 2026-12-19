@@ -187,7 +187,7 @@
   },
   "owner-request-rules.v6.md": {
     "sha256": "5101d691fcf1b64ddee6eedf3103d5fe461a52aed6248efa8a1bc4cd1139e3d7",
-    "rechecked": "PENDING",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live claude/sonnet, fabricated inputs)",
     "receipt": "prompts/rechecks/owner-request-rules.json"
   },
   "owner-request-self-check.v1.md": {
