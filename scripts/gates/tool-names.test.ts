@@ -51,6 +51,8 @@ const VALUES = new Set([
   "follow_up",
   "ask_key",
   "end_standing",
+  // forward_owner_ask_to_agent's field: how long a question waits for its reply.
+  "wait_seconds",
   "move_hidden",
   "end_offset",
   "rename_person",
