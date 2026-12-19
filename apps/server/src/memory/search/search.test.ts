@@ -29,7 +29,7 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
-import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
@@ -62,9 +62,8 @@ import {
 const NO_EXTRA = () => [] as const;
 const searchPlain = (
   words: string,
-  range: { busyMs?: number; from?: string; to?: string } = {},
-  hiddenOf = deletionsNow
-) => search(words, range, hiddenOf, NO_EXTRA);
+  range: { busyMs?: number; from?: string; to?: string } = {}
+) => search(words, range, NO_EXTRA);
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
@@ -111,11 +110,6 @@ test("search: an observation hit names the unit it comes from and who is in it",
     const hit = await hitOf("beautify");
     expect(hit).toEndWith(
       '(voice "Improving output prompts before advertising tests"; jerome, Bob)'
-    );
-    // What its reader may not see is the snapshot it is handed, not one it reloads.
-    const hidden = { ...NO_DELETIONS, refs: new Set(["obs_1"]) };
-    expect(await searchPlain("beautify", {}, () => hidden)).not.toContain(
-      "- obs_1 "
     );
     // A handle held across a rebuild reads the new index (one held across a file swap failed).
     buildIndex(

@@ -2,7 +2,6 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { NO_DELETIONS } from "@life/server/src/memory/corrections/deletions";
 import { readAnsweredCorrectionsPage } from "@life/server/src/memory/index/answered-checks";
 import {
   readEpisodeLineById,
@@ -267,20 +266,10 @@ test("memory-query-plans-real-calls: the index's readers, search, reindex's dirt
         readAnsweredCorrectionsPage({ limit: 10 })
       )),
       ...(await named("search.unranged", () =>
-        searchMemory(
-          "errand",
-          {},
-          () => NO_DELETIONS,
-          () => []
-        )
+        searchMemory("errand", {}, () => [])
       )),
       ...(await named("search.ranged", () =>
-        searchMemory(
-          "errand",
-          range,
-          () => NO_DELETIONS,
-          () => []
-        )
+        searchMemory("errand", range, () => [])
       )),
       ...(await named("reindex.correction", () => {
         correction("2032-03-02T10:00:00.000Z");

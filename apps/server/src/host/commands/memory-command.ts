@@ -484,10 +484,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     "search <words...>",
     slot,
     (rest: string[], v: { from?: string; to?: string }, cmd: Command) =>
-      printed(
-        searchFor({ range: v, reader: { kind: "owner" }, words: words(rest) }),
-        cmd
-      ),
+      printed(searchFor({ range: v, words: words(rest) }), cmd),
     { options: ["--from <day>", "--to <day>"] }
   );
 

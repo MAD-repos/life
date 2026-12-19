@@ -128,13 +128,17 @@ export function renderLine(key: Key, l: PageLine) {
     : `- ${l.text}${cites}`;
 }
 
+/** The observations a page line cites (none for a heading, an owner's line or the frontmatter). */
+export const citesOf = (line: string) =>
+  line.match(CITES)?.[1]?.split(", ") ?? [];
+
 /** A line's words without its bullet and cites, to compare lines. */
 export const bare = (line: string) =>
   line.replace(BULLET, "").replace(CITES, "").trim();
 
 /** A generated line read back from its section (the inverse of renderLine). */
 export function readLine(key: Key, line: string): PageLine {
-  const cites = line.match(CITES)?.[1]?.split(", ") ?? [];
+  const cites = citesOf(line);
   const body = bare(line);
   if (key === "earlier") {
     const m = body.match(DATED);

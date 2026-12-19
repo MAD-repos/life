@@ -13,7 +13,7 @@ import * as channels from "../../events/channel-events-poll";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as events from "../../events/events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as visibility from "../../memory/corrections/visibility";
+import * as corrections from "../../memory/corrections/corrections";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import {
@@ -207,7 +207,7 @@ test("long-poll-wait: a deletion made while a poll is held hides its words from 
   const before = { names: [] } as never;
   const after = { names: ["the made-up secret"] } as never;
   let deletions = before;
-  const hidden = spyOn(visibility, "hiddenFor").mockImplementation(
+  const hidden = spyOn(corrections, "deletionsNow").mockImplementation(
     () => deletions
   );
   let isArrived = false;
@@ -239,7 +239,7 @@ test("long-poll-wait: a deletion made while a poll is held hides its words from 
     isArrived = true;
     expect((await polling).events).toEqual([]);
     expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(hidden).toHaveBeenLastCalledWith(T3_TEST);
+    expect(hidden).toHaveBeenCalled();
   } finally {
     hidden.mockRestore();
     read.mockRestore();

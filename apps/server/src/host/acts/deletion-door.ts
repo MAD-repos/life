@@ -22,7 +22,7 @@ export async function deleteFromMemoryAndTodoItems(
 ) {
   const done = await deleteFromMemory(ask, {
     addOnShownDerivedOf,
-    searchAbout: (words) => searchInWorker(words, {}, { kind: "owner" }),
+    searchAbout: (words) => searchInWorker(words, {}),
     thread: deletionThreadReads,
   });
   // The deletion stands from here, whatever his list app then does with its to-do items.

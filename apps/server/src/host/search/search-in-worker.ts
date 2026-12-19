@@ -1,7 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { newTraceId, recordSpan } from "../../core/trace";
-import type { Reader } from "../../memory/corrections/visibility";
 import type { DayRange } from "../../memory/time/zone-time";
 
 type Reply =
@@ -87,13 +86,11 @@ function pickSlot(): Slot {
 
 /**
  * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers lets parallel
- * searches run concurrently (each worker keeps its own read caches); each reader crosses as data, and what it may
- * not see (`hiddenFor`) is read there when the search ranks.
+ * searches run concurrently (each worker keeps its own read caches).
  */
 export function searchInWorker(
   words: string,
   range: DayRange,
-  reader: Reader,
   traceId?: string
 ) {
   const slot = pickSlot();
@@ -107,7 +104,6 @@ export function searchInWorker(
       slot.worker.postMessage({
         id,
         range,
-        reader,
         traceId: activeTrace,
         words,
       });

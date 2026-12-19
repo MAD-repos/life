@@ -34,7 +34,7 @@ import {
 } from "../store/memory-paths";
 import { SOURCES } from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
-import { deletionsNow, readCorrections } from "./corrections";
+import { readCorrections } from "./corrections";
 import {
   cutInLine,
   DeletionRequest,
@@ -412,7 +412,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     );
 
     // Without ANY rebuild yet, search immediately hides WhatsApp's observation & passage and keeps iMessage's!
-    const found = await search("beacon", {}, deletionsNow, () => []);
+    const found = await search("beacon", {}, () => []);
     expect(found).not.toContain("WhatsApp secret beacon code");
     expect(found).not.toContain("secret beacon code");
     expect(found).toContain("iMessage harbor beacon delivery");
@@ -441,7 +441,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       expect(
         readCorrections().filter((c) => c.kind === "deleted")
       ).toHaveLength(2);
-      expect(await search("beacon", {}, deletionsNow, () => [])).not.toContain(
+      expect(await search("beacon", {}, () => [])).not.toContain(
         "harbor beacon delivery"
       );
     } finally {

@@ -17,8 +17,8 @@ import {
   pollMessagesReceived,
   pollOwnerRequests,
 } from "../../events/events";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Reader } from "../../memory/corrections/visibility";
-import { hiddenFor } from "../../memory/corrections/visibility";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";
@@ -33,7 +33,7 @@ export const listEvents = () => {
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
-/** `events/poll`: the caller's requests for the owner settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
+/** `events/poll`: the caller's requests for the owner settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what he deleted), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 const readEvents = async (
   p: z.infer<typeof PollParams>,
   agent: string | undefined,
@@ -43,7 +43,7 @@ const readEvents = async (
     return pollChatChanges(p.arguments, p.cursor, reader);
   }
   if (isChannelEvent(p.name)) {
-    return await pollChannelEvents(p, () => hiddenFor(reader));
+    return await pollChannelEvents(p, () => deletionsNow());
   }
   return OWNER_REQUEST_EVENTS.includes(p.name)
     ? pollOwnerRequests(p.name, p.cursor, agent)

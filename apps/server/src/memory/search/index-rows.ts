@@ -5,10 +5,12 @@ import type { SourceName } from "../../core/source-name";
 import type { Episode } from "../../records/episode";
 import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
-import { isDeleted } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { isDeleted, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { episodeText } from "../pages/doubts";
 import {
+  citesOf,
   generated,
   parsePage,
   renderLine,
@@ -144,7 +146,55 @@ export function withSpans(text: string, dateOf: (id: string) => string[]) {
   return body;
 }
 
-/** A page, whole, with when it was built and where the observations newer than it are (`newer`); nothing when there is none. */
+/** The ids among `ids` whose observation he deleted: the id itself, or its words (`isDeleted` on its index row and the unit version it was read from). */
+export function deletedObservationsOf(
+  db: Database,
+  ids: readonly string[],
+  d: Deletions
+) {
+  const rows = db
+    .query<
+      {
+        channel: string;
+        id: string;
+        ref: string;
+        unit: string;
+        unitHash: string | null;
+      },
+      [string]
+    >(
+      `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash from observations o
+        left join observation_lines l on l.id = o.id where o.id in (select value from json_each(?))`
+    )
+    .all(JSON.stringify([...new Set(ids)]));
+  return new Set([
+    ...ids.filter((id) => isGone(id, d)),
+    ...rows
+      .filter((r) => isDeleted({ ...r, unitHash: r.unitHash ?? undefined }, d))
+      .map((r) => r.id),
+  ]);
+}
+
+/** `lines` without those citing an observation in `gone`: a page line rests on its cites, so his deletion takes it at read. */
+export const withoutLinesCiting = (
+  lines: readonly string[],
+  gone: ReadonlySet<string>
+) => lines.filter((l) => !citesOf(l).some((id) => gone.has(id)));
+
+/** A page's text without the lines citing an observation he deleted, before the night rebuilds it. */
+export function pageTextNow(
+  db: Database,
+  text: string,
+  d: Deletions = deletionsNow()
+) {
+  const lines = text.split("\n");
+  return withoutLinesCiting(
+    lines,
+    deletedObservationsOf(db, lines.flatMap(citesOf), d)
+  ).join("\n");
+}
+
+/** A page, whole but for the lines his deletions took (`pageTextNow`), with when it was built and where the observations newer than it are (`newer`); nothing when there is none. */
 export function pageBlock(db: Database, text: string | null, newer: string) {
   const meta = text ? parsePage(text)?.meta : undefined;
   const dates = db.query<{ date: string }, [string]>(
@@ -153,7 +203,11 @@ export function pageBlock(db: Database, text: string | null, newer: string) {
   return text && meta
     ? [
         `(page built ${meta.built.slice(0, 16).replace("T", " ")} UTC: newer observations are ${newer}, not on it yet)`,
-        redact(withSpans(text, (id) => dates.all(id).map((r) => r.date))),
+        redact(
+          withSpans(pageTextNow(db, text), (id) =>
+            dates.all(id).map((r) => r.date)
+          )
+        ),
       ]
     : [];
 }

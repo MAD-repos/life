@@ -5,7 +5,6 @@ import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
 import { readStoredAppointments } from "../appointments/appointments";
-import { deletionsNow } from "../corrections/corrections";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
@@ -150,7 +149,7 @@ export function defaultObserverReaders(
     },
     search: async (req) => {
       try {
-        const text = await search(req.query, req, deletionsNow, extraRefs);
+        const text = await search(req.query, req, extraRefs);
         const payload = text.slice(0, 12_000);
         return { fresh: {}, payload, request: req, status: "ok" };
       } catch {
