@@ -125,6 +125,8 @@ final class LifeStore {
     /// How the newest settled read ended: with the path, whether Life can be reached (`whyOutOfReach`).
     /// Kept out of observation (its `asked` moves on every read); `lost` is the part a screen watches, set only when it changes.
     @ObservationIgnored private var connection = LifeConnection()
+    /// Empties `Thumbnails` with the file cache: a photo he hid, or another pairing's, is never kept decoded.
+    @ObservationIgnored private var thumbnailsDrop: NSObjectProtocol?
     private var lost: MCPError?
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private var hasReadSinceLaunch = false
@@ -159,8 +161,7 @@ final class LifeStore {
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
         messaging = MessagingStore(
             api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
-        // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
-        _ = NotificationCenter.default.addObserver(
+        thumbnailsDrop = NotificationCenter.default.addObserver(
             forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { Thumbnails.dropAll() } }
         runner = LifeActions(api: api, now: now)

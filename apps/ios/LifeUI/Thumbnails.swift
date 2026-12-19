@@ -3,7 +3,7 @@ import UIKit
 /// The app's one cache of decoded thumbnails (chat bubbles, a draft's tiles, his sent photos), in memory only and
 /// bounded: the system empties it under memory pressure, and `dropAll()` empties it on another pairing or a hidden
 /// message, so a row scrolled back into view draws its picture at once, never its placeholder again.
-@MainActor public enum Thumbnails {
+@preconcurrency @MainActor public enum Thumbnails {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
