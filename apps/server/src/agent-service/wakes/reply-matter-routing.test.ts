@@ -40,6 +40,7 @@ import {
   ahead,
   finishAssignmentViaTool,
   flush,
+  seeding,
   setup,
 } from "../test-support/test-agent-service";
 import { readPeopleOnce } from "./agent-service-polls";
@@ -256,6 +257,26 @@ it("reply-matter-asked: under requests-only, his Draft my replies gives a reply 
   // Still Life's inference, never his words: the dispatch's trust boundary keeps reading it.
   expect([asg?.opened_by, asg?.said]).toEqual(["agent_service", null]);
   expect(woken.map((e) => e.name)).toEqual([MATTER_WOKE]);
+});
+
+it("reply-matter-heard-wake-claims-once: a wake its matter already heard opens no fresh worker assignment once that one closed", async () => {
+  const { asg, s, woken } = await pollReplyNews({
+    agentReplies: true,
+    requestsOnly: true,
+  });
+  expect(woken.map((e) => e.event_id)).toEqual([
+    `${ID}:news:line:!chatKai/${OPENING}`,
+  ]);
+  // Its worker finished; the matter stays open and the same wake comes round each tick.
+  seeding(s.agentService.db).run(
+    "update assignment set closed_at = ?, outcome = 'done' where id = ?",
+    [clock().toISOString(), asg?.id ?? ""]
+  );
+  for (let i = 0; i < 3; i++) {
+    advance(MIN);
+    wakeOnMessage(s, OPENING);
+  }
+  expect(activeAssignmentOfMatter(s.agentService.db, ID)).toBeUndefined();
 });
 
 for (const requestsOnly of [true, false]) {

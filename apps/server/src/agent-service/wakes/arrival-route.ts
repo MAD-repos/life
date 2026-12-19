@@ -267,6 +267,11 @@ export function routeMatterWakes(
       }
       let s = activeAssignmentOfMatter(agentService.db, w.matter, matterNow);
       let isFreshlyClaimed = false;
+      // A wake its matter already heard claims no one: `queue` would refuse it, leaving an empty first turn each tick.
+      if (!s && seenEventIdsOf(agentService.db, [w.eventId]).size > 0) {
+        queued.push(w); // heard counts as delivered (`routeArrivalNews`)
+        continue;
+      }
       if (!s) {
         s = claimUnassignedMatter(agentService, w, {
           matterFile: opts.matterFile,
