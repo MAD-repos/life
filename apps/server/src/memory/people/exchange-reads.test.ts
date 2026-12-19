@@ -17,11 +17,11 @@ import { exchangesOf } from "./exchanges";
 import { checkedOf } from "./moves";
 import type { People } from "./read-people";
 import {
+  hasReplyFor,
   promptDigestOf,
   READS,
   readReplies,
   readReplyIndex,
-  replyOf,
 } from "./read-replies";
 import { makeReplies, storeReply } from "./store-reply";
 
@@ -118,7 +118,11 @@ const readAll = async (events: SourceEvent[], reply: unknown = GIVEN) => {
 };
 const lines = () => readReplies(where).flat();
 const heldBy = (exchange: SourceEvent[] | undefined) =>
-  replyOf((exchange ?? []).map(eventKey), "mentions", readReplyIndex(where));
+  hasReplyFor(
+    (exchange ?? []).map(eventKey),
+    "mentions",
+    readReplyIndex(where)
+  );
 
 test("every finished exchange is asked once, stored as given; a growing chat asks nothing again", async () => {
   fresh();
@@ -142,7 +146,7 @@ test("every finished exchange is asked once, stored as given; a growing chat ask
   ).toHaveLength(1);
 });
 
-test("an exchange that gained a message is asked once, and the newer line wins", async () => {
+test("an exchange that gained a message is asked once", async () => {
   fresh();
   await readAll(talk);
   const filled = [...talk, msg(30 * HOUR + 2000, false, "late")];
@@ -150,15 +154,15 @@ test("an exchange that gained a message is asked once, and the newer line wins",
   expect(countsOf(workOf(filled))).toEqual({ calls: 1, exchanges: 1 });
   const newer = { ...GIVEN, newer: true };
   await readAll(filled, newer);
-  expect(heldBy(first)?.line.reply).toEqual(GIVEN);
-  expect(heldBy(second)?.line.reply).toEqual(newer);
+  expect(heldBy(first)).toBe(true);
+  expect(heldBy(second)).toBe(true);
   expect(workOf(filled)).toEqual([]);
   // The old line was not rewritten: the file only grew.
   expect(lines()).toHaveLength(2);
 });
 
 // bump-keeps-stored-replies: a bump reads new exchanges only; one an older version read is not asked again.
-test("case bump-keeps-stored-replies: an older prompt version's reply holds its exchange, asking nothing; a newer line is the one held", () => {
+test("case bump-keeps-stored-replies: an older prompt version's reply holds its exchange, asking nothing, as does a newer line", () => {
   fresh();
   const [first] = exchangesOf(talk);
   const line = (prompt: string, wording: string) => ({
@@ -176,14 +180,14 @@ test("case bump-keeps-stored-replies: an older prompt version's reply holds its 
     talk[0]?.at ?? "",
     where
   );
-  expect(heldBy(first)?.line.promptDigest).toBe("a".repeat(16));
+  expect(heldBy(first)).toBe(true);
   expect(workOf(talk)).toEqual([]);
   storeReply(
     line(READS.mentions.prompt, "b".repeat(16)),
     talk[0]?.at ?? "",
     where
   );
-  expect(heldBy(first)?.line.promptDigest).toBe("b".repeat(16));
+  expect(heldBy(first)).toBe(true);
   expect(workOf(talk)).toEqual([]);
   expect(lines()).toHaveLength(2);
 });
@@ -193,8 +197,8 @@ test("an exchange the model skipped is asked again; a failed call or a non-reply
   const skipping = { exchanges: [{ exchange: 0, moves: [] }] };
   await readAll(talk, skipping);
   const [first, second] = exchangesOf(talk);
-  expect(heldBy(first)?.index).toBe(0);
-  expect(heldBy(second)).toBeUndefined();
+  expect(heldBy(first)).toBe(true);
+  expect(heldBy(second)).toBe(false);
   expect(countsOf(workOf(talk))).toEqual({ calls: 1, exchanges: 1 });
 
   fresh();
@@ -299,10 +303,10 @@ test("keys as stored before the reshape: a call's keys and a stored line's messa
     call.firstAt,
     where
   );
-  expect(replyOf(call.keys, "mentions", readReplyIndex(where))).toBeDefined();
-  expect(
-    replyOf(["whatsapp|0"], "mentions", readReplyIndex(where))
-  ).toBeUndefined();
+  expect(hasReplyFor(call.keys, "mentions", readReplyIndex(where))).toBe(true);
+  expect(hasReplyFor(["whatsapp|0"], "mentions", readReplyIndex(where))).toBe(
+    false
+  );
 });
 
 // The connection and conflict reads were deleted (6 Dec 2026); their stored lines stay in memory/read-replies/.
@@ -338,7 +342,7 @@ test("a stored line of a retired read (connection, conflict) still parses, and n
   }
   expect(lines().map((l) => l.read)).toEqual(["connection", "conflict"]);
   const [first] = exchangesOf(talk);
-  expect(heldBy(first)).toBeUndefined();
+  expect(heldBy(first)).toBe(false);
   expect(workOf(talk)?.map((w) => w.read)).toEqual(["mentions"]);
   const events = new Map(talk.map((e) => [eventKey(e), e]));
   expect(checkedOf(lines(), events).size).toBe(0);
