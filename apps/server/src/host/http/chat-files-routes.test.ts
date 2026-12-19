@@ -285,9 +285,8 @@ test.if(hasTools)(
     expect(thumb.res.status).toBe(200);
     expect(thumb.res.headers.get("content-type")).toBe("image/jpeg");
     expect([...thumb.body.subarray(0, 2)]).toEqual([0xff, 0xd8]);
-    expect(await sizeOf(join(cache, readdirSync(cache)[0] as string))).toEqual([
-      512, 288,
-    ]);
+    const [poster] = readdirSync(cache);
+    expect(await sizeOf(join(cache, poster ?? "none"))).toEqual([512, 288]);
     // A video is no photo: sips never runs on it.
     expect(made).toBe(0);
     expectNoPath(thumb);

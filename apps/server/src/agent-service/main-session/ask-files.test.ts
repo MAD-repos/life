@@ -281,7 +281,7 @@ test.if(Boolean(Bun.which("ffmpeg")))(
       ...new Uint8Array(await poster.arrayBuffer()).subarray(0, 2),
     ]).toEqual([0xff, 0xd8]);
     // Its frame was made in a folder of its own, gone once served.
-    const kept = made.mock.results[0]?.value as string;
+    const kept = String(made.mock.results[0]?.value);
     made.mockRestore();
     expect(kept).toContain("life-poster-");
     expect(existsSync(kept)).toBe(false);
