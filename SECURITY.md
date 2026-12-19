@@ -100,9 +100,13 @@ alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.clau
 for his asks of the main session, workers' turns and `reads` turns (a stranger's work, Siri's questions), each on its
 own T3 thread under the send guard. A `reads` turn runs on a fresh thread whose id Life starts with `life-reads-`
 (`READS_THREAD`), and the send guard refuses every call on such a thread but its two tool servers'
-(`readsRefusalOf`): no host file read, shell, write, web, provider subagent or T3 tool runs, whatever the provider offers
-it. It runs on the same T3 instance as a full turn, so its context still lists that instance's tools, instruction files
-and skills; it can call none of them. No agent uses T3's own tools:
+(`readsRefusalOf`): no host file read, shell, write, provider subagent or T3 tool runs, whatever the provider offers
+it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
+search is off on every thread under the hooks; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
+by the owner's decision of 19 Dec 2026, its context may carry his instruction files, his skill list and his MCP
+servers' tool lists (those servers start for it), while his Claude plugins and hooks stay out as for every agent (owed
+on the embedded T3, `plan/2026-12-18-finish-t3.md`); it is told up front that only its two tool servers can be called
+(`READS_LIMIT`), and the guard refuses the rest. No agent uses T3's own tools:
 T3 gives every session its servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads,
 `delegate_task`, `t3_thread_wait`) and has no setting to withhold them, so the send guard refuses every T3 tool call
 (`mcp__t3-code__…`, `mcp__t3_code_direct__…`) on every driver, and work starts only through Life. A provider's own

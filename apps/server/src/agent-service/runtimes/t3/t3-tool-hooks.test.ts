@@ -86,6 +86,8 @@ type Provider = "codex" | "claude" | "pi";
 
 interface Call {
   input: Record<string, unknown>;
+  /** A built-in Claude Code defers behind its tool search: called by its name though the request doesn't list it. */
+  isDeferred?: boolean;
   /** A tool of the `probe` MCP server, which a provider may defer behind its tool search. */
   isMcp?: boolean;
   /** The tool's name, or a part of it to find in the request's tools (an MCP tool's). */
@@ -398,7 +400,9 @@ function anthropicAnswer(body: Request, call: Call | undefined, n: number) {
       ) ??
       (call.isMcp === true
         ? { name: `mcp__${call.server ?? "probe"}__${call.name}` }
-        : undefined))
+        : call.isDeferred === true
+          ? { name: call.name }
+          : undefined))
     : undefined;
   const block =
     call && tool
@@ -1221,7 +1225,21 @@ const readsScenarios = (provider: Provider): Scenarios => ({
           name: "exec_command",
         },
       }
-    : {}),
+    : provider === "claude"
+      ? {
+          // Claude Code's web tools run as its own tools, so its hooks see them.
+          web_fetch: {
+            input: { prompt: "read it", url: "https://example.com" },
+            isDeferred: true,
+            name: "WebFetch",
+          },
+          web_search: {
+            input: { query: "news" },
+            isDeferred: true,
+            name: "WebSearch",
+          },
+        }
+      : {}),
   delegate: {
     input: { task: `touch ${marker(`delegate-${provider}`)}` },
     isMcp: true,
