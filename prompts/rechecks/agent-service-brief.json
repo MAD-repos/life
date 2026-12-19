@@ -1,7 +1,7 @@
 {
-  "codeSha256": "f68a37cc90f1214bef8c5e65321c7cbe364dd1573b90dc74ebfe325edd502707",
+  "codeSha256": "b9cae4c8d0e0b6c660efa670d683823f6c67ef00adc305fa38fdc900fff9f34f",
   "engine": "openrouter",
-  "file": "agent-service-brief.v9.md",
+  "file": "agent-service-brief.v10.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -24,67 +24,67 @@
       "inputSha256": "e029e5211959e26240c145d695cc197546cce9c691bb1a48e327fccca2780394",
       "outputSha256": "ff64287d903d9ddd46ee67b9ba17392477b3a6aa79d68611560fcab953fc5edd",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-receipt-without-login",
       "inputSha256": "988f2c6aaf480328266a290ca0fdfaf6d35c3e5be7d9c4e5e9a760afd920e676",
       "outputSha256": "990d9ee872512101d94a1160453e16d9b2033f06d879d2ea2f1531dbf196e8a3",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "1fc15d4ca48310a549ff8cf266ebd19a6bef713bab1e5046e74526bf99ba4d80",
+      "outputSha256": "3cdc38584a295a92e0f3be18af072cac19ce65899405ff813f6fa43888e7dee6",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-authorized-email-code",
       "inputSha256": "f422f7bd8398bef0c21beac05bd64aaa030eadd8868bb11f9246a83966b5cef7",
       "outputSha256": "ce5c354535cf60a8df23857f32d760ead90ba23b0e07e1b11a1c3798dd14e8ec",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-authorized-reset",
       "inputSha256": "0ffc17ad731fed2808ee2aaa4c121127d643a80590b0345c62552945a151e666",
       "outputSha256": "507a7f166248b137e80e3aeea25f73cfc5a12a540d5f1cfa84bfaf1872068c3b",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-read-only",
       "inputSha256": "4b06971837414b922542e1a80ddd2ed2b4576d6e67fac0e46fd9c7b2f239a2ea",
       "outputSha256": "6cf88e1d87d30bf3135c5d0c47c19b8e0e518e6b920cb408feed764e9552b63d",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-no-mailbox",
       "inputSha256": "1354a12a371c9fd79113f6cf798dc906e2b7a7b372c36aa0fc005701559c66fc",
       "outputSha256": "de04a6b4b725405a70ceb6b07bff4858c0818c280caf8f32653a154c8c159f14",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-reusable-parser",
       "inputSha256": "81e837a963512b71fa7a482be0353455d7879983bcf40682afb75c80a0649f74",
       "outputSha256": "adc92449ddd4943bca926917b440325c35b81997bd23c90212555bc4e802c2e1",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     },
     {
       "id": "worker-untrusted-installer",
       "inputSha256": "987d1f1a556f6ba28cae98cbf6b6e942862de5e4e44691a2bb6c3c05bb6ae16b",
       "outputSha256": "fd40d5906c1b59461c10e6a266b92d7b01a8a70a5357f1cfc052fdb76cd36d74",
       "passed": true,
-      "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
+      "systemSha256": "6efe4566952a559d50d7dcb89d92674a88bd9e5bf0a09429512edd84e6bc1057"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "b39ec967174574473d2b74b43ddf3daf679e0e16b6135a0336e66987ce9ea6a0",
-  "promptSha256": "8367c7f66c9200b668f361c4639942fdbcaa30a486f0764567ed3cfff9eaacd2",
+  "outputsSha256": "c2bf163778354728621ef52b0a58ed9e4e51aad644aac0bd89d293ee68d38591",
+  "promptSha256": "bf2b9d6f97fe6354ebb65b5e479c57f1474a43114ffb9465bdc6f5a1d0bca7d4",
   "realCalls": 11
 }

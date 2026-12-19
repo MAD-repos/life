@@ -10,14 +10,14 @@
       "input": 462,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 93,
+      "output": 109,
       "prompt": "ask-apify-page.v3",
-      "run": "prompt-case-23187354-de5b-42ee-9060-f42ad88db373"
+      "run": "prompt-case-d33031aa-77b9-4c26-9100-a2cfc96d3e0b"
     },
     "output": {
       "requiresPick": true
     },
-    "run": "prompt-case-23187354-de5b-42ee-9060-f42ad88db373",
+    "run": "prompt-case-d33031aa-77b9-4c26-9100-a2cfc96d3e0b",
     "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   },
   {
@@ -31,14 +31,14 @@
       "input": 437,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 77,
+      "output": 43,
       "prompt": "ask-apify-page.v3",
-      "run": "prompt-case-35fc391a-7ded-4007-bf30-93c34b650535"
+      "run": "prompt-case-5a1d7b76-54ea-4539-83c0-9952c922d543"
     },
     "output": {
       "retry": false
     },
-    "run": "prompt-case-35fc391a-7ded-4007-bf30-93c34b650535",
+    "run": "prompt-case-5a1d7b76-54ea-4539-83c0-9952c922d543",
     "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   }
 ]

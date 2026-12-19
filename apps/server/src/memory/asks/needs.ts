@@ -236,7 +236,7 @@ const KINDS: {
     line: (n: Of<"signin">): string =>
       `Sign in to ${new URL(n.url).host}` +
       (n.account ? ` as ${n.account}` : ""),
-    page: briefText("ask-sign-in-page.v1", [], { owner: "{{owner}}" }),
+    page: briefText("ask-sign-in-page.v2", [], { owner: "{{owner}}" }),
   },
   qr: {
     about: "a payee's QR code (source)",

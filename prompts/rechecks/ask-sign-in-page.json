@@ -1,7 +1,7 @@
 {
-  "codeSha256": "9b9d9f4d4d142d01eea1795614d1a4b66bb8c53d179b5b7336a15827417c2fb4",
+  "codeSha256": "aa0a979f5764f0572c492a7b939517a366841035c45d4af8ca1fbb1283804dfd",
   "engine": "openrouter",
-  "file": "ask-sign-in-page.v1.md",
+  "file": "ask-sign-in-page.v2.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "6565c37b31ae8eedb30b3118027d0bf75e84c4f3a3e712405bfc7909d743062c",
       "outputSha256": "4068bb1c0b5385d9f389a6816ccfb9274afd363060f7206ac5680b04c4e01c9d",
       "passed": true,
-      "systemSha256": "89a7cc4e95d651e45b87c2af87c5ab44b126d1e6e297e653a90daa75e998821d"
+      "systemSha256": "b223caf3ae1d5a189d1b3053ff0d7cf74f095d7dd5b7e4d7bb4ee967accddee3"
     },
     {
       "id": "ask-sign-in-page-decline-ends-routes",
       "inputSha256": "a1c76f42525e8f2e2ca4d35bdd1647e2e82117b17ffa4f421f1a6acb03c00d6f",
       "outputSha256": "9858f5905e90ed9ccf6783b305895f94d2146432e3b1eee2ac5f0e989e3cb54a",
       "passed": true,
-      "systemSha256": "89a7cc4e95d651e45b87c2af87c5ab44b126d1e6e297e653a90daa75e998821d"
+      "systemSha256": "b223caf3ae1d5a189d1b3053ff0d7cf74f095d7dd5b7e4d7bb4ee967accddee3"
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "e9fcd090c0a2ab5de80f607a024a94d4c183719891e88f7597b2132d15a226aa",
-  "promptSha256": "2d0ea82c7d49974e3717c05e488b611530c87061ec464cd639ff447f1fb748bc",
+  "outputsSha256": "f2f230f16638ad8253d18a9e47e699f8b2b30ed9514343a2f77731d76fbfc2ee",
+  "promptSha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178",
   "realCalls": 2
 }
