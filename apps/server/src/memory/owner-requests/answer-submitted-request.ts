@@ -403,7 +403,7 @@ export async function answerSubmittedRequest(
     if (newer) {
       throw notDone(
         newer.send
-          ? "a newer message he sent into its chat went, or may have: this draft is older than it."
+          ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
           : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
       );
     }
