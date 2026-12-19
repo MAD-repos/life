@@ -133,6 +133,7 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     /// Signed in on card `ref`: the toast's offer, if he typed this sign-in. The pending save now lasts the toast's time.
     public func offer(ref: String, now: Date) -> Offer? {
+        dropExpired(now: now)
         guard var kept = pending, kept.ref == ref else { return nil }
         kept.deadline = min(kept.deadline, now.addingTimeInterval(Self.offeredFor))
         pending = kept
@@ -152,9 +153,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     public var hasPending: Bool { pending != nil }
 
     /// His tap on Save or Update: takes the pending save, then adds it or replaces the password of the one already
-    /// there (Update asks Face ID). False when nothing was pending or the Keychain refused.
-    public func savePending(reason: String) async -> Bool {
-        guard let kept = pending, let login = kept.login else { return false }
+    /// there (Update asks Face ID). False when nothing was pending for card `ref` (a later sign-in's login is never saved
+    /// from an earlier toast) or the Keychain refused.
+    public func savePending(ref: String, reason: String, now: Date) async -> Bool {
+        dropExpired(now: now)
+        guard let kept = pending, kept.ref == ref, let login = kept.login else { return false }
         pending = nil
         let existing = list().first { $0.origin == kept.origin && $0.account == login.account }
         return await Self.write(

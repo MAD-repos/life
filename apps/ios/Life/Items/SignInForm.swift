@@ -212,6 +212,11 @@ struct SignInForm: View {
     /// A login saved on this phone: Face ID reads its password, then the form's own path sends it. Cancelled, he
     /// stays on the form and nothing is sent.
     private func signIn(with login: SavedLogin, for paired: PairedLife) {
+        // The list was matched when the card opened: check again before Face ID reads a password for this site.
+        guard SavedLogins.Origin(need.signInURL) == login.origin else {
+            busyMatchID = nil
+            return
+        }
         isBusy = true
         said = nil
         Task {
@@ -219,6 +224,10 @@ struct SignInForm: View {
             isBusy = false
             guard let read else {
                 busyMatchID = nil
+                // Cancelled Face ID keeps quiet; a login deleted meanwhile says so.
+                if !life.savedLogins.list().contains(where: { $0.ref == login.ref }) {
+                    said = "That saved login is no longer on this phone."
+                }
                 return
             }
             send(login, password: read, for: paired)

@@ -66,12 +66,14 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
         FakeItems.row("billing.example.test", port: 8443, account: "someone@example.test", ref: "b"),
         FakeItems.row("example.test", account: "someone@example.test", ref: "c"),
         FakeItems.row("eu.billing.example.test", account: "someone@example.test", ref: "d"),
+        FakeItems.row("billing.example.test", port: 443, account: "other@example.test", ref: "e"),
+        FakeItems.row("billing.example.test", port: 0, account: "third@example.test", ref: "f"),
     ]
     let logins = SavedLogins(items: items, hasPasscode: { true })
-    #expect(logins.matching(site).map(\.ref) == [Data("a".utf8)])
+    #expect(Set(logins.matching(site).map(\.ref)) == Set(["a", "e", "f"].map { Data($0.utf8) }))
     #expect(logins.matching(URL(string: "https://billing.example.test:8443")).map(\.ref) == [Data("b".utf8)])
     #expect(logins.matching(URL(string: "http://billing.example.test")).isEmpty)
-    #expect(logins.list().count == 4)
+    #expect(logins.list().count == 6)
 }
 
 @Test func listingReadsAttributesOnlyAndNeverSkipsTheAuthenticationUI() {
@@ -87,7 +89,7 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     let logins = SavedLogins(items: items, hasPasscode: { true })
     logins.startSignIn(typed(), now: now)
     #expect(logins.offer(ref: "ask_1", now: now) == .init(site: "billing.example.test", action: .save))
-    #expect(await logins.savePending(reason: "Update"))
+    #expect(await logins.savePending(ref: "ask_1", reason: "Update", now: now))
     #expect(!logins.hasPending)
     let item = try #require(items.added.first)
     #expect(item[kSecClass as String] as? String == kSecClassInternetPassword as String)
@@ -113,7 +115,7 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     let logins = SavedLogins(items: items, hasPasscode: { true })
     logins.startSignIn(typed(), now: now)
     #expect(logins.offer(ref: "ask_1", now: now)?.action == .update)
-    #expect(await logins.savePending(reason: "Update the login"))
+    #expect(await logins.savePending(ref: "ask_1", reason: "Update the login", now: now))
     let update = try #require(items.updated.first)
     #expect(update.query[kSecValuePersistentRef as String] as? Data == Data("a".utf8))
     #expect(update.changes.keys.sorted() == [kSecValueData as String])
@@ -142,12 +144,12 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     let noPasscode = SavedLogins(items: items, hasPasscode: { false })
     noPasscode.startSignIn(typed(), now: now)
     #expect(noPasscode.offer(ref: "ask_1", now: now) == .init(site: "billing.example.test", action: nil))
-    #expect(!(await noPasscode.savePending(reason: "")))
+    #expect(!(await noPasscode.savePending(ref: "ask_1", reason: "", now: now)))
 
     let noAccount = SavedLogins(items: items, hasPasscode: { true })
     noAccount.startSignIn(typed(account: "  "), now: now)
     #expect(noAccount.offer(ref: "ask_1", now: now)?.action == nil)
-    #expect(!(await noAccount.savePending(reason: "")))
+    #expect(!(await noAccount.savePending(ref: "ask_1", reason: "", now: now)))
     #expect(items.added.isEmpty)
 }
 
@@ -180,4 +182,24 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     logins.startSignIn(typed(), now: now)
     logins.drop()  // a failure, a refusal, Start over
     #expect(!logins.hasPending)
+}
+
+@MainActor @Test func anEarlierToastNeverSavesALaterSignInsLogin() async {
+    let items = FakeItems()
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    logins.startSignIn(typed(ref: "ask_1"), now: now)
+    _ = logins.offer(ref: "ask_1", now: now)
+    logins.startSignIn(typed(ref: "ask_2"), now: now)
+    #expect(!(await logins.savePending(ref: "ask_1", reason: "", now: now)))
+    #expect(items.added.isEmpty)
+}
+
+@MainActor @Test func anExpiredPendingSaveIsNeverSaved() async {
+    let items = FakeItems()
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    logins.startSignIn(typed(), now: now)
+    _ = logins.offer(ref: "ask_1", now: now)
+    let late = now.addingTimeInterval(SavedLogins.offeredFor + 1)
+    #expect(!(await logins.savePending(ref: "ask_1", reason: "", now: late)))
+    #expect(items.added.isEmpty)
 }

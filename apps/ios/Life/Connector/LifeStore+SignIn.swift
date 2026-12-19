@@ -101,7 +101,7 @@ extension LifeStore {
         dropPendingLogin(at: now().addingTimeInterval(SavedLogins.offeredFor))
         let action = offer.action.map { kind in
             Toast.Action(label: kind == .update ? "Update login" : "Save login") { [weak self] in
-                Task { await self?.savePendingLogin() }
+                Task { await self?.savePendingLogin(ref: ref) }
             }
         }
         toasts.post(
@@ -109,8 +109,9 @@ extension LifeStore {
             about: .loginSaveOffer, stay: .seconds(SavedLogins.offeredFor))
     }
 
-    private func savePendingLogin() async {
-        let isSaved = await savedLogins.savePending(reason: "Update the login saved on this phone")
+    private func savePendingLogin(ref: String) async {
+        let isSaved = await savedLogins.savePending(
+            ref: ref, reason: "Update the login saved on this phone", now: now())
         toasts.post(
             Toast(mark: isSaved ? .tick : .close, isDone: isSaved, title: isSaved ? "Login saved" : "Login not saved"),
             about: .loginSaveOffer, stay: .seconds(3.5))
