@@ -20,6 +20,7 @@ import {
   HIS_WORDS,
   isClosedSubject,
   isPendingOwnerStart,
+  requestedWaitSince,
   requestedWakeOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
@@ -30,6 +31,7 @@ import {
   initiativeSince,
   ownerWorkSince,
   readPreferences,
+  requestedWorkSince,
 } from "../../core/settings";
 import {
   ASK_TOLD,
@@ -323,7 +325,7 @@ const earliestDeadlineOf = (
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
- * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and 10 after its last turn) and its
+ * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and `turnGap` after its last turn) and its
  * deadline. Whether its agent's session runs another turn is the clock's to check.
  */
 export function nextWakeOf(
@@ -332,7 +334,8 @@ export function nextWakeOf(
   events: EventRow[],
   settleMs = DEFAULT_SETTLE_MS,
   isDirect: (e: EventRow) => boolean = () => false,
-  activation?: string
+  activation?: string,
+  turnGap = EVENT_GAP
 ): { at: number; cause: WakeCause } | null {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -378,12 +381,22 @@ export function nextWakeOf(
         newest + settleMs,
         at(first.received_at) + Math.max(EVENT_GAP, settleMs)
       ),
-      last?.ended_at ? at(last.ended_at) + EVENT_GAP : 0
+      last?.ended_at ? at(last.ended_at) + turnGap : 0
     ),
     cause: "event" as const,
   };
   return deadline === null || event.at < deadline.at ? event : deadline;
 }
+
+/**
+ * Whether `s`, under requests-only, waits on its agent's explicit wait set on its current request
+ * (`requestedWaitSince`): its events skip `EVENT_GAP` after the last turn (settle still gathers a burst). Every other
+ * wait, and every wait outside requests-only, keeps the gap.
+ */
+const isAskedWaitOf = (db: AgentService["db"], s: AssignmentRow): boolean => {
+  const since = requestedWorkSince();
+  return since !== undefined && requestedWaitSince(db, s, since) !== undefined;
+};
 
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
 export type IsDirect = ReturnType<typeof readIsDirect>;
@@ -474,7 +487,8 @@ export function assignmentWakeOf(
           events,
           settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
           (e) => isDirect(s.matter_id, e.payload),
-          isHandedOver ? undefined : deadlineBoundaryOf(db, s, activation)
+          isHandedOver ? undefined : deadlineBoundaryOf(db, s, activation),
+          isAskedWaitOf(db, s) ? 0 : EVENT_GAP
         );
   if (!d || isClosedSubject(s)) {
     return null;

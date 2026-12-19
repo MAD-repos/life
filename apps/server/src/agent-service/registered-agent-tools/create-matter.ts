@@ -9,7 +9,11 @@ import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { shownEntryOf } from "../../host/owner-requests/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
-import { readMatterByKey } from "../../memory/matters/matter-index-reads";
+import { isOpenMatter } from "../../memory/matters/matter-events";
+import {
+  readMatterById,
+  readMatterByKey,
+} from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText, isAnswerWord } from "../../records/matter";
 import {
@@ -109,6 +113,11 @@ export async function createMatter(
   const existing = readMatterByKey(sourceRef);
   if (existing) {
     return { id: existing.id, state: "already_open" as const };
+  }
+  // Work handed on a matter (`forward_owner_ask_to_agent` `matter`) already follows it: no second matter for it.
+  const bound = s.matter_id === null ? undefined : readMatterById(s.matter_id);
+  if (bound && isOpenMatter(bound)) {
+    return { id: bound.id, state: "already_open" as const };
   }
   const truth = await loadTruth();
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
