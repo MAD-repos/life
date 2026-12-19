@@ -67,6 +67,10 @@ function fakeT3(
         providers: ["claudeAgent", "codex"]
           .filter((id) => !o.unlisted?.includes(id))
           .map(listed),
+        settings: {
+          personalHooksAndPlugins: false,
+          toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
+        },
       }),
     refreshProvider: (instanceId) => {
       calls.push({ kind: "refresh", value: { instanceId } });
@@ -142,7 +146,6 @@ function fakeT3(
     clientOf: () => client,
     defaultModel: () => "test-model",
     holdTurnSession: () => true,
-    hostBlock: undefined,
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
@@ -916,11 +919,10 @@ test("Claude and Codex share one embedded T3 server; an instance T3 doesn't list
     },
   });
   expect(await set.runtime("codex").block()).toBeUndefined();
-  expect(await set.runtime("claude").block()).toContain(
-    "isn't ready on the embedded T3"
+  expect(await set.runtime("claude").block()).toBe(
+    "claude isn't ready on the embedded T3 (instance claudeAgent): T3 lists no instance claudeAgent"
   );
-  // Pi lists no host instructions until T3 patch 0005: refused like any unlisted instance.
-  expect(await set.runtime("pi").block()).toContain("(pi)");
+  expect(await set.runtime("pi").block()).toContain("(instance pi)");
   expect(starts).toBe(1);
   // A turn that reaches a blocked runtime anyway is refused before its prompt, nothing launched or armed.
   await expect(
@@ -931,22 +933,6 @@ test("Claude and Codex share one embedded T3 server; an instance T3 doesn't list
   expect(
     f.calls.filter((c) => c.kind === "refresh").map((c) => c.value)
   ).toEqual([{ instanceId: "claudeAgent" }]);
-});
-
-test("Windows runs no agent turn until a hosted Windows run of the guard's tool hooks passes, even for an existing thread", async () => {
-  const f = fakeT3();
-  const set = t3RuntimesOf({
-    ...f.deps,
-    hostBlock: "Life’s agents aren’t available on Windows yet.",
-  });
-  for (const name of ["claude", "codex", "pi"] as const) {
-    const runtime = set.runtime(name);
-    expect(await runtime.block()).toContain("Windows");
-    await expect(
-      runtime.talk(agent(), "existing", "go", () => undefined)
-    ).rejects.toBeInstanceOf(PrePromptCancelled);
-  }
-  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
 });
 
 test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
@@ -1082,4 +1068,16 @@ test("instructionsOf puts the rules first, then what holds on every request; not
   );
   expect(instructionsOf({ rules: "Rules." })).toBe("Rules.");
   expect(instructionsOf({ inForce: "  ", rules: "Rules." })).toBe("Rules.");
+});
+
+test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own default model", () => {
+  const usage = {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: 0,
+    tokensIn: 1_000_000,
+    tokensOut: 0,
+  };
+  expect(REAL_T3_RUNTIME_DEPS.usdOf("pi", "default", usage)).toBeGreaterThan(0);
+  expect(REAL_T3_RUNTIME_DEPS.defaultModel("pi")).toBe("default");
 });

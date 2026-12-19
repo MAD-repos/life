@@ -6,7 +6,7 @@ import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR } from "../../../core/paths";
-import { WINDOWS } from "../../../core/platform";
+import { RUNTIME_CAPABILITIES } from "../../../core/runtimes";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { managedModelOf } from "../../../models/runtime-auth";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
@@ -20,7 +20,7 @@ import {
   inTurnSpendingStop,
   runningUsdOf,
 } from "../spending-in-turn";
-import { readT3Catalog } from "./t3-catalog";
+import { readT3Refusal } from "./t3-catalog";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
 import { runFollowerOf } from "./t3-run-events";
@@ -36,7 +36,7 @@ import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 // files, skills and MCP servers, as his own sessions see them; never his own hooks or plugins, T3 patch 0006); Life gives it its rules, its message and its
 // tools, and holds what is Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (T3's tool hooks
 // for every driver, `send-guard-env.ts`) and the in-turn spending stop (`spending-in-turn.ts`). A turn runs only on an
-// instance T3 lists with every host hook (`readT3Catalog`). One server for all, started on the first need as this
+// instance T3 lists with every host hook (`readT3Refusal`). One server for all, started on the first need as this
 // process's child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message
 // Life dispatched (its id names the run). After each run ends, the thread's provider session is unloaded
 // (`provider-session.detach`) and the next turn waits for that: its load starts a fresh tool bridge, which can claim
@@ -63,11 +63,6 @@ export interface T3RuntimeDeps {
    * reply is lost still leaves the turn naming its thread. False when it has none open.
    */
   holdTurnSession: (agentId: string, threadId: string) => boolean;
-  /**
-   * Why no agent runs on this host at all, whatever T3 lists: Windows until a hosted Windows run of the send guard as
-   * T3's tool hooks passes. None elsewhere.
-   */
-  hostBlock: string | undefined;
   newId: () => string;
   /** What the server runs for Life (its tool bridges and the guard's hooks), prepared once per server start. */
   prepare: () => Promise<T3LifeSettings>;
@@ -148,19 +143,23 @@ export function prepareT3Settings(): Promise<T3LifeSettings> {
 
 export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
-  // Claude Code's own alias for its strongest model, as T3's catalog takes it.
-  defaultModel: (runtime) => (runtime === "codex" ? managedModelOf() : "opus"),
-  // Until a hosted Windows run proves the send guard as T3's tool hooks there, no agent turn runs on Windows.
-  hostBlock: WINDOWS
-    ? "Life’s agents aren’t available on Windows yet."
-    : undefined,
+  // Codex's managed model; Claude Code's own alias for its strongest; Pi's own default (T3's Pi takes only
+  // `provider/model` or `default`).
+  defaultModel: (runtime) =>
+    runtime === "codex"
+      ? managedModelOf()
+      : runtime === "pi"
+        ? "default"
+        : "opus",
   newId: randomUUID,
   holdTurnSession: holdTurnSessionInStore,
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
   start: (settings) =>
     startT3Server(REAL_T3_SERVER_DEPS, { env: agentEnvOf(), settings }),
-  usdOf: (runtime, model, usage) => runningUsdOf(runtime, model, usage),
+  // Priced by who the turn is spent with: Pi's models are OpenRouter's rows (`RUNTIME_CAPABILITIES`).
+  usdOf: (runtime, model, usage) =>
+    runningUsdOf(RUNTIME_CAPABILITIES[runtime].spentWith, model, usage),
 };
 
 /** A turn under way on a thread. */
@@ -230,10 +229,10 @@ const observed = (what: string) => (error: unknown) => {
 };
 
 /**
- * Why runtime `name` can't run a turn now: its instance missing from T3's catalog (absent, not ready, signed out, or
- * lacking the send guard's tool hooks or host instructions, `readT3Catalog`); undefined when it is listed. Before a turn
- * (`isTurn`), an instance not listed is checked again once first: T3 lists none as ready before its first check. Never
- * on a poll's read (`block`), which would check every unlisted instance every poll. A catalog T3 can't give refuses too.
+ * Why runtime `name` can't run a turn now, in T3's words (`readT3Refusal`: absent, not ready, signed out, short of a
+ * host hook, or T3 not on Life's settings); undefined when it may. Before a turn (`isTurn`), a refused instance is
+ * checked again once first: T3 lists none as ready before its first check. Never on a poll's read (`block`), which
+ * would check every refused instance every poll. A catalog T3 can't give refuses too.
  */
 async function unlistedWhy(
   client: T3Client,
@@ -241,22 +240,19 @@ async function unlistedWhy(
   isTurn: boolean
 ) {
   const id = INSTANCE[name].id;
-  const isListed = async () =>
-    (await readT3Catalog(client)).some((p) => p.instanceId === id);
+  let why: string | undefined;
   try {
-    if (await isListed()) {
-      return undefined;
-    }
-    if (isTurn) {
+    why = await readT3Refusal(client, id);
+    if (why !== undefined && isTurn) {
       await client.refreshProvider(id);
-      if (await isListed()) {
-        return undefined;
-      }
+      why = await readT3Refusal(client, id);
     }
   } catch (error) {
     return `the embedded T3 server gave no provider catalog: ${whyOf(error)}`;
   }
-  return `${name} isn't ready on the embedded T3: its instance (${id}) is missing or signed out, or doesn't run the send guard's tool hooks, take host instructions and keep his own hooks and plugins out`;
+  return why === undefined
+    ? undefined
+    : `${name} isn't ready on the embedded T3 (instance ${id}): ${why}`;
 }
 
 /** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
@@ -392,9 +388,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       if (ref && active.has(ref)) {
         throw new SessionLive(`session ${ref} runs a turn`);
-      }
-      if (deps.hostBlock !== undefined) {
-        throw new PrePromptCancelled(deps.hostBlock);
       }
       const r = await up();
       const unlisted = await unlistedWhy(r.client, name, true);
@@ -614,9 +607,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
 
   const runtime = (name: T3RuntimeName): Runtime => ({
     block: async () => {
-      if (deps.hostBlock !== undefined) {
-        return deps.hostBlock;
-      }
       try {
         return await unlistedWhy((await up()).client, name, false);
       } catch (error) {

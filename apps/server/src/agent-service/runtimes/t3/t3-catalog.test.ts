@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  ModelSelection,
-  readT3Catalog,
-  requireT3Selection,
-} from "./t3-catalog";
+import { readT3Refusal } from "./t3-catalog";
 
 const provider = {
   instanceId: "new_driver",
@@ -16,93 +12,59 @@ const provider = {
     hostInstructions: true,
     personalConfigOff: true,
   },
-  models: [
-    {
-      slug: "new-model",
-      name: "New model",
-      capabilities: {
-        optionDescriptors: [
-          {
-            id: "depth",
-            type: "select",
-            options: [{ id: "deep", label: "Deep" }],
-          },
-        ],
-      },
-    },
-  ],
+  models: [{ slug: "new-model", name: "New model" }],
 };
-const client = { config: async () => ({ providers: [provider] }) };
-test("catalog keeps unfamiliar drivers and their descriptors", async () => {
-  expect(await readT3Catalog(client)).toEqual([provider]);
+const lifeSettings = {
+  personalHooksAndPlugins: false,
+  toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
+};
+const refusalOf = (providers: unknown[], settings: unknown = lifeSettings) =>
+  readT3Refusal(
+    { config: async () => ({ providers, settings }) },
+    "new_driver"
+  );
+
+test("an unfamiliar driver with every host hook runs, on Life's settings", async () => {
+  expect(await refusalOf([provider])).toBeUndefined();
 });
-test("catalog excludes unready or unauthenticated instances", async () => {
+
+test("a missing, unready or signed-out instance refuses in T3's own words", async () => {
+  expect(await refusalOf([])).toBe("T3 lists no instance new_driver");
   expect(
-    await readT3Catalog({
-      config: async () => ({
-        providers: [
-          { ...provider, status: "warning" },
-          { ...provider, auth: { status: "unknown" } },
-        ],
-      }),
-    })
-  ).toEqual([]);
+    await refusalOf([
+      { ...provider, status: "error", message: "Codex CLI not found" },
+    ])
+  ).toBe("its status is error: Codex CLI not found");
+  expect(
+    await refusalOf([{ ...provider, auth: { status: "unauthenticated" } }])
+  ).toBe("it isn't signed in (unauthenticated)");
 });
-test("catalog lists only instances with every host hook: missing host instructions, tool hooks, the user's own hooks and plugins kept out, or none, lists nothing", async () => {
+
+test("a driver short of any host hook refuses, naming each it lacks", async () => {
   const { hostHooks: _, ...bare } = provider;
+  expect(await refusalOf([bare])).toBe(
+    "its unfamiliar driver lacks the send guard's tool hooks, host instructions, keeping his own hooks and plugins out"
+  );
   expect(
-    await readT3Catalog({
-      config: async () => ({
-        providers: [
-          bare,
-          {
-            ...provider,
-            hostHooks: {
-              toolHooks: true,
-              hostInstructions: false,
-              personalConfigOff: true,
-            },
-          },
-          {
-            ...provider,
-            hostHooks: {
-              toolHooks: false,
-              hostInstructions: true,
-              personalConfigOff: true,
-            },
-          },
-          {
-            ...provider,
-            hostHooks: { toolHooks: true, hostInstructions: true },
-          },
-        ],
-      }),
-    })
-  ).toEqual([]);
+    await refusalOf([
+      {
+        ...provider,
+        hostHooks: { hostInstructions: true, toolHooks: true },
+      },
+    ])
+  ).toBe("its unfamiliar driver lacks keeping his own hooks and plugins out");
 });
-test("selection retains T3 options and refuses provider aliases", () => {
-  const selection = {
-    instanceId: "new_driver",
-    model: "new-model",
-    options: [{ id: "depth", value: "deep" }],
-  };
-  expect(ModelSelection.parse(selection)).toEqual(selection);
+
+test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever its drivers report", async () => {
+  expect(await refusalOf([provider], {})).toBe(
+    "T3 runs without the send guard's tool hooks (it didn't take Life's settings)"
+  );
   expect(
-    ModelSelection.safeParse({ provider: "new_driver", model: "new-model" })
-      .success
-  ).toBe(false);
-});
-test("unknown or removed instance refuses without fallback", async () => {
-  await expect(
-    requireT3Selection(client, { instanceId: "removed", model: "new-model" })
-  ).rejects.toThrow("unavailable");
-  await expect(
-    requireT3Selection(client, { instanceId: "new_driver", model: "gone" })
-  ).rejects.toThrow("does not offer");
-  expect(
-    await requireT3Selection(client, {
-      instanceId: "new_driver",
-      model: "new-model",
+    await refusalOf([provider], {
+      ...lifeSettings,
+      personalHooksAndPlugins: true,
     })
-  ).toEqual({ instanceId: "new_driver", model: "new-model" });
+  ).toBe(
+    "T3 lets his own hooks and plugins run (it didn't take Life's settings)"
+  );
 });

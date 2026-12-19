@@ -35,7 +35,8 @@ import { windowsJob } from "../../../host/windows/job-object";
 // or reach the network at idle, kept off by configuration (no patch). Written before every launch over whatever the file
 // holds, so no client of the server can leave one on. Citations are to `packages/contracts/src/settings.ts` at the pin
 // (`ServerSettings`) unless named. Provider instances are T3's own (the owner's direction of 19 Dec 2026: T3 owns
-// setup, sign-in, installs, updates and the catalog): Life never writes one.
+// setup, sign-in, installs, updates and the catalog): Life never writes one, and only holds off the defaults no agent
+// of Life's runs on (`UNRUN_PROVIDERS_OFF`).
 
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
@@ -65,6 +66,18 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   personalHooksAndPlugins: false,
 } as const;
 
+/**
+ * T3's default provider instances that run no agent of Life's (no host hooks; `apps/server/src/provider/builtInDrivers.ts`
+ * at the pin), held off so T3 never probes them: a probe of an installed CLI may reach its vendor at idle. T3's own
+ * Codex, Claude Code and Pi instances stay T3's.
+ */
+export const UNRUN_PROVIDERS_OFF = Object.fromEntries(
+  ["antigravity", "cursor", "fx", "kiro", "muse", "opencode"].map((driver) => [
+    driver,
+    { driver, enabled: false },
+  ])
+);
+
 /** What the server stored: any object; anything else is replaced whole. */
 const storedSettings = z.record(z.string(), z.unknown());
 
@@ -77,15 +90,18 @@ export interface T3LifeSettings {
   toolHooks: unknown[];
 }
 
-/** The keys a project's override never sets: Life's holds and its tool hooks, so no project undoes the guard. */
+/**
+ * The keys a project's override never sets: Life's holds and its MCP servers (T3's `mcpServers` is project-scoped:
+ * an override could switch Life's bridges off). T3 reads `toolHooks` from the server's settings alone.
+ */
 const PROJECT_HELD_KEYS = new Set([
   ...Object.keys(T3_SETTINGS_LIFE_HOLDS),
-  "toolHooks",
+  "mcpServers",
 ]);
 
 /**
  * `overrides` (T3's `projectSettingsOverrides`) without any key Life holds in any project: a project's override
- * could otherwise undo a hold, like dropping the send guard's tool hooks or continuing runs cut by a restart
+ * could otherwise undo a hold, like switching Life's MCP servers off or continuing runs cut by a restart
  * (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings, `T3_OWNER_PAIRING_SCOPES`). Pure.
  */
 const projectOverridesOf = (overrides: unknown): unknown => {
@@ -113,24 +129,38 @@ const projectOverridesOf = (overrides: unknown): unknown => {
 
 /**
  * One-time conversion: `instances` (T3's stored `providerInstances`) without the ones Life wrote before T3 owned them:
- * those pointing into Life's old homes under `EMBEDDED_T3_BASE`, or Life's old Pi instance with Life's extension. The
+ * those pointing into Life's old homes under `EMBEDDED_T3_BASE`, Life's old Pi instance with Life's extension, and
+ * Life's old placeholders that kept T3's default instances off (exactly `{driver: <its id>, enabled: false}`). The
  * owner's "hard migrations if needed" (19 Dec 2026). Delete once run on his installations. Pure.
  */
-const withoutLifeInstancesOf = (instances: unknown): unknown => {
+const isPlaceholderOf = (id: string, instance: unknown): boolean => {
+  const parsed = z
+    .strictObject({ driver: z.literal(id), enabled: z.literal(false) })
+    .safeParse(instance);
+  return parsed.success;
+};
+
+const withoutLifeInstancesOf = (
+  instances: unknown
+): Record<string, unknown> => {
   const parsed = storedSettings.safeParse(instances);
   if (!parsed.success) {
-    return instances;
+    return {};
   }
   const base = JSON.stringify(EMBEDDED_T3_BASE).slice(1, -1);
   return Object.fromEntries(
-    Object.entries(parsed.data).filter(([, instance]) => {
+    Object.entries(parsed.data).filter(([id, instance]) => {
       const text = String(JSON.stringify(instance));
-      return !(text.includes(base) || text.includes("t3-pi-extension"));
+      return !(
+        text.includes(base) ||
+        text.includes("t3-pi-extension") ||
+        isPlaceholderOf(id, instance)
+      );
     })
   );
 };
 
-/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own). Pure. */
+/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own, but those it can't run held off). Pure. */
 export function t3SettingsOf(
   current: unknown,
   life: T3LifeSettings = { mcpServers: {}, toolHooks: [] }
@@ -146,9 +176,10 @@ export function t3SettingsOf(
           ),
         }
       : {}),
-    ...("providerInstances" in stored
-      ? { providerInstances: withoutLifeInstancesOf(stored.providerInstances) }
-      : {}),
+    providerInstances: {
+      ...withoutLifeInstancesOf(stored.providerInstances),
+      ...UNRUN_PROVIDERS_OFF,
+    },
     ...T3_SETTINGS_LIFE_HOLDS,
     mcpServers: life.mcpServers,
     toolHooks: life.toolHooks,

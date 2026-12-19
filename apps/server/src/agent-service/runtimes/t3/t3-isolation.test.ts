@@ -305,7 +305,6 @@ for (const provider of ["codex", "claude"] as const) {
                     config: {
                       binaryPath: CLAUDE,
                       homePath: claudeLogin,
-                      launchArgs: "--setting-sources=",
                     },
                     driver: "claudeAgent",
                     enabled: true,
@@ -325,8 +324,12 @@ for (const provider of ["codex", "claude"] as const) {
         clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
         defaultModel: (r) => (r === "codex" ? "gpt-fake" : "claude-sonnet-4-5"),
         holdTurnSession: () => true,
-        hostBlock: undefined,
-        prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
+        // An agent runs only with tool hooks on (`readT3Refusal`): one that lets every call through.
+        prepare: () =>
+          Promise.resolve({
+            mcpServers: {},
+            toolHooks: [{ argv: ["/usr/bin/true"], event: "preToolUse" }],
+          }),
         start: async (settings) => {
           server = await startT3Server(REAL_T3_SERVER_DEPS, {
             base,

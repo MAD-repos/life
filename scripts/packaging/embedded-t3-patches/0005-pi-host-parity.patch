@@ -408,7 +408,7 @@ index 1cac8557..43e5c493 100644
 +  });
 +});
 diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
-index 2361960b..94734d13 100644
+index ee72803c..031b41f8 100644
 --- a/packages/provider-pi/src/server/mcpInjection.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.ts
 @@ -1,4 +1,9 @@
@@ -506,7 +506,7 @@ index 2361960b..94734d13 100644
  
    return {
      args,
-@@ -335,6 +403,13 @@ export function buildPiRpcLaunch(input: {
+@@ -334,6 +402,13 @@ export function buildPiRpcLaunch(input: {
              ),
            }
          : {}),
@@ -534,10 +534,10 @@ index f551cb24..b5f5a690 100644
  
  const VERSION_PROBE_TIMEOUT_MS = 10_000;
 diff --git a/packages/provider-testing/src/adapterHarness.ts b/packages/provider-testing/src/adapterHarness.ts
-index a04ab098..b5a34180 100644
+index af1deb99..7069279f 100644
 --- a/packages/provider-testing/src/adapterHarness.ts
 +++ b/packages/provider-testing/src/adapterHarness.ts
-@@ -209,6 +209,7 @@ export interface StartTurnOptions {
+@@ -210,6 +210,7 @@ export interface StartTurnOptions {
    readonly modelSelection?: ModelSelection;
    readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
    readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
@@ -545,7 +545,7 @@ index a04ab098..b5a34180 100644
    readonly inlineContextLength?: number;
    readonly nativeThreadHasTurns?: boolean;
    readonly restartContinuationOfRunId?: RunId;
-@@ -757,6 +758,9 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
+@@ -759,6 +760,9 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
            modelSelection: turnModel,
            runtimePolicy: turnPolicy,
            ...(turnOptions.appContext === undefined ? {} : { appContext: turnOptions.appContext }),

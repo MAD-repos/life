@@ -99,10 +99,10 @@ index cbb962ae..c8a55f6a 100644
            if (!shouldResume && turnInput.hostInstructions !== undefined) {
              deliveredHostInstructions.set(turnInput.threadId, turnInput.hostInstructions.text);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 46267701..9284f2bc 100644
+index 3604119d..0df957c0 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-@@ -108,6 +108,31 @@ describe("codexThreadRuntimeParams tool hooks", () => {
+@@ -110,6 +110,31 @@ describe("codexThreadRuntimeParams tool hooks", () => {
        /^sha256:[0-9a-f]{64}$/,
      );
    });
@@ -135,10 +135,10 @@ index 46267701..9284f2bc 100644
      const { config } = CodexAdapter.codexThreadRuntimeParams({ ...base, toolHooks: [] });
      assert.isUndefined(config.hooks);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index 1503e627..f2cb108c 100644
+index 5676fb7d..9158fe07 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-@@ -1852,6 +1852,53 @@ function codexMcpServerNames(config: {
+@@ -1856,6 +1856,54 @@ function codexMcpServerNames(config: {
    };
  }
  
@@ -169,6 +169,7 @@ index 1503e627..f2cb108c 100644
 +          threadId: input.threadId as string,
 +          hooks: input.toolHooks ?? [],
 +          windows: process.platform === "win32",
++          systemRoot: process.env.SystemRoot,
 +        })
 +      : {}
 +  ) as { hooks?: { state?: Record<string, Schema.Json> } & Record<string, Schema.Json> };
@@ -192,7 +193,7 @@ index 1503e627..f2cb108c 100644
  export function codexThreadRuntimeParams(input: {
    readonly threadId: ThreadId | null;
    readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
-@@ -1862,6 +1909,8 @@ export function codexThreadRuntimeParams(input: {
+@@ -1866,6 +1914,8 @@ export function codexThreadRuntimeParams(input: {
    readonly backgroundCompaction: boolean;
    readonly lateBackgroundCompaction: boolean;
    readonly toolHooks: ReadonlyArray<ToolHook> | undefined;
@@ -201,7 +202,7 @@ index 1503e627..f2cb108c 100644
  }): {
    readonly cwd?: string;
    readonly model?: string;
-@@ -1933,17 +1982,7 @@ export function codexThreadRuntimeParams(input: {
+@@ -1937,18 +1987,7 @@ export function codexThreadRuntimeParams(input: {
        ...mcpServerConfig,
        // The settings' tool hooks run before and after every local tool call, whatever the
        // approval policy; web search runs at OpenAI, out of their reach, so it is off with them.
@@ -214,15 +215,16 @@ index 1503e627..f2cb108c 100644
 -              threadId: input.threadId,
 -              hooks: input.toolHooks,
 -              windows: process.platform === "win32",
+-              systemRoot: process.env.SystemRoot,
 -            }) as Record<string, Schema.Json>),
 -          }),
 +      ...codexHostHooksConfig(input),
        // A partial entry for a server Codex has no definition of fails the thread, so only the
        // names its config defines are switched off.
        ...Object.fromEntries(
-@@ -2481,6 +2520,41 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
-           settings: resolvedRuntime?.config ?? adapterOptions.settings,
+@@ -2493,6 +2532,41 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            environment: resolvedRuntime?.environment ?? adapterOptions.environment,
+           ...(hooksOn ? { configArgs: CODEX_HOOK_HASH_CANARY.args } : {}),
          });
 +        // The settings keep the user's own hooks and plugins out: Codex names them for each cwd a thread runs in (after
 +        // initialize), and every thread's config switches all named so far off. A failed read fails, never runs them.
@@ -262,15 +264,15 @@ index 1503e627..f2cb108c 100644
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
          const additionalContextByThread = yield* Ref.make(
-@@ -2604,6 +2678,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
-               });
-             if (refused) return yield* refused;
-             yield* client.notify("initialized", undefined);
+@@ -2640,6 +2714,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+                 });
+               }
+             }
 +            yield* learnPersonalConfig(input.runtimePolicy.cwd);
              yield* Ref.set(initialized, true);
            }),
          );
-@@ -2643,7 +2718,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2679,7 +2754,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                }),
              );
          // Read per thread: a workspace's project config can add its own servers.
@@ -285,7 +287,7 @@ index 1503e627..f2cb108c 100644
            ensureInitialized.pipe(
              Effect.andThen(
                client.request("config/read", {
-@@ -9089,6 +9171,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9125,6 +9207,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
@@ -293,7 +295,7 @@ index 1503e627..f2cb108c 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: turnInput.threadId,
-@@ -9557,6 +9640,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9593,6 +9676,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                      excludeTurns: true,
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
@@ -301,7 +303,7 @@ index 1503e627..f2cb108c 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: providerThread.appThreadId,
-@@ -9757,6 +9841,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9793,6 +9877,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    .request("thread/start", {
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
@@ -309,7 +311,7 @@ index 1503e627..f2cb108c 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: threadInput.threadId,
-@@ -9821,6 +9906,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9857,6 +9942,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
@@ -317,7 +319,7 @@ index 1503e627..f2cb108c 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: appThreadId,
-@@ -11158,6 +11244,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11194,6 +11280,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    excludeTurns: true,
                    ...codexThreadRuntimeParams({
                      toolHooks: sessionToolHooks,
@@ -325,7 +327,7 @@ index 1503e627..f2cb108c 100644
                      backgroundCompaction: asyncCompaction,
                      lateBackgroundCompaction: supportsCompactionThreshold,
                      threadId: threadInput.providerThread.appThreadId,
-@@ -11216,6 +11303,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11252,6 +11339,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
@@ -334,7 +336,7 @@ index 1503e627..f2cb108c 100644
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: threadInput.targetThreadId,
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 311a2e2d..273a21a4 100644
+index 65136338..23735510 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -589,6 +589,12 @@ export const layerWithOptions = (
@@ -350,10 +352,10 @@ index 311a2e2d..273a21a4 100644
        // Read per turn, so the feedback instruction follows the setting without a restart.
        const agentFeedbackMode = Option.isNone(serverSettings)
          ? Effect.succeed("off" as const)
-@@ -3788,6 +3794,16 @@ export const layerWithOptions = (
-                           }),
-                       ),
-                     ),
+@@ -3797,6 +3803,16 @@ export const layerWithOptions = (
+                     promptSuggestions: promptSuggestionsEnabled,
+                     backgroundCompaction: backgroundCompactionEnabled,
+                     toolHooks: sessionToolHooks,
 +                    personalHooksAndPlugins: yield* personalHooksAndPlugins.pipe(
 +                      Effect.mapError(
 +                        (cause) =>
@@ -368,10 +370,10 @@ index 311a2e2d..273a21a4 100644
                        ? {}
                        : { resumeFromSession: input.resumeFromSession }),
 diff --git a/apps/server/src/provider/ClaudeProvider.ts b/apps/server/src/provider/ClaudeProvider.ts
-index 56705612..b2ac735e 100644
+index f56396b6..b97bb675 100644
 --- a/apps/server/src/provider/ClaudeProvider.ts
 +++ b/apps/server/src/provider/ClaudeProvider.ts
-@@ -101,7 +101,7 @@ const CLAUDE_PRESENTATION = {
+@@ -100,7 +100,7 @@ const CLAUDE_PRESENTATION = {
    displayName: "Claude",
    showInteractionModeToggle: true,
    reportsContextWindow: true,
@@ -434,7 +436,7 @@ index 1e7fecff..08bb6e13 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index 4f9dc4a7..3b2db05a 100644
+index dc765c16..5f490898 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
 @@ -600,6 +600,8 @@ export interface ProviderAdapterOpenSessionInput {
@@ -467,7 +469,7 @@ index c1306dfc..c3d6e353 100644
              : {
                  environment: options.environment,
 diff --git a/packages/provider-pi/src/server/driver.ts b/packages/provider-pi/src/server/driver.ts
-index 0c0bc9a1..21741b0f 100644
+index bb86d22b..3b78379b 100644
 --- a/packages/provider-pi/src/server/driver.ts
 +++ b/packages/provider-pi/src/server/driver.ts
 @@ -19,6 +19,7 @@ import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
@@ -501,7 +503,7 @@ index 0c0bc9a1..21741b0f 100644
      const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
        resolveProviderMaintenanceCapabilitiesEffect(PiMaintenanceResolver, {
          binaryPath: effectiveConfig.binaryPath,
-@@ -147,16 +164,15 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+@@ -148,16 +165,15 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
        ),
      });
  
@@ -527,7 +529,7 @@ index 0c0bc9a1..21741b0f 100644
  
      const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
      const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<PiSettings>>({
-@@ -206,7 +222,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+@@ -207,7 +223,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
            ? snapshot.getSnapshot
            : Effect.all([
                snapshot.getSnapshot,
@@ -578,7 +580,7 @@ index 43e5c493..53f92614 100644
      const launch = buildPiRpcLaunch({
        launchArgs: [
 diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
-index 94734d13..d0731588 100644
+index 031b41f8..522d6e81 100644
 --- a/packages/provider-pi/src/server/mcpInjection.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.ts
 @@ -318,6 +318,19 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio

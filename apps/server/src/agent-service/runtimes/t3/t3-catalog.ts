@@ -1,26 +1,12 @@
 import { z } from "zod";
 
-/** T3's selection wire shape, without provider aliases or Life defaults. */
-export const ModelSelection = z.strictObject({
-  instanceId: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u),
-  model: z.string().trim().min(1),
-  options: z
-    .array(
-      z.strictObject({
-        id: z.string().trim().min(1),
-        value: z.union([z.string().trim().min(1), z.boolean()]),
-      })
-    )
-    .optional(),
-});
-export type ModelSelection = z.infer<typeof ModelSelection>;
-
 const Provider = z
   .object({
     instanceId: z.string(),
     driver: z.string(),
     displayName: z.string(),
     status: z.string(),
+    message: z.string().optional(),
     auth: z.object({ status: z.string() }).passthrough(),
     models: z.array(
       z.object({ slug: z.string(), name: z.string() }).passthrough()
@@ -38,46 +24,63 @@ const Provider = z
       .optional(),
   })
   .passthrough();
-const Config = z.object({ providers: z.array(Provider) }).passthrough();
-export type T3CatalogInstance = z.infer<typeof Provider>;
+const Config = z
+  .object({
+    providers: z.array(Provider),
+    /** The settings T3 runs on: a settings file it rejected leaves its defaults, without Life's. */
+    settings: z
+      .object({
+        toolHooks: z.array(z.unknown()).optional(),
+        personalHooksAndPlugins: z.boolean().optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
 
 /**
- * The instances an agent may run on, read fresh on each use (removed instances never survive in a Life-side cache):
- * ready, signed in, and running the send guard as tool hooks on every call with the agent's own instructions per thread
- * and none of the user's own hooks or plugins (`hostHooks`). A driver short of any runs no agent of Life's, whatever it is.
+ * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
+ * instance may when it is ready, signed in and running the send guard as tool hooks on every call with the agent's own
+ * instructions per thread and none of the user's own hooks or plugins (`hostHooks`), on the settings Life wrote (T3
+ * runs on its defaults when it rejects the file). A driver short of any runs no agent of Life's, whatever it is. Pure.
  */
-export async function readT3Catalog(client: {
-  config: () => Promise<unknown>;
-}) {
-  const config = Config.parse(await client.config());
-  return config.providers.filter(
-    (p) =>
-      p.status === "ready" &&
-      p.auth.status === "authenticated" &&
-      p.hostHooks?.toolHooks === true &&
-      p.hostHooks.hostInstructions === true &&
-      p.hostHooks.personalConfigOff === true
-  );
+export function t3RefusalOf(
+  config: z.infer<typeof Config>,
+  instanceId: string
+): string | undefined {
+  const settings = config.settings;
+  if ((settings?.toolHooks ?? []).length === 0) {
+    return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
+  }
+  if (settings?.personalHooksAndPlugins !== false) {
+    return "T3 lets his own hooks and plugins run (it didn't take Life's settings)";
+  }
+  const p = config.providers.find((each) => each.instanceId === instanceId);
+  if (p === undefined) {
+    return `T3 lists no instance ${instanceId}`;
+  }
+  if (p.status !== "ready") {
+    return `its status is ${p.status}${p.message === undefined ? "" : `: ${p.message}`}`;
+  }
+  if (p.auth.status !== "authenticated") {
+    return `it isn't signed in (${p.auth.status})`;
+  }
+  const missing = [
+    p.hostHooks?.toolHooks === true ? [] : ["the send guard's tool hooks"],
+    p.hostHooks?.hostInstructions === true ? [] : ["host instructions"],
+    p.hostHooks?.personalConfigOff === true
+      ? []
+      : ["keeping his own hooks and plugins out"],
+  ].flat();
+  return missing.length === 0
+    ? undefined
+    : `its ${p.driver} driver lacks ${missing.join(", ")}`;
 }
 
-/** Refuse before launch; no replacement instance or model is chosen. */
-export async function requireT3Selection(
+/** Why instance `instanceId` runs no agent of Life's now (`t3RefusalOf`), read fresh. */
+export async function readT3Refusal(
   client: { config: () => Promise<unknown> },
-  input: unknown
-): Promise<ModelSelection> {
-  const selection = ModelSelection.parse(input);
-  const instance = (await readT3Catalog(client)).find(
-    (p) => p.instanceId === selection.instanceId
-  );
-  if (!instance) {
-    throw new Error(
-      `T3 instance ${selection.instanceId} is unavailable or unauthenticated`
-    );
-  }
-  if (!instance.models.some((m) => m.slug === selection.model)) {
-    throw new Error(
-      `T3 instance ${selection.instanceId} does not offer model ${selection.model}`
-    );
-  }
-  return selection;
+  instanceId: string
+) {
+  return t3RefusalOf(Config.parse(await client.config()), instanceId);
 }

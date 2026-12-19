@@ -160,9 +160,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   skills and MCP servers, as his own sessions see them (his "intelligence parity with personal T3", 18 Dec 2026), never
   his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of 18 Dec 2026 for Claude, case
   `main-session-runs-his-hooks`: Life holds `personalHooksAndPlugins: false`, which T3 patch 0006 enforces for every
-  driver). A turn runs only on an instance T3 lists ready, signed in and with every host hook (`readT3Catalog`): the send
+  driver). A turn runs only on an instance T3 lists ready, signed in and with every host hook (`readT3Refusal`): the send
   guard as T3's `toolHooks` on every call of every driver, the agent's instructions on its thread, and his hooks and
-  plugins kept out; any other is refused before the prompt (Windows until a hosted run of the hooks passes). The hook names an
+  plugins kept out; any other is refused before the prompt. The hook names an
   act by T3's thread, the turn's own session (the turn names its thread before T3 is handed the prompt), so the action
   log finds the turn. It runs his asks of the main
   session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a

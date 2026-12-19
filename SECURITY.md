@@ -151,11 +151,21 @@ Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by
 package's skills and prompt templates still load: Pi has no switch for them). Live: real Claude Code, Codex and Pi on
 the patched pin ran none of a made-up home's hooks, plugins or extensions, and still loaded its instruction file,
 skill and MCP server (`t3-tool-hooks.test.ts`, `t3-pi-parity.test.ts`, 19 Dec 2026). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
-(`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with both of
-Life's host hooks (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread,
-his hooks and plugins kept out; `readT3Catalog`); any other is refused before the prompt. Windows runs none until a hosted Windows run of the guard as tool hooks passes. The send guard runs as
-T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server; a refusal, or any failure of the
-hook, refuses the call and T3 shows the reason to the model. Real Codex and Claude Code on the embedded T3, against a
+(`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
+host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his
+hooks and plugins kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalHooksAndPlugins:
+false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
+with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
+so no child thread starts unguarded on another driver either. T3 trusts a Codex thread's hooks by the hash it
+computes, once that Codex's own `hooks/list` gives the same key and hash for a never-trusted canary hook; a Codex that
+keys or hashes hooks otherwise opens no session. T3's other default providers (Antigravity, Cursor, fx, Kiro, Muse,
+OpenCode) declare no hooks and run no agent of Life's; Life holds them off, so T3 never probes them
+(`UNRUN_PROVIDERS_OFF`). The send guard runs as
+T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server, subagents' included (a Claude
+Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
+refuses the call and T3 shows the reason to the model. A provider's hosted tools run at the provider, out of the
+hooks' reach: Codex's web search is off under hooks; Claude Code's WebSearch stays on (its call passes the hooks, its
+search runs at Anthropic). Real Codex and Claude Code on the embedded T3, against a
 made-up model endpoint, had `gog gmail send` and a connector write refused before they ran, let a read run with the
 outside-content notice beside it, and recorded the act under T3's thread (`t3-tool-hooks.test.ts`, 19 Dec 2026). His
 own servers' tools pass the guard like any tool. A call built inside a script the agent runs is as unguarded as any
@@ -484,7 +494,8 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
 - The embedded T3 server, when launched, sends nothing at idle: Life keeps off by launch and by its settings file
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
   `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off and provider update checks, the model
-  manifest fetch, every default provider instance's probes, background `git fetch`, the preview tunnel, guest sharing,
+  manifest fetch, the probes of every default provider instance no agent runs on (`UNRUN_PROVIDERS_OFF`; the Codex, Claude Code and
+  Pi instances agents run on are checked as in his own T3), background `git fetch`, the preview tunnel, guest sharing,
   the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
   address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
   idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner

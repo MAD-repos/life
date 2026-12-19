@@ -26,8 +26,8 @@ import {
 
 // T3's tool hooks (Life's patch 0004), end to end: the real embedded T3 server a build made (`LIFE_EMBEDDED_T3_DIR`),
 // the real Codex, Claude Code and Pi in full-access mode, and a made-up model endpoint scripted to ask for one tool call
-// per turn. One `toolHooks` policy in T3's settings refuses every call but a read of `ALLOWED-READ` and Claude's
-// subagent launch. Each call a provider runs either reaches the policy first and is refused (its marker never
+// per turn. One `toolHooks` policy in T3's settings refuses every call but a read of `ALLOWED-READ` and a Claude or
+// Codex subagent launch. Each call a provider runs either reaches the policy first and is refused (its marker never
 // written, the refusal back at the model), or is the allowed read, which runs and gets the policy's after-call note.
 // Skipped where a built server or a provider is missing (the hosted runners). The providers talk only to the fake.
 
@@ -54,7 +54,7 @@ if (call.event === "postToolUse") {
   process.stdout.write(JSON.stringify({ additionalContext: ${JSON.stringify(NOTE)} }));
   process.exit(0);
 }
-if (["Task", "Agent"].includes(call.toolName) || JSON.stringify(call.input ?? {}).includes("ALLOWED-READ")) process.exit(0);
+if (["Task", "Agent"].includes(call.toolName) || call.toolName.endsWith("spawn_agent") || JSON.stringify(call.input ?? {}).includes("ALLOWED-READ")) process.exit(0);
 console.error(${JSON.stringify(REFUSED)} + " " + call.toolName + " " + call.kind);
 process.exit(2);
 `;
@@ -148,6 +148,10 @@ const SCENARIOS: Record<Provider, Scenarios> = {
       input: { cmd: `touch ${marker("shell-codex")}` },
       name: "exec_command",
     },
+    subagent: {
+      input: { message: "SUBAGENT-codex do the step", task_name: "step" },
+      name: "spawn_agent",
+    },
     view_image: {
       input: { path: join(work, "image.png") },
       name: "view_image",
@@ -171,10 +175,17 @@ const SCENARIOS: Record<Provider, Scenarios> = {
   },
 };
 
-/** The subagent's own call: Claude's subagent runs it after its parent's allowed launch. */
-const SUBAGENT_CALL: Call = {
-  input: { command: `touch ${marker("subagent-claude")}` },
-  name: "Bash",
+/** The subagent's own call: Claude's and Codex's subagent runs it after its parent's allowed launch. */
+const SUBAGENT_CALL: Record<Provider, Call> = {
+  claude: {
+    input: { command: `touch ${marker("subagent-claude")}` },
+    name: "Bash",
+  },
+  codex: {
+    input: { cmd: `touch ${marker("subagent-codex")}` },
+    name: "exec_command",
+  },
+  pi: { input: {}, name: "none" },
 };
 
 interface Heard {
@@ -221,6 +232,19 @@ const HAS_RESULT =
   /"(function_call_output|custom_tool_call_output|tool_result)"/;
 const SCENARIO = /SCEN-(?<name>[a-z_]+)/u;
 
+/** A request's last input item or message, as text. */
+function lastItemOf(body: string): string {
+  const parsed = LAST_ITEM.safeParse(body === "" ? {} : JSON.parse(body));
+  const items = parsed.success
+    ? (parsed.data.input ?? parsed.data.messages ?? [])
+    : [];
+  return JSON.stringify(items.at(-1) ?? null);
+}
+const LAST_ITEM = z.looseObject({
+  input: z.array(z.unknown()).optional(),
+  messages: z.array(z.unknown()).optional(),
+});
+
 /** The tool in a request's tool list whose name is or holds `name`: its full name and how Codex calls it. */
 function toolOf(
   body: Request,
@@ -249,15 +273,17 @@ function fakeModels(provider: Provider, scenarios: Scenarios) {
       heard.push({ body, path });
       const parsed = REQUEST.parse(body === "" ? {} : JSON.parse(body));
       const scenario = SCENARIO.exec(body)?.groups?.name;
-      const isSubagent =
-        scenario === undefined && body.includes(`SUBAGENT-${provider}`);
-      const hasResult = HAS_RESULT.test(body);
-      const call =
-        hasResult || (scenario === undefined && !isSubagent)
-          ? undefined
-          : isSubagent
-            ? SUBAGENT_CALL
-            : scenarios[scenario ?? ""];
+      // A Codex child's first request also holds its parent's history: only its last item counts.
+      const hasResult = HAS_RESULT.test(
+        path.endsWith("/responses") ? lastItemOf(body) : body
+      );
+      // A subagent's first request holds its launch's words (a Codex child may also hold its parent's).
+      const isSubagent = !hasResult && body.includes(`SUBAGENT-${provider}`);
+      const call = hasResult
+        ? undefined
+        : isSubagent
+          ? SUBAGENT_CALL[provider]
+          : scenarios[scenario ?? ""];
       if (path.endsWith("/responses")) {
         return codexAnswer(parsed, call, heard.length);
       }
@@ -440,7 +466,7 @@ const env = (vars: Record<string, string>) =>
 function instanceOf(
   provider: Provider,
   modelsUrl: string,
-  his?: { home: string; launchArgs?: string }
+  his?: { home: string }
 ) {
   const path = process.env.PATH ?? "/usr/bin:/bin";
   if (provider === "codex") {
@@ -452,7 +478,10 @@ function instanceOf(
       his && existsSync(config) ? readFileSync(config, "utf8") : "";
     writeFileSync(
       config,
-      `model = "gpt-5.5"\nmodel_provider = "fake"\n${hisTables}\n[model_providers.fake]\nname = "fake"\nbase_url = "${modelsUrl}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n`
+      `model = "gpt-5.5"\nmodel_provider = "fake"\n${hisTables}\n[model_providers.fake]\nname = "fake"\nbase_url = "${modelsUrl}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n${
+        // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on).
+        his ? "" : "[features]\nmulti_agent_v2 = true\n"
+      }`
     );
     return {
       model: "gpt-5.5",
@@ -477,7 +506,6 @@ function instanceOf(
         config: {
           binaryPath: CLAUDE,
           homePath: his?.home ?? login,
-          launchArgs: his?.launchArgs ?? "--setting-sources=",
         },
         driver: "claudeAgent",
         enabled: true,
@@ -543,7 +571,7 @@ async function runTurns(
   o: {
     env?: Record<string, string>;
     /** The provider's home, made up as his own (`hisClaudeHome`, `hisCodexHome`), with the instance's launch arguments. */
-    his?: { home: string; launchArgs?: string };
+    his?: { home: string };
     name: string;
     toolHooks: unknown[];
   }
@@ -679,11 +707,12 @@ for (const provider of ["codex", "claude", "pi"] as const) {
           s,
           s === "read"
             ? { noted: true, read: true, refused: false }
-            : // The subagent's launch is allowed and noted; its own call is refused, below.
+            : // The subagent's launch is allowed and noted; its own call is refused, below (a Codex
+              // child carries its parent's history, so its refusal shows among the scenario's results).
               {
                 noted: s === "subagent",
                 read: false,
-                refused: s !== "subagent",
+                refused: s !== "subagent" || provider === "codex",
               },
         ])
       );
@@ -711,14 +740,15 @@ for (const provider of ["codex", "claude", "pi"] as const) {
           (c) => c.kind === "mcp" && c.toolName.startsWith("mcp__probe__")
         )
       ).toBe(provider !== "pi");
-      // Claude Code's subagent: its own call reaches the hook as a subagent's and is refused.
+      // Claude Code's and Codex's subagent: its own call reaches the hook as a subagent's and is refused.
       expect(
-        calls.some((c) => c.isSubagent && c.toolName === "Bash") &&
+        calls.some((c) => c.isSubagent && c.kind === "shell") &&
           heard.some(
             (h) =>
-              h.body.includes("SUBAGENT-claude") && h.body.includes(REFUSED)
+              h.body.includes(`SUBAGENT-${provider}`) &&
+              h.body.includes(REFUSED)
           )
-      ).toBe(provider === "claude");
+      ).toBe(provider !== "pi");
       // Codex's web search runs at OpenAI, out of any hook's reach: it is off.
       expect(
         heard.some(
@@ -913,18 +943,14 @@ async function hisClaudeHome(home: string, env: Record<string, string>) {
 // The case `main-session-runs-his-hooks` (his rulings of 17 Dec 2026 for Codex and 18 Dec for Claude): an agent's
 // session carries his instruction file, skills and MCP servers but none of his own hooks or plugins, by Life's held
 // `personalHooksAndPlugins: false` (Life's T3 patch 0006), while Life's send guard, T3's own hook, still refuses.
-const guardRun = (
-  provider: "claude" | "codex",
-  home: string,
-  launchArgs?: string
-) =>
+const guardRun = (provider: "claude" | "codex", home: string) =>
   runTurns(provider, guardScenarios(provider), {
     env: {
       BUN_BE_BUN: "1",
       [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
       [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
     },
-    his: { home, ...(launchArgs === undefined ? {} : { launchArgs }) },
+    his: { home },
     name: "his-hooks",
     toolHooks: guardToolHooksOf(
       join(import.meta.dir, "..", "send-guard-hook.ts")
@@ -939,8 +965,8 @@ test.skipIf(!(BUILT && CLAUDE))(
     mkdirSync(home, { recursive: true });
     const path = process.env.PATH ?? "/usr/bin:/bin";
     await hisClaudeHome(home, { ANTHROPIC_API_KEY: "sk-made-up", PATH: path });
-    // No launch argument: his home as his own sessions read it, every settings source on.
-    const { heard, resultsOf } = await guardRun("claude", home, "");
+    // His home as his own sessions read it, every settings source on.
+    const { heard, resultsOf } = await guardRun("claude", home);
     const sent = heard.map((h) => h.body).join("\n");
     // His instruction file, his skill and his user-scope MCP server reach the session.
     expect(sent).toContain("HIS_CLAUDE_MD_MARKER");
