@@ -16,6 +16,7 @@ import {
   receiptCodeDigest,
   receiptCodeFilesOf,
   receiptProblemsOf,
+  renderedSystemProblemsOf,
   STAGES,
   stageOf,
   versionProblemsOf,
@@ -29,6 +30,12 @@ const filesNow = () =>
 
 test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
   expect(versionProblemsOf(filesNow(), readPromptVersions())).toEqual([]);
+  const rendered = await Promise.all(
+    Object.entries(readPromptVersions()).map(([file, version]) =>
+      renderedSystemProblemsOf(file, version)
+    )
+  );
+  expect(rendered.flat()).toEqual([]);
   const folder = join(LIFE_CODE_DIR, "prompts/rechecks");
   const examples = (await readdir(folder)).filter((file) =>
     file.endsWith(".calls.json")
@@ -324,6 +331,32 @@ describe("receiptCodeDigest consumer isolation", (): void => {
       "owner-request-rules",
       "owner-request-self-check",
     ]);
+  });
+});
+
+describe("a version pointer edit", (): void => {
+  const Pointers =
+    "apps/server/src/memory/owner-requests/owner-request-pages.ts";
+  const [file, version] = Object.entries(readPromptVersions()).find(
+    ([f]) => stageOf(f) === "owner-request-rules"
+  ) ?? ["", { rechecked: "", sha256: "" }];
+
+  it("stales no stage's code digest: a bump stales only what it renders differently", async (): Promise<void> => {
+    // Regression (#3670): pointing owner-request-rules at v4 staled agent-service-brief and ask-sign-in-page, whose
+    // rendered prompts it left byte for byte.
+    expect(staleStagesFor({ [Pointers]: "v2" })).toStrictEqual([]);
+    expect(await renderedSystemProblemsOf(file, version)).toEqual([]);
+  });
+
+  it("still stales a receipt whose rendered system text changed", async (): Promise<void> => {
+    const problems = await renderedSystemProblemsOf(
+      file,
+      version,
+      async (stage, f, item) =>
+        `${await readStageSystem(stage, f, item)} A real text change.`
+    );
+    expect(problems.length).toBe(STAGES["owner-request-rules"]?.cases.length);
+    expect(problems[0]).toContain("stale live receipt");
   });
 });
 
