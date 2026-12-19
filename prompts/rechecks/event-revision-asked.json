@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "676a69de47f4cbb02679c675292d1754d7a8b3bbf30d93358c4ce115b2db2944",
+  "outputsSha256": "a91dfe1e7ed2ab49ce8e8647f078af6cffe3fb8e0b32b0be80f066137b0e913c",
   "promptSha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
 }
