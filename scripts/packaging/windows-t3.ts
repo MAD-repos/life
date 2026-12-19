@@ -13,7 +13,12 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { digest, sha256Of } from "@life/server/src/core/hash";
+import {
+  digest,
+  sha256Hasher,
+  sha256Hex,
+  sha256Of,
+} from "@life/server/src/core/hash";
 import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
@@ -120,10 +125,11 @@ async function manifestOf(dir: string, skip: string[] = []) {
   );
 }
 
-const treeDigest = (files: { path: string; sha256: string }[]) =>
-  createHash("sha256")
-    .update(files.map((f) => `${f.sha256}  ${f.path}\n`).join(""))
-    .digest("hex");
+const treeDigest = (files: { path: string; sha256: string }[]) => {
+  const hasher = sha256Hasher();
+  hasher.update(files.map((f) => `${f.sha256}  ${f.path}\n`).join(""));
+  return hasher.digest("hex");
+};
 
 /**
  * What a binary's first bytes say it is. `pe-x64` is a PE image for x86-64 (machine 0x8664); `pe-other` any other PE;
@@ -428,7 +434,7 @@ export async function stageWindowsT3(o: StageOptions) {
     refuseUnlessDigest(
       "pnpm-lock.yaml",
       pin.production.lockfileSha256,
-      createHash("sha256").update(lock).digest("hex")
+      sha256Hex(lock)
     );
 
     const stage = join(work, "t3");

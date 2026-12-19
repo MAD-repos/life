@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   copyFile,
@@ -11,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { sha256Hasher } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
 import {
   cachedDownload,
@@ -126,8 +126,8 @@ export async function renameRestic(
 export async function stageLocalSpeech(app: string, root = ROOT) {
   const project = join(app, "resources", "identity");
   await mkdir(join(project, "fixtures"), { recursive: true });
-  const hash = createHash("sha256");
-  const runtime = createHash("sha256");
+  const hash = sha256Hasher();
+  const runtime = sha256Hasher();
   for (const name of [
     "app.py",
     "pyproject.toml",
