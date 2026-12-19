@@ -91,14 +91,15 @@ const askOf =
       : base;
   };
 
-const PAYMENT_ACTION = /^(?:pay|transfer|send money|settle)\b/iu;
-
-/** Paying is his move even when the observer wrote "do". An amount alone can also be a quote to investigate. */
+/**
+ * Paying is his move even when the observer wrote "do": its next step marked `pays` by the observer (in any language),
+ * with an amount on his step. An amount alone can also be a quote to investigate.
+ */
 export const isOwnerPayment = (
   c: MoveGate,
   v: Pick<MatterView, "id" | "nextStep"> & { openSteps?: readonly Step[] }
 ): boolean => {
-  if (!PAYMENT_ACTION.test(v.nextStep?.text.trim() ?? "")) {
+  if (v.nextStep?.pays !== true) {
     return false;
   }
   const move = yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v));
