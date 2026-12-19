@@ -505,15 +505,15 @@ public final class LifeThread {
             let paired, PairingStamp(life: origin, client: client).matches(paired),
             let read = try? await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10),
             pairing == currentPairing, let id = read.matchedEntryId, shown == nil || shown == id,
-            let entry = read.entries.first(where: { $0.id == id }), let key = entry.askKey,
-            key.hasPrefix("entry_")
+            let entry = read.entries.first(where: { $0.id == id })
         else { return false }
         switch action {
         case .reply(let words):
-            let screen = MainSessionScreen(open: key, tab: "thread", title: "Reply to exchange #\(id)")
-            return ask(words, screen: screen) != nil
+            return ask(words, screen: ThreadNotification.replyScreen(for: entry)) != nil
         case .stop:
-            guard entry.answeredAt == nil, entry.answer == nil, entry.error == nil else { return false }
+            guard let key = entry.askKey, key.hasPrefix("entry_"),
+                entry.answeredAt == nil, entry.answer == nil, entry.error == nil
+            else { return false }
             return (try? await api.stopNotifiedAsk(key: key, for: paired.target)) == true
         }
     }

@@ -258,8 +258,23 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     #expect(await thread.actOnNotification(.reply("   "), route: route(), paired: paired) == false)
     #expect(await thread.actOnNotification(.reply("And tomorrow?"), route: route(), paired: paired))
     #expect(thread.entries.last?.words == "And tomorrow?")
-    #expect(thread.entries.last?.screen?.open == "entry_abcdef012345")
+    #expect(thread.entries.last?.screen?.title == "Reply to #50 · Life: Done")
     #expect(thread.entries.last?.key != "entry_abcdef012345")
     api.notifiedRead = try threadNotificationRead()
     #expect(await thread.actOnNotification(.stop, route: route(), paired: paired) == false)
+}
+
+@MainActor @Test internal func notifiedExchangeRepliesToTypedAndKeylessResults() async throws {
+    let api = FakeLife()
+    let thread = LifeThread(api: api) { Date() }
+    let paired = PairedLife(origin: lifeA, clientID: "one", generation: 1)
+    let route = NotificationRoute.thread(
+        pushId: "0123456789abcdef", entryId: 50, life: lifeA.absoluteString, client: "one")
+    for key in ["null", #""00000000-0000-0000-0000-000000000051""#] {
+        api.notifiedRead = try threadNotificationRead(answer: #""Watered the plants""#, key: key)
+        #expect(await thread.actOnNotification(.reply("Which ones?"), route: route, paired: paired))
+        #expect(thread.entries.last?.screen?.title == "Reply to #50 · Life: Watered the plants")
+        #expect(thread.entries.last?.words == "Which ones?")
+        #expect(await thread.actOnNotification(.stop, route: route, paired: paired) == false)
+    }
 }
