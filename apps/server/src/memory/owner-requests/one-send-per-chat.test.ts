@@ -546,6 +546,33 @@ test("typed-preempts-at-answer: his typed Send makes the preempted agent card's 
   expect(readMatterById(agentOver)?.heldSince ?? null).toBeNull();
 });
 
+test("typed-preempts-at-answer: his typed Send that ends `not sent:` (Mai wrote) withdraws nothing and makes no matter his; Try again does both", async () => {
+  const matter = "matter_00000000b403";
+  seedMatterEvents([matterOf(matter)]);
+  const agent = await agentCard(new Date(), "planner", PHONE_JID, matter);
+  const typed = await typedCard(new Date());
+  maiEvents.push({
+    at: new Date(Date.now() + 1000).toISOString(),
+    chat: PHONE_JID,
+    fromMe: false,
+    id: "whatsapp:mai-1",
+    sender: "Mai Tran",
+    source: "whatsapp",
+    text: "Where are you?",
+  });
+  expect((await answer(typed.id).done).at(-1)).toMatchObject({
+    error: expect.stringMatching(/^not sent: /),
+    kind: "send-failed",
+  });
+  expect(of(typed.id)?.state).toBe("open");
+  expect(of(agent.id)?.state).toBe("open");
+  expect(readMatterById(matter)?.heldSince ?? null).toBeNull();
+  await answer(typed.id).done;
+  expect(of(typed.id)?.send).toMatchObject({ kind: "sent" });
+  expect(of(agent.id)?.withdrawn).toMatchObject({ replacedBy: typed.id });
+  expect(readMatterById(matter)?.heldSince).toBeTruthy();
+});
+
 test("another asker's second card into a held chat still throws, as before his typed cards", async () => {
   const now = new Date();
   await agentCard(now, "planner");

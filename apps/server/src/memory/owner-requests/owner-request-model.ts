@@ -82,7 +82,7 @@ import type {
 } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isHiddenByDeletion } from "./submitted-request-state";
+import { isHiddenByDeletion, isRevisingOf } from "./submitted-request-state";
 import {
   agentQuestionCheckOf,
   doneSeenVersionOf,
@@ -699,7 +699,14 @@ export async function ownerRequestsAndKeyNow(
     requestsForOwner,
     nowAt
   );
-  const dynamicSuffix = [waitingKey, askAgainKey].filter(Boolean).join("|");
+  // The cards still being redone: one whose `REVISION_WAIT` passed shows "not changed" and frees his Send.
+  const revisingKey = requestsForOwner
+    .filter((d) => isRevisingOf(d, nowAt))
+    .map((d) => d.id)
+    .join(",");
+  const dynamicSuffix = [waitingKey, askAgainKey, revisingKey]
+    .filter(Boolean)
+    .join("|");
   const baseKey = dynamicSuffix ? `${key}#${dynamicSuffix}` : key;
   const viewKey = voices ? JSON.stringify([baseKey, voices]) : baseKey;
   let list = cache.get(viewKey);

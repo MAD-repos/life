@@ -317,7 +317,9 @@ describe("typed send preempts held chat draft (babysit-2026-12-13-withdraw-held-
         readChat,
         { seenUpTo: cursorAt(NOW.toISOString()), typed: true }
       );
+      // A send that went: one that ended `not sent:` withdraws nothing.
       await answerSubmittedRequest(typedId, ["send"], undefined, {
+        deliver: () => Promise.resolve(["whatsapp:sent-1"]),
         now: sendAt,
         via: "connector",
       });

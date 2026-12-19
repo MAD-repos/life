@@ -15,6 +15,7 @@ import { sendOnAnswer } from "./owner-request-send";
 import type { RequestVersionClosure } from "./owner-request-version";
 import { draftVersionOf, STALE_WORDS } from "./owner-request-version";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
+import { isNothingSentOf } from "./send-outcome";
 import { appendWithdrawals } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
@@ -215,20 +216,22 @@ async function settleOnAnswer(
 }
 
 /**
- * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat
- * first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes. A
+ * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat,
+ * open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes. A
  * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
+ * Read before the send (`preemptedOf`), written after it (`preemptChatAfter`), only when something may have gone: a
+ * `not sent:` reopens his card and leaves the others as they were.
  */
-async function preemptChatOf(
+function preemptedOf(
   d: Omit<SubmittedRequestForOwner, "state"> & { answer: Answered },
   now: Date
 ) {
   if (!isNewMessageDraft(d.draft)) {
-    return;
+    return Promise.resolve([]);
   }
   // In the owner-requests turn, his answer read again: a send whose answer no longer stands withdraws nothing.
-  const preempted = await inOwnerRequestsTurn(() => {
+  return inOwnerRequestsTurn(() => {
     const stored = readAll().get(d.id);
     // The same answer, on the same revision of the card: an answer whose card was revised since sends nothing.
     if (
@@ -237,23 +240,42 @@ async function preemptChatOf(
     ) {
       throw cardMoved(STALE_WORDS);
     }
-    const inChat = agentQuestionsNow(now, {
+    return agentQuestionsNow(now, { includeOwnerComposedMessages: true })
+      .filter(
+        (x) =>
+          x.id !== d.id &&
+          (isPending(x) || x.state === "held") &&
+          isSameChat(x, d)
+      )
+      .map((x) => x.id);
+  });
+}
+
+/** Withdraws the cards `ids` read before card `d`'s send that are still open or waiting, after a send that may have gone. */
+async function preemptChatAfter(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  ids: readonly string[],
+  send: NonNullable<SubmittedRequestForOwner["send"]>,
+  now: Date
+) {
+  if (ids.length === 0 || isNothingSentOf(send)) {
+    return;
+  }
+  const preempted = await inOwnerRequestsTurn(() => {
+    const still = agentQuestionsNow(now, {
       includeOwnerComposedMessages: true,
     }).filter(
-      (x) =>
-        x.id !== d.id &&
-        (isPending(x) || x.state === "held") &&
-        isSameChat(x, d)
+      (x) => ids.includes(x.id) && (isPending(x) || x.state === "held")
     );
     appendWithdrawals(
-      inChat.map((x) =>
+      still.map((x) =>
         withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
           replacedBy: d.id,
         })
       ),
       "send"
     );
-    return inChat;
+    return still;
   });
   if (isOwnerComposedMessage(d)) {
     takeMattersHeAnswered(
@@ -454,17 +476,17 @@ async function actOnAnswer(
   if (act !== "send" || !draft) {
     return [];
   }
-  await preemptChatOf(stored, now);
-  return [
-    await sendOnAnswer(
-      { ...stored, draft },
-      {
-        deliver,
-        freshen,
-        onStep,
-        readCards: () =>
-          agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
-      }
-    ),
-  ];
+  const preempted = await preemptedOf(stored, now);
+  const send = await sendOnAnswer(
+    { ...stored, draft },
+    {
+      deliver,
+      freshen,
+      onStep,
+      readCards: () =>
+        agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
+    }
+  );
+  await preemptChatAfter(stored, preempted, send, now);
+  return [send];
 }
