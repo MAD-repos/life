@@ -222,3 +222,19 @@ export const piRouteOf = (
     model,
   };
 };
+
+/**
+ * The first route's router and the key this process lacks for it: an API engine skips that router and answers from the
+ * next. Undefined for an engine without routers (claude, codex) or when the key is set.
+ */
+export const missingFirstRouteKeyOf = (
+  llm: { engine: string; model: string },
+  env: Record<string, string | undefined> = Bun.env
+): { key: string; router: Router } | undefined => {
+  const [first] = Object.hasOwn(ROUTERS, llm.engine)
+    ? routesOf(llm.model, llm.engine)
+    : [];
+  return first && !env[ROUTERS[first.router].key]?.trim()
+    ? { key: ROUTERS[first.router].key, router: first.router }
+    : undefined;
+};
