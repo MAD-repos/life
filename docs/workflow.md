@@ -120,13 +120,16 @@ stateDiagram-v2
   Local --> Autofix
   Autofix --> Repairing: something is left
   Autofix --> Hosted: format-only diff landed, recheck
-  Repairing --> Hosted: fixes landed on main, recheck the first snapshot holding them all
-  Repairing --> Escalated: two failed attempts on one cause, or four rounds
+  Repairing --> Hosted: fixes landed on main, recheck the batch's snapshot plus only its fixes
+  Repairing --> Escalated: two failed attempts on one cause, or eight rounds
+  Idle --> Fold: production has commits main lacks (an emergency fix, a repaired batch's picks)
+  Fold --> Idle: a two-parent commit on main
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
 A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
-snapshot without a model, twice at most, then mails. The details, including versions and the bootstrap, are in
+snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
+snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. The details, including versions and the bootstrap, are in
 [Releasing, Promotion](releasing.md#promotion).
 
 ## When something goes red
@@ -140,7 +143,8 @@ flowchart TD
   P1 --> P2["Deterministic autofix first<br/>(biome --write, swift format)"]
   P2 --> P3["ONE repair coordinator per batch<br/>groups failures by root cause"]
   P3 --> P4["Up to 8 isolated workers, tiered by difficulty<br/>through the model router"]
-  P4 --> P5["Each fix lands through main's door,<br/>then one combined recheck"]
+  P4 --> P5["Each fix lands through main's door,<br/>self-contained on the batch's snapshot"]
+  P5 --> P6["One recheck: the snapshot plus only its fixes<br/>(main's newer work stays out)"]
   F -->|"a release to the Mac, phone or relays"| R1["That target is marked failed at that head<br/>and retried at the next one"]
   R1 --> R2["One repair builder per target per 6 hours<br/>fixes main through a reviewed PR"]
   F -->|"a style finding"| S1["Printed as listed:, never blocks"]
@@ -182,6 +186,7 @@ promotion|admissions` are the kill switches.
 | 17 Dec | A promotion approval reviews only verifier changes since an already approved ancestor. | #3450 |
 | 18 Dec | Speed over polish: merge on a clear review, minor findings go to follow-ups. Building phase: delete legacy without asking. | the owner, in the T3 cutover thread |
 | 19 Dec | Main may be red. Value merged fast wins over a green main; the promoter and its repairs keep production verified. | the owner, this page |
+| 19 Dec | A failed batch is repaired on its own snapshot; main keeps moving. Its recheck is that snapshot plus its fixes picked from main, and production folds back into main after. | `plan/2026-12-19-pinned-batch-repair.md` D1-D8 |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

@@ -3,8 +3,10 @@
 // collects the evidence locally and
 // launches ONE coordinator for the batch (role "coordinate"; the private launcher picks its model, outside Life). The
 // coordinator claims the batch (a duplicate is refused), groups the failures by root cause, lands focused fixes through
-// main's review door and reports. The next step pins the earliest main snapshot containing the fixes for a combined recheck. Main keeps admitting work the
-// whole time and its movement never counts as a repair. Infrastructure failures retry the same candidate on their own
+// main's review door and reports. The next step rechecks the batch's own snapshot plus only its fixes, picked onto it
+// (promotion-candidate.ts), so main's later landings never enter the batch; a failed pick or an emergency fix falls back
+// to the earliest main snapshot holding the fixes. Main keeps admitting work the whole time and its movement never
+// counts as a repair. Infrastructure failures retry the same candidate on their own
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,6 +14,7 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
+import { firstFixedSnapshot } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, loggerOf } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
@@ -36,8 +39,8 @@ const MINUTE = 60_000;
 const TITLE_SHA = 9;
 /** Unsuccessful attempts on one cause before the loop stops and mails. */
 const MAX_REPAIR_ATTEMPTS = 2;
-/** Coordinator rounds for one batch, whatever the causes: the runaway guard. */
-const MAX_ROUNDS = 4;
+/** Coordinator rounds for one batch, whatever the causes: a safety cap (main's later work never enters a batch). */
+const MAX_ROUNDS = 8;
 /** A claimed coordinator that has not reported within this window is presumed lost and relaunched. */
 const REPORT_HOURS = 6;
 const REPORT_MS: number = REPORT_HOURS * 60 * MINUTE;
@@ -191,7 +194,8 @@ const coordinatorBriefOf = (
       : [
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
         ]),
-    "Goal: every failure of this batch fixed on main, fast and cheap. The formatters already ran and landed what they could. Fix only what still fails on current main (focused tests and gates, never the full suite), one repair per root cause; how you triage and order the work is yours.",
+    `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. One repair per root cause; how you triage and order the work is yours.`,
+    "The recheck is that snapshot plus only this batch's fixes, each picked onto it in main's order. So land each fix on main as its own self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. A fix that cannot be picked makes the recheck take main's first snapshot holding all fixes, newer breakage included.",
     `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Route each worker through model-router pick by tier, never the project default, no paid fallback:",
@@ -203,7 +207,7 @@ const coordinatorBriefOf = (
     "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review; the recheck proves it). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
     "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing.",
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
-    "Confirm each original failure is fixed on main. Report every required main squash SHA. The recheck stops at the last required landing, so later failures need not delay your report. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
     `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main. A production-only hotfix does not fix a main cause.",
   ].join("\n");
@@ -351,33 +355,6 @@ const checkLandedFixes = (
       : c;
   });
 
-/** First-parent order, never report order or timestamps. A side branch counts at its merge. */
-const firstFixedSnapshot = (
-  io: Io,
-  causes: RepairCause[],
-  candidate: string | undefined,
-  main: string
-): string | undefined => {
-  if (candidate === undefined) {
-    return undefined;
-  }
-  const fixes = causes.flatMap((cause: RepairCause): string[] =>
-    cause.status === "fixed" ? (cause.landed ?? []) : []
-  );
-  const hasAllFixes = (head: string): boolean =>
-    fixes.every((fix: string): boolean =>
-      io.gitOk(["merge-base", "--is-ancestor", fix, head])
-    );
-  if (hasAllFixes(candidate)) {
-    return undefined;
-  }
-  return io
-    .git(["rev-list", "--first-parent", "--reverse", `${candidate}..${main}`])
-    .split("\n")
-    .filter(Boolean)
-    .find(hasAllFixes);
-};
-
 /** Ends a reported round: checks its fixes against main, then rechecks main once or starts the next round. */
 const endRound = (
   io: Io,
@@ -398,7 +375,9 @@ const endRound = (
     (cause: RepairCause, index: number): boolean =>
       cause.status === "unfixed" && repair.causes[index]?.status === "fixed"
   );
-  const recheck = firstFixedSnapshot(io, causes, state.candidate, mainTip);
+  // The batch's own snapshot: the picks of every round are rebuilt on it (a fallback round re-pins to main).
+  const pinned = state.pinned ?? state.candidate;
+  const recheck = firstFixedSnapshot(io, causes, pinned, mainTip);
   if (
     repair.reported.outcome === "repaired" &&
     !hasMissingFix &&
@@ -411,6 +390,7 @@ const endRound = (
     }
     return save(io, {
       ...state,
+      pinned,
       recheck,
       note: "combined recheck due",
       phase: "idle",

@@ -5,7 +5,8 @@
 // Steps: fold production's own commits (an emergency fix) into main; check that the range P..C holds only traced
 // landings; require independent approval of any remaining verifier changes at C; run all four hosted groups
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
-// to C through scripts/doors/publication.py. A failure leaves production alone; promotion-repair.ts repairs the batch.
+// to C through scripts/doors/publication.py. After a repair, C is the batch's pinned snapshot plus only its fixes,
+// picked from main (promotion-candidate.ts), so main's later work never enters it. A failure leaves production alone; promotion-repair.ts repairs the batch.
 // A healthy batch makes no model call except a required independent approval.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ import {
   isApproved,
   tokenHashOf,
 } from "./promotion-approval";
-import { pinCandidate } from "./promotion-candidate";
+import { pinCandidate, pushCandidate, recheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -373,6 +374,10 @@ const dispatchHostedRun = async (
   const started = startRunOn(io, {
     branch: state.branch ?? "",
     candidate,
+    push:
+      state.pinned === undefined
+        ? undefined
+        : (): string => pushCandidate(io, candidate, state.branch ?? ""),
     title: state.title,
   });
   if (started !== "") {
@@ -432,35 +437,6 @@ const isBatchDue = (
   );
 };
 
-/** A hotfix may arrive even after the repair was pinned. Keep that pin as a lower
- * bound and take the first fold containing production, leaving later landings out. */
-const recheckWithProduction = (
-  io: Io,
-  pin: string | undefined,
-  tips: Tips
-): string | undefined => {
-  if (pin === undefined) {
-    return tips.main;
-  }
-  if (!io.gitOk(["merge-base", "--is-ancestor", pin, tips.main])) {
-    return undefined;
-  }
-  const hasProduction = (sha: string): boolean =>
-    io.gitOk(["merge-base", "--is-ancestor", tips.production, sha]);
-  return hasProduction(pin)
-    ? pin
-    : io
-        .git([
-          "rev-list",
-          "--first-parent",
-          "--reverse",
-          `${pin}..${tips.main}`,
-        ])
-        .split("\n")
-        .filter(Boolean)
-        .find(hasProduction);
-};
-
 /** Starts a batch from idle or failed: fold production into main first, then pin main when a batch is due. */
 const startBatch = async (
   io: Io,
@@ -489,11 +465,19 @@ const startBatch = async (
   ) {
     return state;
   }
-  const main = recheckWithProduction(io, state.recheck, tips);
+  const { main, pinned } = recheckOf(io, state, tips);
+  if (state.pinned !== undefined && state.recheck !== undefined) {
+    await io.log(
+      pinned === undefined
+        ? `recheck of ${shortOf(state.pinned)} takes main's first snapshot holding its fixes (a pick failed or production moved)`
+        : `recheck of ${shortOf(state.pinned)} plus its own fixes: ${shortOf(main)}`
+    );
+  }
   if (main === undefined) {
     return save(io, {
       ...state,
       autofixedFrom: undefined,
+      pinned: undefined,
       recheck: undefined,
       note: "recheck left main",
     });
@@ -502,6 +486,7 @@ const startBatch = async (
     return save(io, {
       ...state,
       autofixedFrom: undefined,
+      pinned: undefined,
       recheck: undefined,
       repair: undefined,
       lastGreen: main,
@@ -514,7 +499,7 @@ const startBatch = async (
   }
   return approveOrDispatch(
     io,
-    await pinCandidate(io, state, { ...tips, main })
+    await pinCandidate(io, { ...state, pinned }, { ...tips, main })
   );
 };
 

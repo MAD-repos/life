@@ -2,8 +2,8 @@
 
 main, where builders land: a reviewed PR squash with no landing check, a checked direct push of prose or tests, or
 the promoter's merge of production into main (`sync`).
-production, what releases ship: only the promoter's fast-forward to a verified main snapshot (`promote`), or an
-emergency PR through the full landing check.
+production, what releases ship: only the promoter's fast-forward to a verified main snapshot, or to a repaired batch's
+snapshot plus its picked main fixes (`promote`), or an emergency PR through the full landing check.
 Each target has its own lock and recovery record, so an uncertain production write pauses only production."""
 import fcntl
 import json
@@ -325,16 +325,40 @@ def evidence_of(path, candidate):
     return data
 
 
+PICK_TRAILER = "Picked-from-main"
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def reaches_main(candidate, main_tip):
+    """A main snapshot, or a repaired batch's picks whose first-parent line reaches one (main's later work left out)."""
+    off_main = git("rev-list", "--first-parent", candidate, "--not", main_tip).split()
+    return not off_main or len(git("rev-list", "--parents", "-n", "1", off_main[-1]).split()) > 1
+
+
+def require_promotable(production, candidate, main_tip):
+    require(contains(production, candidate) and reaches_main(candidate, main_tip),
+            "Candidate no longer descends from production or no longer reaches main.")
+
+
+def is_picked_only(production, main_tip):
+    """Every production commit main lacks is a one-parent pick whose Picked-from-main source is on main."""
+    commits = git("rev-list", production, "--not", main_tip).split()
+    def is_pick(commit):
+        source = git("log", "-1", f"--format=%(trailers:key={PICK_TRAILER},valueonly)", commit)
+        return (len(git("rev-list", "--parents", "-n", "1", commit).split()) == 2
+                and SHA.fullmatch(source) is not None and contains(source, main_tip))
+    return bool(commits) and all(is_pick(commit) for commit in commits)
+
+
 def promote(production, candidate, evidence_path, path, lock):
-    """Fast-forward production from P to the verified main snapshot C. Run by the promoter from trusted production."""
+    """Fast-forward production from P to the verified candidate: a main snapshot C, or C plus its picked fixes."""
     evidence = evidence_of(evidence_path, candidate)
     require(evidence.get("base") == production, "Promotion evidence names another production.")
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
     require(not is_paused("promotion"), "Promotion is paused.")
     require(fetch("production") == production, "Production moved. Sync it into main and verify a fresh candidate.")
-    require(contains(production, candidate) and contains(candidate, fetch("main")),
-            "Candidate is no longer a main snapshot descending from production.")
+    require_promotable(production, candidate, fetch("main"))
     attempt = new_attempt("refs/heads/production", kind="promotion", branch="production", base=production,
                           head=candidate, evidence=str(Path(evidence_path).resolve()), run=evidence.get("run"))
     record(path, attempt)
@@ -356,10 +380,15 @@ def sync(production, main_tip, path, lock):
     if contains(production, main_tip):
         print("Main already contains production.")
         return
-    merge = subprocess.run(["git", "merge-tree", "--write-tree", main_tip, production], capture_output=True, text=True)
-    require(merge.returncode == 0,
-            f"Production {production[:12]} conflicts with main {main_tip[:12]}. Fold it in through a reviewed PR.")
-    head = git("commit-tree", merge.stdout.splitlines()[0], "-p", main_tip, "-p", production, "-m",
+    if is_picked_only(production, main_tip):
+        # Picks of main's own commits are already in main: its tree as is (a 3-way merge of overlapping rounds can conflict).
+        tree = git("rev-parse", f"{main_tip}^{{tree}}")
+    else:
+        merge = subprocess.run(["git", "merge-tree", "--write-tree", main_tip, production], capture_output=True, text=True)
+        require(merge.returncode == 0,
+                f"Production {production[:12]} conflicts with main {main_tip[:12]}. Fold it in through a reviewed PR.")
+        tree = merge.stdout.splitlines()[0]
+    head = git("commit-tree", tree, "-p", main_tip, "-p", production, "-m",
                f"Fold production {production[:12]} into main\n\nSynced-production: {production}")
     attempt = new_attempt("refs/heads/main", kind="sync", branch="main", base=main_tip, head=head, production=production)
     record(path, attempt)

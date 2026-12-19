@@ -384,6 +384,37 @@ class Admission(Fixture):
                 turn.prepare("7", changed_head)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
 
+    def pick_of(self, source, parent):
+        tree = turn.git("rev-parse", f"{source}^{{tree}}")
+        return turn.git("commit-tree", tree, "-p", parent, "-m", f"Fix\n\n{turn.PICK_TRAILER}: {source}")
+
+    def test_promote_admits_a_pick_line_reaching_main(self):
+        main, production = self.ready, self.base
+        pick = self.pick_of(main, production)
+        turn.require_promotable(production, pick, main)
+        turn.require_promotable(production, main, main)
+        tree = turn.git("rev-parse", f"{main}^{{tree}}")
+        root = turn.git("commit-tree", tree, "-m", "root")
+        stray = turn.git("commit-tree", tree, "-p", root, "-p", production, "-m", "stray line")
+        with self.assertRaisesRegex(SystemExit, "no longer reaches main"):
+            turn.require_promotable(production, stray, main)
+        with self.assertRaisesRegex(SystemExit, "no longer descends from production"):
+            turn.require_promotable(pick, main, main)
+
+    def test_sync_folds_a_pick_only_production_with_main_tree(self):
+        main, production = self.ready, self.pick_of(self.ready, self.base)
+        self.assertTrue(turn.is_picked_only(production, main))
+        hotfix = turn.git("commit-tree", turn.git("rev-parse", f"{self.base}^{{tree}}"), "-p", production, "-m", "Hotfix")
+        self.assertFalse(turn.is_picked_only(hotfix, main))
+        self.assertFalse(turn.is_picked_only(self.pick_of(hotfix, self.base), main))
+        turn.git("push", "-q", "origin", f"{main}:refs/heads/main", f"{production}:refs/heads/production")
+        lock_path, path = turn.files_of("main")
+        with lock_path.open("a") as lock:
+            turn.sync(production, main, path, lock)
+        fold = turn.fetch_main()
+        self.assertEqual(turn.git("rev-list", "--parents", "-n", "1", fold).split()[1:], [main, production])
+        self.assertEqual(turn.git("rev-parse", f"{fold}^{{tree}}"), turn.git("rev-parse", f"{main}^{{tree}}"))
+
     def test_door_measure_trigger_runs_detached_after_lock_release(self):
         # Parses verified squash SHA from merge-pr.ts's stable verification line only.
         squash_a = "a" * 40
