@@ -511,7 +511,8 @@ const goneCitesOf = (lines: string[], ctx: Context) =>
 function deletedUnitsOf(units: string[], ctx: Context) {
   const d = ctx.deleted ?? NO_DELETIONS;
   const wanted = new Set(units);
-  // shortcut: a voice chapter is never re-hashed, so a turn deleted inside one is not seen here; upgrade when evidence carries its turn refs.
+  // shortcut: seen only through a reading under the deleted hash; a voice chapter (never re-hashed) or a unit not yet read again
+  // under that hash is missed (so is, with no index, a turn deleted inside a chapter for page lines). Upgrade when evidence and origins carry refs.
   return new Set([
     ...units.filter((u) => isGone(u, d)),
     ...(d.oldHashes.size > 0 && wanted.size > 0
