@@ -1,9 +1,9 @@
 {
-  "codeSha256": "0f2a2ae58e327daba1450b45bbbe5d06873395134a0b1079cbd06aecd458b0cf",
-  "engine": "claude",
+  "codeSha256": "3cc94988f05731f16d0b00ecb9bc23223a3e5969dca12259db0d457c325a20ff",
+  "engine": "openrouter",
   "file": "ask-qr-page.v3.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "ask-qr-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-qr-page.calls.json",
-  "outputsSha256": "88b51b095417463f76adff0e0c693aca3d704ea335b6ea53b51c8694000203a9",
+  "outputsSha256": "204c35e34ed8031de3a67b75c8d46bd147ef3b748071123201264939861b122b",
   "promptSha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
   "realCalls": 2
 }

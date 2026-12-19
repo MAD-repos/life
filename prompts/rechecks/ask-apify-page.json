@@ -1,9 +1,9 @@
 {
-  "codeSha256": "5659576919f9fb3c1b2ddd3763cb082a5823450993562085d14f260089f79c6a",
-  "engine": "claude",
+  "codeSha256": "78e872f202c281c31619f65d6a8623b2874fb3b59f285cbdd1033b7854dbcbcf",
+  "engine": "openrouter",
   "file": "ask-apify-page.v3.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "ask-apify-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-apify-page.calls.json",
-  "outputsSha256": "e4e995df52ff34d2cca0e72a055ed72914c73010db9677b44c2aa18c2ed6a00d",
+  "outputsSha256": "27c7b12c62f6409d1aee3ddf514318d8ccfeb5e081c9f5e9ca5be1ff27d3e0f9",
   "promptSha256": "f337a3d19f00aba27d8dee94e73b1d1c6619b2beea668dc701083e7a192d3595",
   "realCalls": 2
 }

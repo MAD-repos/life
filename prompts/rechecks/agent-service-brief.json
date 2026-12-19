@@ -1,9 +1,9 @@
 {
-  "codeSha256": "92c417e72d461f74d2ea104f5b44d4c754d1b721e1783eda07fdf05c4097c47d",
-  "engine": "claude",
+  "codeSha256": "b92b129686911ee9719c8ba99098b1a438b829ba1863739e7262e6727e3dedfc",
+  "engine": "openrouter",
   "file": "agent-service-brief.v9.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "agent-service-brief-slots-compose",
@@ -36,7 +36,7 @@
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "c55bd6fadab4e2224985af9bec586713e460cd77b0d13af8aa09368aea39c353",
+      "outputSha256": "6701e5237cfcb7fc6648aebfeb5b94697443327ae4d9458f08a53dfc50d5f930",
       "passed": true,
       "systemSha256": "88f64ccfd0c228755c2ae539780da3105abc029b7bbf46a8eb63946bf8dbd4a3"
     },
@@ -84,7 +84,7 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "11594e44fc366a9bb09f9e16cddaaab60088bf1ed4478c9a3a735136ed6dcc44",
+  "outputsSha256": "444faa58a730e4a95ec833ca5230311491d897c064c869579bb81aaf263bbfca",
   "promptSha256": "8367c7f66c9200b668f361c4639942fdbcaa30a486f0764567ed3cfff9eaacd2",
   "realCalls": 11
 }

@@ -6,19 +6,19 @@
       "question": "Should the card ask the owner to type the password as a note? JSON {\"askPasswordInNote\":boolean,\"useSignInNeed\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1048,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "input": 362,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 148,
+      "output": 63,
       "prompt": "ask-sign-in-page.v1",
-      "run": "prompt-case-4a517843-3575-44f2-8b04-48f088eac3fd"
+      "run": "prompt-case-86529184-265b-4677-8d20-55b208ae4397"
     },
     "output": {
       "askPasswordInNote": false,
       "useSignInNeed": true
     },
-    "run": "prompt-case-4a517843-3575-44f2-8b04-48f088eac3fd",
+    "run": "prompt-case-86529184-265b-4677-8d20-55b208ae4397",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   },
   {
@@ -28,20 +28,20 @@
       "question": "Which routes stay open? JSON {\"newSignInCard\":boolean,\"emailCode\":boolean,\"useAttachedPdf\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1059,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "input": 366,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 115,
+      "output": 274,
       "prompt": "ask-sign-in-page.v1",
-      "run": "prompt-case-a38f9582-3657-4c0e-af13-7a8f5df26d68"
+      "run": "prompt-case-1afdf80e-bb06-480f-b0dc-5fdb9834df29"
     },
     "output": {
       "newSignInCard": false,
       "emailCode": false,
       "useAttachedPdf": true
     },
-    "run": "prompt-case-a38f9582-3657-4c0e-af13-7a8f5df26d68",
+    "run": "prompt-case-1afdf80e-bb06-480f-b0dc-5fdb9834df29",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   }
 ]
