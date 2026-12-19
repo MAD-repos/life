@@ -276,18 +276,18 @@ async function unlistedWhy(client: T3Client, id: string) {
 }
 
 /**
- * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. An instance
- * not listed is checked again once first (T3 lists none as ready before its first check); nothing is picked in its place.
+ * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. A refused
+ * selection is checked once more, its instance checked again by T3 first when still not listed (T3 lists none as ready
+ * before its first check, and one may turn ready between two reads); nothing is picked in its place.
  */
 async function checkedSelectionOf(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
-    return await check().catch(async (error: unknown) => {
+    return await check().catch(async () => {
       if (await unlistedWhy(client, agent.selection.instanceId)) {
         await client.refreshProvider(agent.selection.instanceId);
-        return await check();
       }
-      throw error;
+      return await check();
     });
   } catch (error) {
     throw new PrePromptCancelled(whyOf(error));

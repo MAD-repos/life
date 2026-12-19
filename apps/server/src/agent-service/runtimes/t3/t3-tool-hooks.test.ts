@@ -766,11 +766,9 @@ for (const provider of ["codex", "claude", "pi"] as const) {
         )
       ).toBe(true);
       // An MCP write on Codex and Claude Code (Pi gets no servers from T3's settings).
-      expect(
-        calls.some(
-          (c) => c.toolName.startsWith("mcp__probe__")
-        )
-      ).toBe(provider !== "pi");
+      expect(calls.some((c) => c.toolName.startsWith("mcp__probe__"))).toBe(
+        provider !== "pi"
+      );
       // Claude Code's and Codex's subagent: its own call reaches the hook as a subagent's and is refused.
       expect(
         calls.some((c) => c.isSubagent && SHELLS.includes(c.toolName)) &&
