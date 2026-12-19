@@ -1,5 +1,10 @@
 name: Windows embedded T3 isolation
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  # Temporary: a workflow not yet on main cannot be dispatched, so pushes to this branch run it. Remove when it lands.
+  push:
+    branches: [t3/hosted-windows-t3-isolation]
+    paths: [.github/workflows/windows-t3-isolation.yml]
 
 permissions:
   contents: read
