@@ -98,14 +98,14 @@ its runtime's own. Agents run on the embedded T3
 alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
 `codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session, workers' turns and `reads` turns (a stranger's work, Siri's questions), each on its
-own T3 thread under the send guard. A `reads` turn runs on a fresh thread whose id Life starts with `life-reads-`
+own T3 thread under the send guard. A `reads` turn runs on a thread whose id Life starts with `life-reads-`
 (`READS_THREAD`), and the send guard refuses every call on such a thread but its two tool servers' and its provider's
 lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it runs nothing; the allowance trusts the name, so on Pi an extension that registers a tool named `tool_search` would run) (`readsRefusalOf`): no host file read, shell, write, provider subagent or T3 tool runs, whatever the provider offers
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
 search is off on every thread under the hooks; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
 by the owner's decision of 19 Dec 2026, its context may carry his instruction files, his skill list and his MCP
-servers' tool lists (those servers start for it), while his Claude plugins and hooks stay out as for every agent (owed
-on the embedded T3, `plan/2026-12-18-finish-t3.md`); it is told up front which of its tool servers it can call
+servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
+T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life; Siri's `agent_service` lists no tool), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its reminder), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. No agent uses T3's own tools:
