@@ -44,7 +44,8 @@ of quiet. The phone times nothing, and Life adds no timing rule ("Hearing a conv
 a wake the transcript also finds (dedup by ref).
 
 **The transcript confirms the wake.** The clip must hold the wake pattern or nothing happens. A false candidate
-costs one wasted urgent transcription, never an ask.
+costs one wasted urgent transcription, never an ask. With MAI, that clip leaves the Mac too, which is why I02's
+false-candidate count matters.
 
 **An urgent lane for those words.** The cut clip goes to MAI at once, by his ruling below, and its speaker check
 runs on the Mac ahead of background voice work.
@@ -52,7 +53,7 @@ runs on the Mac ahead of background voice work.
 **The Mac stays in the path.** The main session, memory and the speaker check live there. What goes is the waiting.
 
 **A wake mark carries no authority.** The detector knows the phrase, not the speaker. The voice server's speaker
-check runs on the clip before Life acts, under the unsure-voice rule of step 0.
+check runs on the clip before Life acts. An unsure voice is refused (his ruling of 19 Dec 2026, step 0).
 
 ## Milestones
 
@@ -68,10 +69,11 @@ check runs on the clip before Life acts, under the unsure-voice rule of step 0.
 - [ ] Wake mark · I05. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
 - [ ] Urgent transcription · I06. The clip goes to MAI and its speaker check jumps the voice server's queue.
-  Measure registration time and time to a confirmed speaker on a locked phone, ten harmless asks.
+  Measure registration time and time to a confirmed speaker on a locked phone, and count his own asks wrongly
+  refused. MAI unreachable: the clip is transcribed on the Mac, never sent anywhere else.
 - [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false
   candidates stayed rare in I03: a false buzz is worse than none.
-- [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`, `SECURITY.md`,
+- [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`,
   `apps/voice-server/openapi.json`.
 
 ## Decisions
@@ -85,7 +87,7 @@ check runs on the clip before Life acts, under the unsure-voice rule of step 0.
   dictation-only grant for the wake clip alone, never for the rest of the Pendant's audio. Its `SECURITY.md` line,
   the line at the code and its off switch land in the PR that sends the first clip (I06).
 - **The speaker check stays local and stays the authority.** His ruling of 19 Dec 2026 on an unsure voice: "It
-  should refuse, but also we just gotta make sure that it's 100% reliable, that it knows it's me and it's fast."
+  should refuse, but also we just gotta make sure that it's 100% reliable, that it's know it's me and it's fast".
   MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
 - **Not chosen: MAI straight from the phone.** It puts the OpenRouter key on the phone and saves a few
   milliseconds. The ask reaches the Mac anyway.
