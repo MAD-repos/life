@@ -573,6 +573,21 @@ test("typed-preempts-at-answer: his typed Send that ends `not sent:` (Mai wrote)
   expect(readMatterById(matter)?.heldSince).toBeTruthy();
 });
 
+test("typed-preempts-at-answer: while his typed Send runs, his Send of an agent card asked before it is refused, and that card is withdrawn once his message went", async () => {
+  const agent = await agentCard(new Date());
+  const typed = await typedCard(new Date());
+  const typedSend = answer(typed.id, { held: true });
+  await flush();
+  await expect(answer(agent.id).done).rejects.toThrow(
+    "a newer message he sent into its chat is still going"
+  );
+  expect(of(agent.id)?.state).toBe("open");
+  typedSend.release();
+  await typedSend.done;
+  expect(maiMessages()).toEqual(["On my way"]);
+  expect(of(agent.id)?.withdrawn).toMatchObject({ replacedBy: typed.id });
+});
+
 test("another asker's second card into a held chat still throws, as before his typed cards", async () => {
   const now = new Date();
   await agentCard(now, "planner");

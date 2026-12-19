@@ -35,9 +35,11 @@ import {
 import type { Act } from "./submitted-request-state";
 import {
   actDueOf,
+  actOf,
   actOfOption,
   isPlainNoOf,
   isRevisingOf,
+  isSendingOf,
   isTakenOverOf,
   readAll,
 } from "./submitted-request-state";
@@ -385,6 +387,22 @@ export async function answerSubmittedRequest(
     });
     if (problem) {
       throw notDone(`${problem}`);
+    }
+    // His Send of another new message into its chat, answered after this card was asked, still runs: once it may have
+    // gone it withdraws this card (`preemptChatAfter`), so this card's send waits for its outcome.
+    if (
+      actOf(card, options, note) === "send" &&
+      agentQuestionsNow(now, { includeOwnerComposedMessages: true }).some(
+        (x) =>
+          x.id !== id &&
+          isSendingOf(x) &&
+          isSameChat(x, card) &&
+          Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
+      )
+    ) {
+      throw notDone(
+        "a newer message he sent into its chat is still going: answer again once it ends."
+      );
     }
     const answered: Answered = {
       at: now.toISOString(),
