@@ -1,4 +1,4 @@
-# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [DRAFTING]
+# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [READY]
 
 Created: 2026-12-19
 Updated: 2026-12-19
@@ -46,9 +46,8 @@ a wake the transcript also finds (dedup by ref).
 **The transcript confirms the wake.** The clip must hold the wake pattern or nothing happens. A false candidate
 costs one wasted urgent transcription, never an ask.
 
-**An urgent lane for those words.** The cut clip is transcribed ahead of background voice work, as composer
-dictation is today. It follows the transcriber he already chose for the Pendant. MAI is the fallback his words
-allow, under the decision below.
+**An urgent lane for those words.** The cut clip goes to MAI at once, by his ruling below, and its speaker check
+runs on the Mac ahead of background voice work.
 
 **The Mac stays in the path.** The main session, memory and the speaker check live there. What goes is the waiting.
 
@@ -68,8 +67,8 @@ check runs on the clip before Life acts, under the unsure-voice rule of step 0.
   week before.
 - [ ] Wake mark · I05. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
-- [ ] Urgent transcription · I06. The clip jumps the voice server's queue. Measure registration time on a locked
-  phone, ten harmless asks.
+- [ ] Urgent transcription · I06. The clip goes to MAI and its speaker check jumps the voice server's queue.
+  Measure registration time and time to a confirmed speaker on a locked phone, ten harmless asks.
 - [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false
   candidates stayed rare in I03: a false buzz is worse than none.
 - [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`, `SECURITY.md`,
@@ -80,11 +79,14 @@ check runs on the clip before Life acts, under the unsure-voice rule of step 0.
 - **Measure before shipping anything to the phone** (19 Dec 2026): his app has never been killed by iOS. The
   replay costs the phone nothing, and shadow mode proves the cost before any ask depends on it.
 - **Reuse the press path's plumbing** (mark, proof flush, intake), not a second intake.
-- **Open, the owner's: MAI for the urgent clip.** He said "if need be". Proposed: local first, measured in I06.
-  If the local lane misses 5 s, or the Mac is busy, the clip goes to MAI through the voice server with zero
-  retention, as remote dictation does. That widens today's grant, which is dictation only by its own wording
-  (`SECURITY.md`), and a clip can hold a bystander's voice. It needs his plain yes and its `SECURITY.md` line in
-  the same PR.
+- **The owner's ruling of 19 Dec 2026: the urgent clip always goes to MAI.** Asked "may the short clip after the
+  wake word go to Microsoft MAI on OpenRouter for transcription? The clip can include people near you", he picked
+  "Always MAI". It goes through the voice server with zero retention, as remote dictation does. This widens the
+  dictation-only grant for the wake clip alone, never for the rest of the Pendant's audio. Its `SECURITY.md` line,
+  the line at the code and its off switch land in the PR that sends the first clip (I06).
+- **The speaker check stays local and stays the authority.** His ruling of 19 Dec 2026 on an unsure voice: "It
+  should refuse, but also we just gotta make sure that it's 100% reliable, that it knows it's me and it's fast."
+  MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
 - **Not chosen: MAI straight from the phone.** It puts the OpenRouter key on the phone and saves a few
   milliseconds. The ask reaches the Mac anyway.
 

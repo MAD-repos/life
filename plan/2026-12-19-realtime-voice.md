@@ -7,7 +7,7 @@ Thread: T3 Runtime Integration for Life
 PRs: none yet
 
 Step 2 of three, after [Hey Life reliable](2026-12-19-hey-life-reliable.md) and
-[Instant Hey Life](2026-12-19-instant-hey-life.md). Blocked on the owner's three items under "Waiting on the owner".
+[Instant Hey Life](2026-12-19-instant-hey-life.md). Blocked on the owner's two items under "Waiting on the owner".
 
 ## Goal
 
@@ -68,8 +68,10 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
 - **GPT-Live with client delegation**, not classic Realtime with a tool. The delegation hands the app an id and
   the app builds the request from his transcript, which fits "his words verbatim". A tool call's arguments would be
   the model's words.
-- **Open, the owner's: the provider.** "Model calls go only through the provider he chose"
-  (`.claude/rules/models-and-prompts.md`). OpenAI's API on a key is a new one. It needs his dated ruling in the PR.
+- **The owner's ruling of 19 Dec 2026, for the tests only.** Asked "may your voice go to OpenAI's API? OpenAI
+  keeps abuse logs up to 30 days unless zero retention is granted", he picked "Yes, with real answers". That
+  covers V01 and V02. V02 runs at `reads`. It is not the product's provider ruling: "model calls go only through
+  the provider he chose" (`.claude/rules/models-and-prompts.md`) still needs his dated word in the product's PR.
 - **Open, the owner's: the power of a voice ask.** Three facts weigh against full power. He reads dictated text
   before he sends it, and here nothing is read. The session has no speaker check, and the microphone hears anyone.
   The Siri session is `reads` because another company's model stood between him and Life. For full power: he opened
@@ -81,8 +83,6 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
 
 1. Claim the API credits in his ChatGPT billing settings and link an API organisation.
 2. An API key from it, in the Agents vault.
-3. His yes that his voice goes to OpenAI's API for V01, and Life's answers for V02, knowing OpenAI keeps abuse logs
-   up to 30 days unless zero retention is granted.
 
 ## Unverified
 
@@ -96,4 +96,4 @@ Read from OpenAI's docs on 19 Dec 2026 by a research agent. Nothing was run.
 
 ## Next safe action
 
-None until item 3. Then V01.
+V01 as soon as the key exists.
