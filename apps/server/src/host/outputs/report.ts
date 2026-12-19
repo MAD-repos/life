@@ -4,7 +4,7 @@ import { digest } from "../../core/hash";
 import { count } from "../../core/lists";
 import { log, logFileOf, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
@@ -437,7 +437,8 @@ async function onMac(keys: string[], mail: Mail) {
   const file = join(REPORTS, `${keys[0]?.replaceAll("/", "-")}.html`);
   await Bun.write(file, mail.html);
   const notify = notifyArgs(mail.subject, mail.text.split("\n")[0] ?? "");
-  if (notify) {
+  // A test run never reaches his real notification centre (19 Dec: a suite's lock report showed him "STUCK").
+  if (notify && !TEST) {
     await execOk(notify);
   }
   return file;

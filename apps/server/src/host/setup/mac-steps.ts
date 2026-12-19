@@ -3,7 +3,7 @@ import { clock, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
@@ -163,7 +163,7 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
   refuseOutwardInCopy("opening a Mac step");
   const { body, title } = macStepNotificationOf(step);
   const notify = notifyArgs(title, body);
-  if (notify) {
+  if (notify && !TEST) {
     exec(notify).then(
       (r) =>
         r.code === 0 ||
