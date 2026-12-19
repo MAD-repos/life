@@ -278,7 +278,7 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["owner-request-rules", "owner-request-rules.v2"],
+  ["owner-request-rules", "owner-request-rules.v3"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v6"],
@@ -294,7 +294,7 @@ const named = (text: string): string =>
 describe("owner request and matter instructions", () => {
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
-      ["owner-request-rules.v2.md", "connector-instructions.v4.md"].map(
+      ["owner-request-rules.v3.md", "connector-instructions.v4.md"].map(
         (file) => Bun.file(join(LIFE_CODE_DIR, "prompts", file)).text()
       )
     );
@@ -323,15 +323,22 @@ const beforeClarifications = (stage: string, text: string): string => {
       );
   }
   if (stage === "owner-request-rules") {
-    return text
-      .replace(
-        "`onSilence` (null or a non-acting option id, never an `outgoing` option)",
-        "`onSilence` (option id or null)"
-      )
-      .replace(
-        "send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends",
-        "sent on {{owner}}'s yes"
-      );
+    return (
+      text
+        .replace(
+          "`onSilence` (null or a non-acting option id, never an `outgoing` option)",
+          "`onSilence` (option id or null)"
+        )
+        .replace(
+          "send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends",
+          "sent on {{owner}}'s yes"
+        )
+        // v3, the owner's yes of 19 Dec 2026: `changed` states what changed, no re-ask rule.
+        .replace(
+          "what changed since an earlier card on this subject",
+          "re-asking an unanswered subject; on a matter, only after a source changed"
+        )
+    );
   }
   if (stage === "ask-pages") {
     return text.replace(
