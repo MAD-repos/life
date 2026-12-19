@@ -153,13 +153,13 @@ test("a project Life makes gets Life's icon, on a kept project too, and a refuse
     { bootstrapSecret: "s", url: "http://t3.test" },
     {
       ...f.deps,
-      fetch: (url: string, init?: { body?: string }) => {
+      fetch: (url: string, init: RequestInit) => {
         if (!url.endsWith("/api/projects/mutate")) {
           return f.deps.fetch(url);
         }
         const body = z
           .record(z.string(), z.unknown())
-          .parse(JSON.parse(init?.body ?? "{}"));
+          .parse(JSON.parse(typeof init.body === "string" ? init.body : "{}"));
         bodies.push(body);
         // The project exists already, and T3 refuses the icon.
         return Promise.resolve(
