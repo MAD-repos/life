@@ -70,15 +70,19 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
   the model's words.
 - **Open, the owner's: the provider.** "Model calls go only through the provider he chose"
   (`.claude/rules/models-and-prompts.md`). OpenAI's API on a key is a new one. It needs his dated ruling in the PR.
-- **Open, the owner's: the power of a voice ask.** His transcribed words stand where dictation stands, so full
-  power is consistent. A mishearing then acts as his word. Proposed: full power, sends still only on a card's tap.
+- **Open, the owner's: the power of a voice ask.** Three facts weigh against full power. He reads dictated text
+  before he sends it, and here nothing is read. The session has no speaker check, and the microphone hears anyone.
+  The Siri session is `reads` because another company's model stood between him and Life. For full power: he opened
+  the session on his own unlocked phone, as he does to type an ask. Proposed: `reads` for V02. Full power in the
+  product only with his ruling and a named proof that the words are his. Sends stay on a card's tap either way.
 - **Open, the owner's: where the voice surface lives**, under "nothing draws over the thread".
 
 ## Waiting on the owner
 
 1. Claim the API credits in his ChatGPT billing settings and link an API organisation.
 2. An API key from it, in the Agents vault.
-3. His yes that his voice goes to OpenAI's API for V01, and Life's answers for V02.
+3. His yes that his voice goes to OpenAI's API for V01, and Life's answers for V02, knowing OpenAI keeps abuse logs
+   up to 30 days unless zero retention is granted.
 
 ## Unverified
 

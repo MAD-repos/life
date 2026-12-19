@@ -19,7 +19,8 @@ Observable success:
 
 - Every spoken ask the watcher sees ends with something he sees: a receipt then an answer, or a reason.
 - An answer notification never reads like the receipt.
-- A change that breaks the chain fails a blocking test before it lands.
+- A change that breaks the chain fails the chain test: the merge door asks for its run on those paths, and the
+  promoter runs it before production.
 - A break the tests cannot see (attribution, uploads, pushes) shows up in Life's own health within a day.
 
 ## What is wrong today
@@ -31,13 +32,16 @@ Read from code on main and from the live ask log of 16 to 18 Dec. Nothing was ru
 - An unattributed "hey Life" waits 40 s for a name, is recorded low, and is refused with "say it again". It is
   never raised when the voice server names him later (`host/watcher/hear-wake-words.ts`, the intake's `low` rule).
 - A wake credited to someone else makes no ask and shows nothing.
-- A transcript that fails five fetches is dropped with no entry and no push (`host/watcher/watch.ts`, `TRIES`).
+- On the wake path, a transcript that fails five fetches is dropped with no entry and no push
+  (`host/watcher/watch.ts`, `TRIES`). The press path already records the failure and pushes it.
 - A spoken ask steered into a running turn, or answered by a reaction alone, ends with an empty answer. The phone
-  then draws the answered push as "Life heard you" (`LifeWire/Models/ThreadNotification.swift`).
+  then draws the answered push as "Life heard you"
+  (`apps/ios/LifeWire/Sources/LifeWire/Models/ThreadNotification.swift`).
 - The receipt push is sent once and never retried.
-- The thread notification has no actions (`life.thread`, `actions: []`).
-- No test runs the chain from a spoken turn to the receipt and the answer. `scripts/e2e/e2e-key-flows.test.ts` has
-  no spoken-ask flow.
+- The thread notification has no actions (`life.thread`, `apps/ios/Life/Pendant/IncidentNotifier.swift`).
+- `main-session/spoken-and-told-asks.test.ts` covers a ledger line to the receipt and the outcome push. No test
+  joins the voice feed's turn to that ledger line and the tick, and none checks what the phone draws for an empty
+  answer. `scripts/e2e/e2e-key-flows.test.ts` has no spoken-ask flow.
 
 ## Approach
 
@@ -47,23 +51,26 @@ The chain test comes first and must fail on main for each bug below before its f
 
 ## Milestones
 
-- [ ] Chain test · R01. One test from a voice-feed turn, through the ledger write and the agent-service tick, to
-  the `thread.heard` push and a distinct outcome push. Cases: his voice, unattributed then named late, steered into a
-  running turn, reaction-only answer, transcript lost, agents off.
-- [ ] No silent end · R02. A lost transcript and a wake that makes no ask each leave a thread entry and one failure
-  push with the reason. A late name raises a held ask while it is still fresh (`SPOKEN_ASK_FRESH`).
+- [ ] Chain test · R01. Extend `spoken-and-told-asks.test.ts` with the missing seam: a voice-feed turn, through
+  the watcher's ledger write and the agent-service tick, to the `thread.heard` push and a distinct outcome push.
+  Cases: his voice, unattributed then named late, steered into a running turn, reaction-only answer, transcript
+  lost, agents off.
+- [ ] No silent end · R02. A transcript lost on the wake path ends as the press path's does today
+  (`TRANSCRIPT_UNAVAILABLE`, one failure push). A late name raises a held ask while it is still fresh
+  (`SPOKEN_ASK_FRESH`).
 - [ ] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
-- [ ] The gate · R04. The chain test joins the blocking set (`scripts/gates/finding-classes.ts`) and the e2e key
-  flows. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he sees", names it.
-- [ ] Live health · R05. One status read compares wakes the watcher saw with thread entries opened and pushes
-  delivered, per day. A gap raises Life's existing alert. Counts only, no words.
+- [ ] The gate · R04. The spoken-ask paths (watcher wake, intake, thread pushes, the phone's thread notification)
+  join the merge door's strict paths, whose focused review must show the chain test's run. The promoter's full suite
+  already blocks production on it. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he
+  sees", names the test.
+- [ ] Live health · R05. The watcher logs one line per wake it saw with its end: asked, refused, another
+  speaker's, lost. A status read shows the day's counts. Only a lost wake, or an entry with no delivered push,
+  raises Life's existing alert. Counts only, no words.
 - [ ] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
   exchange. Stop is the existing stop on the answer key.
-- [ ] His feedback level · R07. One `SETTING_DEFINITIONS` entry for how much he hears back on a spoken ask (receipt
-  and answer, answer only, failures only). Default: receipt and answer.
-- [ ] Docs agree · R08. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md` and the 60 s
-  open re-hear against "Hearing a conversation".
+- [ ] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
+  watcher's wait on still-open speech (`host/watcher/hearing-queue.ts`) against "Hearing a conversation".
 
 ## Decisions
 
@@ -73,9 +80,17 @@ The chain test comes first and must fail on main for each bug below before its f
   the refusal for anything that acts and let the main session answer a read-only question (`reads` power). The
   refusal is what stops a bystander commanding Life, so it stays as it is until he rules.
 
+- **Open, the owner's: a wake credited to someone else.** Today it makes no ask and shows nothing. Showing a
+  failure for each would notify him of a bystander's or a television's "hey Life". Proposed: no notification, and
+  the R05 count, so a run of them is visible.
+- **How much he hears back is the model's reading, not a switch.** His preference goes in as a standing
+  instruction the main session reads. The receipt and the outcome stay on every ask, as the rule says. A switch
+  for the receipt is his to ask for.
+
 ## Not in scope
 
-Speed. The 30 s quiet wait, the watcher's wait and the naming wait stay until
+Speed. The voice server's 30 s of quiet (`RECORDING_ENDS_ON_SILENCE_AFTER`), the watcher's wait and the naming
+wait (`NAMING_MS`) stay until
 [Instant Hey Life](2026-12-19-instant-hey-life.md).
 
 ## Next safe action
