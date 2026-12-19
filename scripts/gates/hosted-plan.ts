@@ -26,7 +26,7 @@ interface HostedMatrixEntry {
 }
 
 interface HostedPlanInput {
-  changedFiles?: string[];
+  changedFiles?: readonly string[];
   dispatchGroup?: string;
   eventName: string;
   filter?: string;
@@ -388,7 +388,7 @@ const proofKeyPlanOf = async (
   digests: Record<HostedGroup, string> | undefined,
   eventName: string,
   base: string,
-  changedFiles?: string[],
+  changedFiles?: readonly string[],
   options?: ProofKeyOptions
 ): Promise<ProofKeyPlan> => {
   const isPr = eventName === "pull_request";
@@ -444,7 +444,7 @@ const proofKeysOf = async (
   digests: Record<HostedGroup, string> | undefined,
   eventName: string,
   base: string,
-  changedFiles?: string[],
+  changedFiles?: readonly string[],
   options?: ProofKeyOptions
 ): Promise<Partial<Record<HostedGroup, string>>> =>
   (await proofKeyPlanOf(digests, eventName, base, changedFiles, options)).save;
