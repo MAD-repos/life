@@ -128,15 +128,15 @@ export default async function install(
     if (guard?.status !== 0 || !guard.stdout) {
       return;
     }
+    let notice: unknown;
     try {
-      const notice: unknown = JSON.parse(guard.stdout).hookSpecificOutput
-        ?.additionalContext;
-      return typeof notice === "string"
-        ? { content: [...event.content, { type: "text", text: notice }] }
-        : undefined;
+      notice = JSON.parse(guard.stdout).hookSpecificOutput?.additionalContext;
     } catch {
       // The tool already ran. A malformed hook reply must never cause a retry.
     }
+    return typeof notice === "string"
+      ? { content: [...event.content, { type: "text", text: notice }] }
+      : undefined;
   });
   let billed: number | null = 0;
   pi.on("message_end", ({ message }) => {
