@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { NATIVE_SESSION_TABLE } from "../../agent-service-reads/agent-service-schema";
 import {
   hasTable,
   STORE_VERSION,
@@ -130,13 +129,10 @@ export const STORE_STEPS: readonly StoreStep[] = [
         .get(...RETIRED_RUNTIMES) !== null,
   },
   {
-    // Runtimes' own session ids, so the action log finds an act's turn (`NATIVE_SESSION_TABLE`). Earlier acts on the
-    // embedded T3 named only a native id no row holds: they stay unmatched, as before.
-    change: (db) => {
-      db.run(NATIVE_SESSION_TABLE);
-    },
+    // Retired: added runtimes' own session ids, which `drop-native-session` drops again. Kept in place for the numbering.
+    change: () => undefined,
     id: "native-session",
-    isBefore: (db) => !hasTable(db, "native_session"),
+    isBefore: () => false,
   },
   {
     // The owner's yes of 18 Dec 2026 ("Rewrite them"): those turns' input without its cache reads, as every turn since
@@ -176,6 +172,16 @@ export const STORE_STEPS: readonly StoreStep[] = [
         "select 1 from session where ended_at is null or why_ended in ('runtime', 'fallback') limit 1",
         "select 1 from move where from_session is not null limit 1",
       ].some((q) => db.query(q).get() !== null),
+  },
+  {
+    // T3's tool hooks name an act by T3's thread, the turn's own session: no runtime's own id needs mapping. Earlier
+    // acts named by a runtime's own id lose their turn in the action log (their lines stay). Delete once run on his
+    // installations.
+    change: (db) => {
+      db.run("drop table native_session");
+    },
+    id: "drop-native-session",
+    isBefore: (db) => hasTable(db, "native_session"),
   },
 ];
 

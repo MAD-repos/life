@@ -578,8 +578,12 @@ async function answerNow(
       return failBeforeTurn("Life is still answering your last words.");
     }
     if (result.kind === "refused") {
+      // Only his Stop reads as his; any other refusal before the prompt is Life's own, its reason logged.
+      if (handle.abort.signal.aborted) {
+        return failBeforeTurn(STOPPED, true);
+      }
       return result.reason === "cancelled"
-        ? failBeforeTurn(STOPPED, true)
+        ? failOnOwnReason(result.why)
         : failBeforeTurn(
             "Life's main session is busy or closed: send your words again."
           );

@@ -49,16 +49,20 @@ const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 const MODEL_SPAWN =
   /"claude",\s*"-p"|claudeProgram\(\),\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
-// Only OTA's exact launchd program arguments are a known non-model Bun child; other Bun children stay guarded.
-const OTA_PROGRAM = /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g;
-const withoutOtaProgram = (among: Map<string, string>) =>
+// Only OTA's exact launchd program arguments and the send guard's hook (T3's `toolHooks` argv) are known non-model Bun
+// children; other Bun children stay guarded.
+const KNOWN_BUN_CHILDREN: Record<string, RegExp> = {
+  "apps/server/src/agent-service/runtimes/send-guard-env.ts":
+    /\[\s*process\.execPath,\s*script\s*\]/g,
+  "scripts/release/install-phone-ota.ts":
+    /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g,
+};
+const withoutKnownBunChildren = (among: Map<string, string>) =>
   new Map(
-    [...among].map(([file, text]) => [
-      file,
-      file === "scripts/release/install-phone-ota.ts"
-        ? text.replaceAll(OTA_PROGRAM, "[]")
-        : text,
-    ])
+    [...among].map(([file, text]) => {
+      const program = KNOWN_BUN_CHILDREN[file];
+      return [file, program ? text.replaceAll(program, "[]") : text];
+    })
   );
 // A call's reads written by hand: a literal keyed by a source or `memory`.
 const READS_LITERAL = new RegExp(
@@ -66,8 +70,6 @@ const READS_LITERAL = new RegExp(
 );
 // Every file that calls a model (a spawn or a router's endpoint), in one list.
 const MODEL_CALL_FILES = [
-  // Asks Life's Codex for its hooks' trust (`hooks/list`), no model turn: the send guard's hashes.
-  "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
@@ -690,7 +692,7 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/host/watcher/describe-photos.ts",
   ]);
   expect(
-    running(MODEL_SPAWN, withoutOtaProgram(withScripts())).toSorted()
+    running(MODEL_SPAWN, withoutKnownBunChildren(withScripts())).toSorted()
   ).toEqual(MODEL_CALL_FILES);
   expect(
     linesMatching(

@@ -1,0 +1,78 @@
+name: Windows embedded T3 isolation
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# The embedded T3 is built on a Mac and cross-staged for Windows x64 (`scripts/packaging/windows-t3.ts`, the way the
+# Windows pilot ships it). A hosted Mac builds and stages it; a hosted Windows runner then runs the per-thread
+# instructions isolation test against real codex and Claude Code CLIs and a loopback fake model endpoint.
+# No secrets, no signing, nothing published.
+jobs:
+  stage:
+    name: Build the embedded T3 and stage it for Windows x64
+    # Shares the main Mac slot: the account's fifth macOS slot stays free for promotion.
+    concurrency:
+      group: mac-slot-main
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the Mac embedded T3 from the pin
+        run: bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
+      - name: Stage it for Windows x64
+        run: bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out "$RUNNER_TEMP/embedded-t3-win"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: embedded-t3-win-x64
+          path: ${{ runner.temp }}/embedded-t3-win
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    name: Run the isolation test on Windows
+    needs: stage
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CODEX_VERSION: 0.178.0
+      CLAUDE_CODE_VERSION: 2.1.349
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: embedded-t3-win-x64
+          path: ${{ runner.temp }}/embedded-t3
+      - name: Install the codex and Claude Code CLIs
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'npm'
+          npm install --global --prefix $prefix --no-audit --no-fund "@openai/codex@$env:CODEX_VERSION" "@anthropic-ai/claude-code@$env:CLAUDE_CODE_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
+          $prefix >> $env:GITHUB_PATH
+      - name: Show the CLIs and the staged T3
+        run: |
+          codex --version
+          claude --version
+          bun -e 'console.log(Bun.which("codex"), Bun.which("claude"))'
+          & "$env:RUNNER_TEMP/embedded-t3/bin/node.exe" --version
+          Get-Content "$env:RUNNER_TEMP/embedded-t3/build-record.json" | Select-Object -First 8
+      - name: Run the isolation test
+        env:
+          LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3
+        run: bun test apps/server/src/agent-service/runtimes/t3/t3-isolation.test.ts

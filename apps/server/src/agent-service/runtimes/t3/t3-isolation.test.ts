@@ -4,17 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { embeddedT3Dir } from "../../../core/platform";
 import type { Agent } from "../contract";
-import {
-  claudeInstanceOf,
-  claudeLaunchArgsOf,
-  writeClaudeHome,
-} from "./t3-claude-home";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
-import {
-  codexInstanceOf,
-  REAL_T3_RUNTIME_DEPS,
-  t3RuntimesOf,
-} from "./t3-runtime";
+import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 import {
   embeddedT3FilesOf,
   REAL_T3_SERVER_DEPS,
@@ -274,22 +265,58 @@ for (const provider of ["codex", "claude"] as const) {
       mkdirSync(codexHome, { recursive: true });
       writeFileSync(
         join(codexHome, "config.toml"),
-        `model = "gpt-fake"\nmodel_provider = "fake"\n[model_providers.fake]\nname = "fake"\nbase_url = "${models.url}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n`
+        `model = "gpt-fake"\nopenai_base_url = "${models.url}/v1"\n`
+      );
+      // A made-up API key: T3 lists the instance as signed in, so Life's catalog check lets its turns run.
+      writeFileSync(
+        join(codexHome, "auth.json"),
+        JSON.stringify({ OPENAI_API_KEY: "sk-made-up" })
       );
       // The shared file every thread reads holds none of either agent's instructions.
       writeFileSync(join(codexHome, "AGENTS.md"), "");
-      const claudeHome = join(dir, `claude-home-${provider}`);
       const claudeLogin = join(dir, `claude-login-${provider}`);
       mkdirSync(claudeLogin, { recursive: true });
       writeFileSync(
         join(claudeLogin, ".claude.json"),
         JSON.stringify({ hasCompletedOnboarding: true })
       );
-      writeClaudeHome(claudeHome, claudeLogin, false);
-      const env = {
-        FAKE_KEY: "made-up",
-        PATH: process.env.PATH ?? "/usr/bin:/bin",
-      };
+      const environment = (vars: Record<string, string>) =>
+        Object.entries({
+          ...vars,
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+        }).map(([name, value]) => ({ name, sensitive: false, value }));
+      // T3's own instance, as its settings hold it: Life writes none and keeps what is stored.
+      mkdirSync(join(base, "userdata"), { recursive: true });
+      writeFileSync(
+        join(base, "userdata", "settings.json"),
+        JSON.stringify({
+          providerInstances:
+            provider === "codex"
+              ? {
+                  codex: {
+                    config: { binaryPath: CODEX, homePath: codexHome },
+                    driver: "codex",
+                    enabled: true,
+                    environment: environment({}),
+                  },
+                }
+              : {
+                  claudeAgent: {
+                    config: {
+                      binaryPath: CLAUDE,
+                      homePath: claudeLogin,
+                    },
+                    driver: "claudeAgent",
+                    enabled: true,
+                    environment: environment({
+                      ANTHROPIC_API_KEY: "sk-made-up",
+                      ANTHROPIC_BASE_URL: models.url,
+                      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+                    }),
+                  },
+                },
+        })
+      );
       const port = freePort();
       let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
       const runtimes = t3RuntimesOf({
@@ -297,33 +324,11 @@ for (const provider of ["codex", "claude"] as const) {
         clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
         defaultModel: (r) => (r === "codex" ? "gpt-fake" : "claude-sonnet-4-5"),
         holdTurnSession: () => true,
-        noteNativeSessions: () => [],
+        // An agent runs only with tool hooks on (`readT3Refusal`): one that lets every call through.
         prepare: () =>
           Promise.resolve({
-            blocked: {},
             mcpServers: {},
-            providerInstances:
-              provider === "codex"
-                ? {
-                    codex: codexInstanceOf({
-                      binary: CODEX ?? "codex",
-                      env,
-                      home: codexHome,
-                      hookArgs: "",
-                    }),
-                  }
-                : {
-                    claudeAgent: claudeInstanceOf({
-                      binary: CLAUDE ?? "claude",
-                      env: {
-                        ...env,
-                        ANTHROPIC_API_KEY: "sk-made-up",
-                        ANTHROPIC_BASE_URL: models.url,
-                      },
-                      launchArgs: claudeLaunchArgsOf(claudeHome),
-                      loginDir: claudeLogin,
-                    }),
-                  },
+            toolHooks: [{ argv: ["/usr/bin/true"], event: "preToolUse" }],
           }),
         start: async (settings) => {
           server = await startT3Server(REAL_T3_SERVER_DEPS, {
@@ -334,7 +339,6 @@ for (const provider of ["codex", "claude"] as const) {
           });
           return server;
         },
-        unnotedSessions: () => [],
       });
       const rt = runtimes.runtime(provider);
       try {

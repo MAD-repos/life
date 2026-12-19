@@ -25,6 +25,7 @@ import { time } from "../../memory/time/zone-store";
 import * as push from "../../sources/voice-server/voice-server-push";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
+import { PrePromptCancelled } from "../runtimes/contract";
 import {
   closeOpenAssignment,
   readSpokenAndForwardedOwnerAsksCursor,
@@ -459,6 +460,33 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
     expect(reasons.every((why) => why.includes("no runtime"))).toBe(true);
   } finally {
     pushes.mockRestore();
+    logged.mockRestore();
+  }
+});
+
+test("plain-failure-line: a refusal of Life's own before the prompt is never shown as his Stop", async () => {
+  const d = agentServiceOf();
+  const talk = spyOn(d.s.fake.runtime, "talk").mockRejectedValue(
+    new PrePromptCancelled("made-up instance is not installed")
+  );
+  const logged = spyOn(lifeLog, "log");
+  try {
+    const typed = await askLife(
+      d.s.agentService,
+      { key: "typed-refused-1", words: "add test eggs" },
+      () => undefined
+    );
+    expect(typed).toMatchObject({ kind: "error", what: COULD_NOT_START });
+    expect(
+      logged.mock.calls.some(
+        ([kind, fields]) =>
+          kind === "agent-service.turn" &&
+          fields?.what === "main.failed" &&
+          String(fields.why).includes("not installed")
+      )
+    ).toBe(true);
+  } finally {
+    talk.mockRestore();
     logged.mockRestore();
   }
 });

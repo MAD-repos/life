@@ -109,42 +109,63 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified installed Life without Codex'
-      # Regression case: windows-guard-any-shell. Every shell a runtime may use on Windows refuses a send through the
-      # installed guard, lets a read through, and refuses when the guard is missing.
-      - name: Refuse a send through the installed send guard in every Windows shell
+      # Regression case: windows-guard-any-shell. Every shell Codex may run a hook in on Windows refuses a send through
+      # T3's tool hook command (Life's T3 patch 0004) and the installed guard, lets a read through, and refuses when the
+      # guard or T3's runner is missing; T3's runner started with no shell (Claude Code's and Pi's form) does the same.
+      - name: Refuse a send through T3's tool hooks and the installed send guard in every Windows shell
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5
         run: |
           $ErrorActionPreference = 'Stop'
           $app = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          $command = (bun -e 'import { WINDOWS_GUARD_COMMAND } from "./apps/server/src/agent-service/runtimes/send-guard"; console.log(WINDOWS_GUARD_COMMAND)').Trim()
           $guard = Join-Path $app 'resources/apps/server/src/agent-service/runtimes/send-guard-hook.js'
           if (!(Test-Path $guard)) { throw 'Installed Life has no send guard' }
-          $env:LIFE_BUN = Join-Path $app 'life.exe'
+          $t3 = Join-Path $env:RUNNER_TEMP 't3-hooks'
+          $patch = (Resolve-Path 'scripts/packaging/embedded-t3-patches/0004-tool-hooks.patch').Path
+          New-Item -ItemType Directory -Force -Path $t3 | Out-Null
+          git -C $t3 init -q
+          git -C $t3 apply --include=packages/provider-core/src/server/toolHooks.ts $patch
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read T3 tool hooks from patch 0004' }
+          $env:T3_HOOKS = Join-Path $t3 'packages/provider-core/src/server/toolHooks.ts'
+          $env:T3_RUNNER_DIR = Join-Path $env:RUNNER_TEMP 't3-runner'
+          New-Item -ItemType Directory -Force -Path $env:T3_RUNNER_DIR | Out-Null
+          $env:NODE_EXE = (Get-Command node).Source
+          $env:HOOK_PROGRAM = Join-Path $app 'life.exe'
+          # What T3 runs its hooks with: its environment's BUN_BE_BUN, so the packaged life.exe runs the guard's script.
+          $env:BUN_BE_BUN = '1'
           $env:LIFE_SEND_FACTS = '{"ownAddresses":[]}'
+          # T3's Codex hook command for a guard script, as T3 builds it on Windows.
+          function CommandFor([string]$script) {
+            $env:HOOK_SCRIPT = $script
+            $line = bun -e 'const hooks = require(process.env.T3_HOOKS); const argv = [process.env.HOOK_PROGRAM, process.env.HOOK_SCRIPT]; const config = hooks.codexToolHooksConfig({ node: process.env.NODE_EXE, threadId: `thread-proof`, hooks: [{ argv, event: `preToolUse` }, { argv, event: `postToolUse` }], windows: true, runnerDir: process.env.T3_RUNNER_DIR, systemRoot: process.env.SystemRoot }); console.log(config.hooks.PreToolUse[0].hooks[0].command)'
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot build T3 tool hook command' }
+            return ([string]$line).Trim()
+          }
           $send = Join-Path $env:RUNNER_TEMP 'guard-send.json'
           $read = Join-Path $env:RUNNER_TEMP 'guard-read.json'
           Set-Content -LiteralPath $send -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"imsg send --to +15550100 hi"}}'
           Set-Content -LiteralPath $read -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}'
-          # As each runtime starts it: Codex's cmd and PowerShell (its exit-code lines), Git Bash, and Claude Code's
-          # no-shell form (powershell.exe with the arguments).
-          $codexPs = "$command`nif (`$?) { exit 0 }`nif (`$LASTEXITCODE) { exit `$LASTEXITCODE }`nexit 1"
-          $shells = @{
-            cmd = @("$env:SystemRoot\System32\cmd.exe", "/d /c `"$command`"")
-            powershell = @('powershell.exe', "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codexPs)))")
-            bash = @("$env:ProgramFiles\Git\bin\bash.exe", "-c `"$command`"")
-            direct = @(($command -split ' ', 2)[0], ($command -split ' ', 2)[1])
-            'powershell without PATH' = @("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codexPs)))")
-          }
           $path = $env:PATH
           $failed = @()
-          foreach ($shell in $shells.Keys) {
-            foreach ($case in @(
-              @{ name = 'send'; stdin = $send; guard = $guard; code = 2 },
-              @{ name = 'read'; stdin = $read; guard = $guard; code = 0 },
-              @{ name = 'missing guard'; stdin = $read; guard = (Join-Path $env:RUNNER_TEMP 'no-guard.js'); code = 2 }
-            )) {
-              $env:LIFE_SEND_GUARD = $case.guard
+          foreach ($case in @(
+            @{ name = 'send'; stdin = $send; guard = $guard; code = 2 },
+            @{ name = 'read'; stdin = $read; guard = $guard; code = 0 },
+            @{ name = 'missing guard'; stdin = $read; guard = (Join-Path $env:RUNNER_TEMP 'no-guard.js'); code = 2 },
+            @{ name = 'missing runner'; stdin = $read; guard = $guard; code = 2; noRunner = $true }
+          )) {
+            $command = CommandFor $case.guard
+            if ($command -notmatch '^[A-Za-z0-9 .+/=:-]+$') { throw "T3's hook command holds characters a shell reads: $command" }
+            if ($case.noRunner) { Get-ChildItem -LiteralPath $env:T3_RUNNER_DIR -File | Remove-Item -Force }
+            # As Codex starts it: cmd and PowerShell (its exit-code lines), Git Bash, and no shell at all.
+            $codexPs = "$command`nif (`$?) { exit 0 }`nif (`$LASTEXITCODE) { exit `$LASTEXITCODE }`nexit 1"
+            $shells = @{
+              cmd = @("$env:SystemRoot\System32\cmd.exe", "/d /c `"$command`"")
+              powershell = @('powershell.exe', "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codexPs)))")
+              bash = @("$env:ProgramFiles\Git\bin\bash.exe", "-c `"$command`"")
+              direct = @(($command -split ' ', 2)[0], ($command -split ' ', 2)[1])
+              'powershell without PATH' = @("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codexPs)))")
+            }
+            foreach ($shell in $shells.Keys) {
               $env:PATH = if ($shell -eq 'powershell without PATH') { '' } else { $path }
               $err = Join-Path $env:RUNNER_TEMP "guard-$shell.err"
               $run = Start-Process -FilePath $shells[$shell][0] -ArgumentList $shells[$shell][1] -RedirectStandardInput $case.stdin -RedirectStandardError $err -RedirectStandardOutput "$err.out" -NoNewWindow -Wait -PassThru
@@ -157,6 +178,12 @@ jobs:
               }
             }
           }
+          # Claude Code's and Pi's form: T3 starts its runner itself, no shell between.
+          $env:HOOK_SCRIPT = $guard
+          $env:SEND_FILE = $send
+          $env:READ_FILE = $read
+          bun -e 'const hooks = require(process.env.T3_HOOKS); const { readFileSync } = require(`node:fs`); const argv = [process.env.HOOK_PROGRAM, process.env.HOOK_SCRIPT]; let bad = 0; for (const [file, code] of [[process.env.SEND_FILE, 2], [process.env.READ_FILE, 0]]) { const run = Bun.spawnSync(hooks.toolHookRunnerArgv({ node: process.env.NODE_EXE, event: `preToolUse`, threadId: `thread-proof`, hooks: [{ argv, event: `preToolUse` }] }), { stdin: readFileSync(file), stderr: `pipe` }); console.log(`no shell`, file, run.exitCode, String(run.stderr)); if (run.exitCode !== code) bad++; } process.exit(bad === 0 ? 0 : 1)'
+          if ($LASTEXITCODE -ne 0) { $failed += 'no shell: wrong exit' }
           if ($failed) { throw ($failed -join '; ') }
       - name: Verify installed setup and encrypted phone link with synthetic data
         if: "!cancelled() && steps.package.outcome == 'success'"
