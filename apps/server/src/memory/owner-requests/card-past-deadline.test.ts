@@ -1,6 +1,6 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { DAY, MIN } from "../../core/clock";
+import { DAY, HOUR, MIN } from "../../core/clock";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
@@ -119,6 +119,25 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
       } as Partial<SubmittedRequestForOwner>),
     ])
   ).toEqual([null, null]);
+});
+
+// Review of #3704: with several cards open on one matter (the owner's decision of 19 Dec 2026), a card asked before
+// another's deadline is a separate ask, never its replacement: his late answer to the first still counts.
+test("card-past-deadline: only a card asked after its deadline takes its place, not one asked beside it", () => {
+  const matter = "matter_aaaaaaaaaaaa";
+  const due = later(HOUR).toISOString();
+  expect(
+    supersededByOf([
+      asked("a", { deadline: due, matter }),
+      asked("b", { at: later(MIN).toISOString(), matter }),
+    ])
+  ).toEqual([null, null]);
+  expect(
+    supersededByOf([
+      asked("a", { deadline: due, matter }),
+      asked("b", { at: later(2 * HOUR).toISOString(), matter }),
+    ])
+  ).toEqual(["b", null]);
 });
 
 const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
@@ -303,11 +322,17 @@ test("card-past-deadline: a release in one chat that replaces a card holding ano
       later(MIN)
     );
     await draftCard("agt_0b0b", NOW, onStep, chat2);
-    const holdersNewer = await draftCard("agt_0a0a", later(DAY), onStep, chat2);
+    // Asked once the holder's deadline passed: it takes the holder's place (`withSupersededOf`).
+    const holdersNewer = await draftCard(
+      "agt_0a0a",
+      later(2 * DAY + MIN),
+      onStep,
+      chat2
+    );
     await submitOwnerRequest(
       "agent_service",
       { agent: "agt_0b0b", keep: holdersNewer.id, why: "mine answers first" },
-      later(DAY + MIN)
+      later(2 * DAY + 2 * MIN)
     );
     await stepCard("agt_0b0b", later(3 * DAY));
     const at = later(3 * DAY + 15 * MIN);

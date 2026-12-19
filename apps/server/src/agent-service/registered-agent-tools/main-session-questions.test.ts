@@ -19,6 +19,7 @@ import {
   setupWorker,
 } from "../test-support/test-agent-service";
 import { nextWakeOf } from "../wakes/wake-rule";
+import { mainSessionToolsOf } from "./main-session-tools";
 import { refusalOf } from "./turn-refusal";
 
 test("the main session's question wakes its agent at once; its turn ends only once his words are read, and the reply comes back", async () => {
@@ -261,4 +262,21 @@ test("his reaction on an agent's late reply reaches that agent and wakes it at o
   expect(nextWakeOf(s, [], reacted())?.cause).toBe("answer");
   expect(react(agentService.db, reply, "owner", null)).toBe("changed");
   expect(reacted()).toHaveLength(1);
+});
+
+// Review of #3704: the main session chooses how long it waits for a reply, never past the agent tool server's idle
+// limit (`MCP_IDLE_S`, 130 s), where its call would drop and the reply be lost.
+test("wait_seconds: the main session's wait for a reply is its choice, up to 120 seconds", () => {
+  const forward = mainSessionToolsOf(setupWorker().agentService).find(
+    (t) => t.name === "forward_owner_ask_to_agent"
+  );
+  const ask = (seconds: number) =>
+    forward?.input.safeParse({
+      agent: "agt_0a0a",
+      kind: "question",
+      said: "how is it going?",
+      wait_seconds: seconds,
+    }).success;
+  expect(ask(120)).toBe(true);
+  expect(ask(121)).toBe(false);
 });

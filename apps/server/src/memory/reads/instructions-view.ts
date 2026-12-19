@@ -1,6 +1,8 @@
 import { clock } from "../../core/clock";
 import type { CollectionPage } from "../../core/collection-page";
 import { collectionPageOf } from "../../core/collection-page";
+import type { Preferences } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { directoryPartiesOf, loadTruth } from "../identity/read-truth";
@@ -75,8 +77,6 @@ const EFFECT_CHOICES = EFFECTS.map((effect) => ({
  */
 const DEFAULT_ROWS = [
   {
-    caption:
-      "Cards wait until you are free, up to 12 hours, and never past 3 hours before due.",
     choices: ["interrupt", null, "quiet", "batch"],
     effects: ["interrupt", "quiet", "batch"],
     family: "loudness",
@@ -96,11 +96,15 @@ const DEFAULT_ROWS = [
 
 /**
  * Each default row with its pick now: the newest deciding line about `all` of its family (`line`, its id, to replace
- * or end), read as its effect. Pure.
+ * or end), read as its effect, captioned with his own card holds. Pure.
  */
 function defaultsOf(
   live: readonly OwnerInstruction[],
-  decision: ReturnType<typeof decidingIn>
+  decision: ReturnType<typeof decidingIn>,
+  holds: Pick<
+    Required<Preferences>,
+    "cardDeadlineMarginHours" | "cardMaxHoldHours"
+  >
 ) {
   return DEFAULT_ROWS.map(({ choices, effects, nullLabel, ...row }) => {
     const line = live
@@ -113,6 +117,7 @@ function defaultsOf(
       .at(-1);
     return {
       ...row,
+      caption: `Cards wait until you are free, up to ${holds.cardMaxHoldHours} hours, and never past ${holds.cardDeadlineMarginHours} hours before due.`,
       choices: choices.map((effect) => ({
         effect,
         label: effect ? EFFECT_LABELS[effect] : nullLabel,
@@ -267,7 +272,7 @@ export async function readInstructionsView(
       });
     return lines.length > 0 ? [{ kind, lines, title }] : [];
   });
-  const defaults = defaultsOf(live, decision);
+  const defaults = defaultsOf(live, decision, readPreferences());
   if (!q.history) {
     return { defaults, effects: EFFECT_CHOICES, groups };
   }

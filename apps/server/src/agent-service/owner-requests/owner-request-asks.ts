@@ -171,8 +171,7 @@ export const withdrawOrphanedRequests = async (
 };
 
 /**
- * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, one open card
- * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
+ * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
  * assignment's own cards. `submitOwnerRequest` checks the rest, then hands the card's write to the agent service's claim, which
  * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfOwnerRequest`): all

@@ -98,8 +98,8 @@
     {
       "title": "Is dictating the same as saying “Hey Life”?",
       "trigger": "Completed transcript turns match 'hey Life' wake words, or owner taps or holds microphone in AskComposer",
-      "outcome": "hear groups same-speaker turns until a 15 s pause, speaker change, or new wake, holds unknown speakers 40 s for naming, and askSpoken runs high-confidence asks under 1 hour old in askLife with thread.heard then thread.answered or thread.failed pushes; phone dictation inserts text into AskField until the owner taps Send.",
-      "limits": "Low-confidence wakes and asks over 1 hour old fail without running a turn; spoken asks cannot change phone settings or revoke paired apps; Siri PendantIntents only support status, pause, resume, and sync, not asking Life.",
+      "outcome": "hear groups same-speaker turns until a 15 s pause, speaker change, or new wake, holds unknown speakers 40 s for naming, and askSpoken runs high-confidence asks in askLife, naming when each was said, with thread.heard then thread.answered or thread.failed pushes; phone dictation inserts text into AskField until the owner taps Send.",
+      "limits": "Low-confidence wakes fail without running a turn; spoken asks cannot change phone settings or revoke paired apps; Siri PendantIntents only support status, pause, resume, and sync, not asking Life.",
       "sources": [
         "apps/server/src/host/watcher/hear-wake-words.ts:134",
         "apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts:152",

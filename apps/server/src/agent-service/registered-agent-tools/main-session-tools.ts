@@ -70,10 +70,11 @@ export function mainSessionToolsOf(
         wait_seconds: z
           .int()
           .min(0)
-          .max(3600)
+          // Under the agent tool server's idle limit (`MCP_IDLE_S`, 130 s): a longer wait would lose the reply.
+          .max(120)
           .optional()
           .describe(
-            "With `question`: how long to wait for its reply (default 60); past it, the reply lands on his thread"
+            "With `question`: how long to wait for its reply, up to 120 (default 60); past it, the reply lands on his thread"
           ),
       }),
       isData: true,

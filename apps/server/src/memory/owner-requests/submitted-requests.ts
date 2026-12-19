@@ -363,7 +363,7 @@ function contestedOf(
 }
 
 /**
- * Each open card past its deadline its own asker asked again after, on its matter, its step (`isOnMatter`) or its
+ * Each open card past its deadline its own asker asked again after that deadline, on its matter, its step (`isOnMatter`) or its
  * draft's chat, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
  * (delivered, not waiting its turn in a chat, not withdrawn) takes its place, answered or lapsed since; another asker's card never
  * does. Before then it stays his (his ruling of 7 Dec 2026). `list` is in asked order, its contests settled. Pure.
@@ -384,6 +384,8 @@ export function withSupersededOf<D extends SubmittedRequestForOwner>(
     const next = list.findLast(
       (x, j) =>
         j > i &&
+        // Only a card asked once its deadline passed takes its place: several cards may be open on one matter.
+        Date.parse(x.at) >= Date.parse(d.deadline) &&
         !isOwnerComposedMessage(x) &&
         isSameAsker(x, d) &&
         x.state !== "waiting" &&
