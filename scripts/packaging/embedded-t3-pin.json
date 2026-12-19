@@ -49,6 +49,11 @@
       "file": "0003-host-thread-instructions.patch",
       "purpose": "Give each thread its own instructions from the host session alone (host.setThreadInstructions): Codex as per-turn developer context that replaces earlier sets, Claude in its system prompt and then once with the next prompt after a change (Claude Code keeps a resumed session's first system prompt). Remove when upstream T3 offers a host-authenticated per-thread instruction channel.",
       "sha256": "7a5653e20e384b27620e8791cc513734828470665870d341a2a766a753cefa8c"
+    },
+    {
+      "file": "0004-tool-hooks.patch",
+      "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, Codex's web search off with them, and report each instance's hostHooks capability.",
+      "sha256": "6e345cb88a151d266c59f19c13465ef4a57660cfae4d5c248e2690b0b3a0d4bf"
     }
   ],
   "production": {
