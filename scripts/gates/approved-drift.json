@@ -2383,10 +2383,12 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
   },
   {
-    "after": null,
+    "after": [
+      "[\"Bash\",\"bash\",\"exec_command\",\"local_shell\",\"shell\",\"shell_command\"]"
+    ],
     "before": ["[\"bash\",\"powershell\"]"],
     "key": "const:SHELLS",
-    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed. Realigned: the send guard's hook names a shell by its tool name alone (T3 patch 0004 slimmed, the owner's decision of 19 Dec 2026, \"All as recommended\")."
   },
   {
     "after": null,
@@ -2870,10 +2872,10 @@
     "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed. Model engines compose the canonical provider registry (B-BASE, 10 Dec 2026)."
   },
   {
-    "after": ["sha256:02e3b76d07331a57"],
+    "after": ["sha256:9500a4da4899d4a1"],
     "before": ["sha256:faf560c9d3b5ce56"],
     "key": "const:PREFERENCE_DEFAULTS",
-    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences."
+    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
   },
   {
     "after": null,
@@ -2904,5 +2906,17 @@
     "before": ["{}"],
     "key": "setting:desk.runtimes",
     "ruling": "#3705, the owner's direction of 19 Dec 2026 (plan/2026-12-18-finish-t3.md, milestone 3): agents run on his picks from T3's catalog, T3 owns provider setup; Life holds no runtime list, built-in runtime or default effort. The rename to agentService.runtimes no longer holds: the key is gone."
+  },
+  {
+    "after": null,
+    "before": ["3"],
+    "key": "const:IMPORTANT_TIMES",
+    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
+  },
+  {
+    "after": null,
+    "before": ["0.02"],
+    "key": "const:STOP_SHARE",
+    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
   }
 ]

@@ -359,7 +359,13 @@ for (const provider of ["codex", "claude"] as const) {
           rt.start(agentOn("C"), "MSG-C-1 first brief"),
         ]);
         const ended = await Promise.all([a, b, c, d].map((r) => r.ended));
-        expect(ended.map((e) => e.ok)).toEqual([true, true, true, true]);
+        // A turn that failed shows why.
+        expect(ended.map((e) => e.ok || e.why)).toEqual([
+          true,
+          true,
+          true,
+          true,
+        ]);
         // A follow-up on each of A and B while the other's turn runs.
         const [a2, b2] = await Promise.all([
           rt.send(agentOn("A"), a.ref, "MSG-A-2 follow-up"),
