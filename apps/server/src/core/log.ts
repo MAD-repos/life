@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { writeHeapSnapshot } from "node:v8";
 import { SECOND } from "./clock";
 import { reportToDeveloper } from "./developer-reporting";
 import { linesOf } from "./file-lines";
@@ -198,6 +199,23 @@ export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
   heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
 
 /**
+ * A developer's `kill -USR2 <pid>` writes this process's heap snapshot to `LIFE_STATE_DIR/heap/`, to see what holds its
+ * memory. The file holds what the process holds, his words included: it stays in his state folder, and whoever asked
+ * for it deletes it. The process stops while it is written (about 2 s per 100 MB of heap).
+ */
+function writeHeapSnapshotFile(command: string | undefined) {
+  try {
+    const dir = join(LIFE_STATE_DIR, "heap");
+    mkdirSync(dir, { mode: 0o700, recursive: true });
+    writeHeapSnapshot(
+      join(dir, `${command ?? "life"}-${process.pid}.heapsnapshot`)
+    );
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+/**
  * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
  * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
  * (numbers and the command's name only). Each minute a heap worth it (`isTrimDue`) is trimmed: `Bun.shrink` collects
@@ -207,6 +225,9 @@ export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
 export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
+  }
+  if (process.platform !== "win32") {
+    process.on("SIGUSR2", () => writeHeapSnapshotFile(command));
   }
   let mark = 0;
   let ticks = 0;
