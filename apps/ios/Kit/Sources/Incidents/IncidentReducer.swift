@@ -141,9 +141,10 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
             }
             if case .caughtUp = status.sync { return .recovered }
         case .integrity:
-            // The store's open incidents decide: once the owner resolved them all it clears, so the next one alerts.
-            if let pagesWaitingOnOwner { return pagesWaitingOnOwner ? .active : .recovered }
-            if incidents.contains(where: \.holdsPages) { return .active }
+            // A page a drain just met, or one the store holds open, alerts; once the owner resolved them all (the store
+            // says so and the app dropped what drains met) it clears, so the next one alerts again.
+            if pagesWaitingOnOwner == true || incidents.contains(where: \.holdsPages) { return .active }
+            if pagesWaitingOnOwner == false { return .recovered }
         case .pendantStorageLow:
             guard settings.lowPendantStorage, let fraction = status.storage?.value.freeFraction else { break }
             let free = fraction * 100
