@@ -1,3 +1,4 @@
+import Foundation
 import Wire
 
 // The parts of `read_settings` beside its settings: the Mac steps of each section and the words their rows share, his
@@ -158,4 +159,13 @@ public struct TodoItemAdded: Encodable, Sendable, Equatable {
     public let said: String
 
     public init(title: String, due: String?, said: String) { (self.title, self.due, self.said) = (title, due, said) }
+}
+
+/// `change_todo_item`'s reply: `result` is `duplicate` when an open to-do already had that title, its day included.
+public struct TodoItemChanged: Decodable, Sendable {
+    public let result: String
+
+    public static func parse(_ text: String) throws -> Self {
+        try JSONDecoder().decode(Self.self, from: Data(text.utf8))
+    }
 }
