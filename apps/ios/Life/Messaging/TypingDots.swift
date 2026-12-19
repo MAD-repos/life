@@ -24,7 +24,11 @@ struct TypingDots: View {
         }
         .onAppear { isRisen = true }
         // Back at rest, unanimated, when it leaves: a row or tab that comes back starts the repeat again, never frozen.
-        .onDisappear { withTransaction(Transaction(animation: nil)) { isRisen = false } }
+        .onDisappear {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { isRisen = false }
+        }
         .frame(minHeight: Metrics.Spacing.l, alignment: .center)
         .accessibilityLabel("Typing")
     }
