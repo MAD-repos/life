@@ -266,7 +266,7 @@ export function messagingToolsOf(
       run: (a) => adaptMessageToChatLanguage(a, model.translate),
       says: [
         "His words in a chat's language, as he writes there.",
-        "On his tap of Better wording: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text}`; nothing is stored.",
+        "On his tap of Better wording: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text}`, with `withoutChatStyle: true` when the chat's style is still being made and only its messages guided the wording; nothing is stored.",
       ],
       surfaces: ["connector"],
     }),

@@ -33,13 +33,13 @@ import type {
 } from "../night/processing-steps";
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
-import { spendGuard } from "../outputs/spending";
 import {
   readOpenRequestForOwner,
   readOpenRequests,
 } from "../owner-requests/inbox";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
+import { spendGuard } from "../status/spending";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 import { lookAt, writeWaitChecks } from "./matter-look-commands";

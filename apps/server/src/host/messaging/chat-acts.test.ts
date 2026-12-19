@@ -234,3 +234,23 @@ test("typing goes out only while he allows it, and his action log keeps its on a
       .map((c) => c.what)
   ).toEqual(["typing on", "typing off", `removed his 👍 from ${msg("2")}`]);
 });
+
+// Regression case chat-act-input-refused: a chat act's input mistake answers `{refused}` like its other refusals, never a raw error.
+test("chat-act-input-refused: no message, another chat's message, a read past the chat and a bad chat ref answer refused", async () => {
+  expect(await act({ act: "unreact", chat: CHAT, key: "👍" })).toEqual({
+    refused: "Not done: `unreact` needs `message`.",
+  });
+  const elsewhere = "msg:telegram|telegram:1/2";
+  expect(
+    await act({ act: "unreact", chat: CHAT, key: "👍", message: elsewhere })
+  ).toEqual({
+    refused: `Not done: "${elsewhere}" is not a message of this chat.`,
+  });
+  expect(await act({ act: "read", chat: CHAT, message: msg("9") })).toEqual({
+    refused: `Not done: ${msg("9")} is not in ${CHAT}.`,
+  });
+  expect(await act({ act: "typing", chat: "chat:", typing: true })).toEqual({
+    refused: 'Not done: "chat:" is not a chat ref.',
+  });
+  expect(calls).toEqual([]);
+});

@@ -25,12 +25,12 @@ import { seedMatterEvents } from "../../../test-data/test-matters";
 import { readAgentsOnMatter } from "../../agents/registered-agents";
 import { matterRowsNowOf } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
-import { readMatterSpending } from "../../outputs/spending-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequests,
   readPendingOwnerRequests,
 } from "../../owner-requests/inbox";
+import { readMatterSpending } from "../../status/spending-read";
 
 // `read_matter` reads one matter's own lines and the requests without the voice server (2026-12-17, Ask Life read
 // latency): what it answers is what the whole book and the whole inbox give. Made-up matters throughout.

@@ -12,7 +12,7 @@ import {
   signInClaude,
   signInOpenRouter,
   windowsClaudePageOf,
-} from "./sign-in";
+} from "./provider-sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
   // RFC 7636's own example.

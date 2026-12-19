@@ -1,14 +1,14 @@
 import { Command } from "commander";
 import { settings } from "../../core/settings";
-import type { SignInResult } from "../messaging/sign-in";
+import { hostPlatform } from "../platform/host-platform";
+import { hasVoiceJobs, voiceStart } from "../processes/voice";
+import { isCloudVoiceAuthorized } from "../setup/computer";
+import type { SignInResult } from "../setup/provider-sign-in";
 import {
   installClaude,
   signInClaude,
   signInOpenRouter,
-} from "../messaging/sign-in";
-import { hostPlatform } from "../platform/host-platform";
-import { hasVoiceJobs, voiceStart } from "../processes/voice";
-import { isCloudVoiceAuthorized } from "../setup/computer";
+} from "../setup/provider-sign-in";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
 

@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
-import { monthBudgetOf, spendGuard } from "../host/outputs/spending";
+import { monthBudgetOf, spendGuard } from "../host/status/spending";
 
 test("month-budget-counts-live-spend: today's bill stops heavy work without changing public closed-day projections", async () => {
   const before = settings().budget;

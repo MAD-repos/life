@@ -319,8 +319,8 @@
       "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks and answers are exempt. Apify tokens are stripped from agent environments, restricting agents to free store searches until the owner approves one capped pay-per-event run on a card.",
       "limits": "Budget instructions parse the first number as USD regardless of currency words, OpenRouter OAuth defaults to a $20 limit without runtime Life re-enforcement on subscription plans, and Apify final costs settle asynchronously after completion without retry on failure.",
       "sources": [
-        "apps/server/src/host/outputs/spending.ts:279",
-        "apps/server/src/host/outputs/spending.ts:347",
+        "apps/server/src/host/status/spending.ts:279",
+        "apps/server/src/host/status/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
         "apps/server/src/host/owner-requests/owner-request-apify-run.ts:9",
@@ -330,7 +330,7 @@
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
         "apps/server/src/host/owner-requests/answer-result-doing.test.ts:96",
         "apps/server/src/apify/backend.test.ts:4",
-        "apps/server/src/host/outputs/spending.test.ts:1"
+        "apps/server/src/host/status/spending.test.ts:1"
       ],
       "proof": "Inspected tests verify owner-ask budget exemptions, in-turn spending stops, pay-per-event cap enforcement, and mocked Apify run launches. Live OpenRouter billing and real Apify actor charges are unverified.",
       "behaviors": ["budget", "paid"],

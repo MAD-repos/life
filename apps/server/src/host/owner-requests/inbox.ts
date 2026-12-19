@@ -35,7 +35,7 @@ import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
-import { monthBudgetOf } from "../outputs/spending";
+import { monthBudgetOf } from "../status/spending";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):

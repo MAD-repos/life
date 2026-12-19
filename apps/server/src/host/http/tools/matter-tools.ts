@@ -17,12 +17,12 @@ import {
 } from "../../agents/registered-agents";
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
-import { readMatterSpending } from "../../outputs/spending-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequestsAndKey,
   unchangedOf,
 } from "../../owner-requests/inbox";
+import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 
 const optionalFilter = z.string().optional();

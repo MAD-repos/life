@@ -63,9 +63,9 @@ import {
   sendReport,
   successReport,
 } from "../outputs/report";
-import { writeSpendingDays } from "../outputs/spending";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
+import { writeSpendingDays } from "../status/spending";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import {

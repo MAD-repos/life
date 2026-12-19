@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { clock, MIN, SECOND } from "../../core/clock";
+import { clock } from "../../core/clock";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
-import { isBeingMade } from "../../memory/communication-styles/communication-style-read";
+import {
+  isBeingMade,
+  NO_STYLE,
+} from "../../memory/communication-styles/communication-style-read";
 import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
 import { readStylePeople } from "../../memory/communication-styles/style-samples";
 import {
@@ -27,8 +30,6 @@ export const TRANSLATE_PROMPT = "messaging-translate.v1";
 const RECENT = 10;
 /** How many messages are read from the chat before filtering hidden/deleted ones, leaving headroom for `RECENT`. */
 const CHAT_READ_LIMIT = 30;
-/** How long a translation waits for its chat's style while the maker makes it (§7.3), and how often it looks. */
-const STYLE_WAIT = { every: 2 * SECOND, ms: MIN };
 
 export const TranslateRequest = z.object({
   chat: z.string().startsWith("chat:"),
@@ -37,7 +38,7 @@ export const TranslateRequest = z.object({
 });
 export type TranslateRequest = z.infer<typeof TranslateRequest>;
 
-/** What the translate prompt is given: his text, the target, the chat's style (required: §7.3) and its last messages, oldest first. Pure. */
+/** What the translate prompt is given: his text, the target, the chat's style (empty while it is being made) and its last messages, oldest first. Pure. */
 export const translateInputOf = (
   a: TranslateRequest,
   style: ChatStyleRead,
@@ -111,36 +112,23 @@ async function askInChat(
 
 /**
  * Chat `ref`'s communication style for a translation (§7.3): the style its draft takes (`styleTargetOfChat`) as stored,
- * else its want appended (`styleOrWant`) and waited for up to `STYLE_WAIT.ms`; none past that ("being made"). `"none"`
- * only where he has no writing there.
+ * else its want appended (`styleOrWant`) and none now ("being made"). `"none"` only where he has no writing there.
  */
-export async function readChatStyleWaited(
+export async function readChatStyleNow(
   ref: string,
-  now = clock,
-  wait = STYLE_WAIT
+  now = clock()
 ): Promise<ChatStyleRead | undefined> {
   const chatRef = readCanonicalChatRef(ref);
   const target = await styleTargetOfChat(
     chatRef,
     readOnce(readStylePeople),
     undefined,
-    now()
+    now
   );
-  const until = now().getTime() + wait.ms;
-  const look = async (): Promise<ChatStyleRead | undefined> => {
-    const style = await styleOrWant(target, chatRef, now(), () =>
-      sentDraftsNow(now())
-    );
-    if (!isBeingMade(style)) {
-      return style;
-    }
-    if (now().getTime() >= until) {
-      return;
-    }
-    await Bun.sleep(wait.every);
-    return look();
-  };
-  return look();
+  const style = await styleOrWant(target, chatRef, now, () =>
+    sentDraftsNow(now)
+  );
+  return isBeingMade(style) ? undefined : style;
 }
 
 /** What translating reads and calls, injectable for tests: the chat's recent messages, its style and the model. */
@@ -151,7 +139,7 @@ export interface TranslateDeps {
   ) => Promise<unknown>;
   /** The chat's recent messages (deletions and hidden messages removed); none when no source reads it. */
   chat: (ref: string) => Promise<readonly ChatMessage[] | undefined>;
-  /** The chat's style, waited for up to a minute while it is made (§7.3); none past that. */
+  /** The chat's style; none while it is being made (§7.3). */
   style: (ref: string) => Promise<ChatStyleRead | undefined>;
 }
 
@@ -159,10 +147,13 @@ export const translateDepsNow: TranslateDeps = {
   ask: (input, read) =>
     askInChat("messaging-translate", TRANSLATE_PROMPT, input, read),
   chat: (ref) => readChatForTranslation(ref),
-  style: (ref) => readChatStyleWaited(ref),
+  style: (ref) => readChatStyleNow(ref),
 };
 
-/** His `text` in `into`, written as he writes in `chat`; refused while the chat's style is being made. */
+/**
+ * His `text` in `into`, written as he writes in `chat`. While the chat's style is being made the model matches his
+ * messages in `recent` alone, and the answer says so (`withoutChatStyle`).
+ */
 export async function adaptMessageToChatLanguage(
   a: TranslateRequest,
   deps: TranslateDeps = translateDepsNow
@@ -172,16 +163,13 @@ export async function adaptMessageToChatLanguage(
     throw new Error(`Not done: ${a.chat} is no chat Life reads.`);
   }
   const style = await deps.style(a.chat);
-  if (!style) {
-    throw new Error(
-      "Not ready: this chat's style is being made; try again in a minute."
-    );
-  }
   const reply = z.object({ text: z.string().trim().min(1) }).parse(
-    await deps.ask(translateInputOf(a, style, messages), {
+    await deps.ask(translateInputOf(a, style ?? NO_STYLE, messages), {
       at: messages.slice(0, RECENT).map((m) => m.at),
       chat: a.chat,
     })
   );
-  return { text: reply.text };
+  return style
+    ? { text: reply.text }
+    : { text: reply.text, withoutChatStyle: true };
 }

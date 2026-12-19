@@ -120,11 +120,11 @@
         "apps/server/src/models/providers/api-routes.ts:259",
         "apps/server/src/models/providers/claude.ts:86",
         "apps/server/src/models/providers/codex.ts:60",
-        "apps/server/src/host/messaging/sign-in.ts:82"
+        "apps/server/src/host/setup/provider-sign-in.ts:82"
       ],
       "tests": [
         "apps/server/src/models/llm.test.ts:190",
-        "apps/server/src/host/messaging/sign-in.test.ts:59"
+        "apps/server/src/host/setup/provider-sign-in.test.ts:59"
       ],
       "proof": "llm.test.ts verifies provider selection and health checks; sign-in.test.ts verifies PKCE OpenRouter OAuth exchange over loopback.",
       "behaviors": ["paid", "budget", "settings"],

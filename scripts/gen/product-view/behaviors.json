@@ -1988,12 +1988,12 @@
     "limit": "Estimated subscription value differs from an invoice. A pending run can leave the total incomplete. Approval for one job need not raise the monthly limit.",
     "journeys": ["J052"],
     "sources": [
-      "apps/server/src/host/outputs/spending.ts",
+      "apps/server/src/host/status/spending.ts",
       "apps/server/src/agent-service/owner-requests/spending-stop.ts",
       "apps/server/src/host/http/tools/money-tools.ts"
     ],
     "tests": [
-      "apps/server/src/host/outputs/spending.test.ts",
+      "apps/server/src/host/status/spending.test.ts",
       "apps/server/src/agent-service/owner-requests/spending-stop.test.ts"
     ],
     "evidence": "Cost calculations and spending pauses with sample usage.",

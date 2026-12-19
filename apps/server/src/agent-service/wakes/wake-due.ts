@@ -26,7 +26,7 @@ import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
 import { initiativeSince, requestedWorkSince } from "../../core/settings";
-import { monthBudgetOf } from "../../host/outputs/spending";
+import { monthBudgetOf } from "../../host/status/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import {
   readMatterById,
