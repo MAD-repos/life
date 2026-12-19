@@ -321,7 +321,14 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
     const earlier = [
       {
         ...ask,
-        answer: { at: AT, options: ["drop"] },
+        answer: {
+          at: AT,
+          id: "ans_drop",
+          kind: "answered" as const,
+          options: ["drop"],
+          schemaVersion: 3 as const,
+          via: "session" as const,
+        },
         at: AT,
         matter: A,
         options: [{ icon: "drop", id: "drop", label: "Drop" }],
