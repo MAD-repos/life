@@ -140,7 +140,7 @@ the owner's request; null for Life's own acts), `run` and `about`. By type:
 | `observation.extracted` | line of `observations/*.jsonl` | `status` |
 | `observation.superseded` | supersession | `record.why` null when either observation was deleted (written from his deleted words) |
 | `correction.<kind>` | owner correction | `reflected` |
-| `inferred_person` | `people-inferred.jsonl` line | `used` (confidence ≥ 0.5), `current` (latest for one of its names and handles); an evidence item from a unit a deletion reached is `{unit, deleted: true}`, no quote |
+| `inferred_person` | `people-inferred.jsonl` line | `used` (confidence ≥ 0.5), `current` (latest for one of its names and handles); an evidence item from a unit a deletion reached (deleted whole, read under a hash it changed, or a voice unit or chapter holding a turn he deleted or cut) is `{unit, deleted: true}`, no quote |
 | `ledger.ok` / `ledger.failed` / `ledger.duplicate` | `ledger.jsonl` line: Life's act, or the owner's own change in his to-do list (`record.via` `todo_list`); intents and imports are not in the feed | (`record.error` starting `partial:` on an ok add or edit that lost a field) |
 | `ledger.ask` | an ask for the agent in `ledger.jsonl` | `record.after.confidence` (`high`, `low`), `record.after.conversation` and `turns` for speech; `about` `task:<its id>` |
 | `ledger.update` / `ledger.reply` (and until 20 Oct `ledger.nudge` / `ledger.steer`) | an old agent line in `ledger.jsonl`, none written since 2 Nov 2026 (`record.target`: the ask, or `chat` for a reply on none) | `record.after` (`docs/SCHEMA.md`); `about` `task:<the task>` |

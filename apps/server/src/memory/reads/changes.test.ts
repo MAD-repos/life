@@ -11,7 +11,15 @@ import { InferredPerson } from "../../records/inferred-person";
 import { isListed, LedgerEntry } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import * as voiceStores from "../../sources/voice-server/voice-store";
 import { action, unit } from "../../test-data/record-fixtures";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceStore,
+} from "../../test-data/store-fixtures";
 import {
   CORRECTIONS,
   EXTRACTED,
@@ -428,6 +436,141 @@ test("a supersession's why and an inferred person's quote from words he deleted 
       INFERRED,
       CORRECTIONS,
     ]) {
+      rmSync(f, { force: true });
+    }
+  }
+});
+
+test("a turn deleted inside a voice chapter (never read again) takes the quotes from that chapter and the whys resting on it", async () => {
+  const madeBy = {
+    engine: "claude" as const,
+    model: "test",
+    prompt: "p",
+    run: "2026-10-14T10-00-00Z",
+  };
+  const turn = "job-1:1@2026-10-14T10:01:00.000Z";
+  const chapter = (id: string, key: string) =>
+    unit({
+      date: "2026-10-14",
+      end: "2026-10-14T10:10:00.000Z",
+      id,
+      key,
+      start: "2026-10-14T10:00:00.000Z",
+      summary: "a made-up chapter",
+    });
+  const hit = chapter("unit_00000000c4a1", "c1");
+  const kept = chapter("unit_00000000c4a2", "c2");
+  // A fact citing the deleted turn, and the older fact it replaced, whose why rests on those words.
+  const o: Observation = {
+    area: null,
+    at: "2026-10-14T10:02:00.000Z",
+    confidence: 0.95,
+    date: "2026-10-14",
+    id: "obs_00000000c4a1",
+    importance: 3,
+    madeBy: { ...madeBy, unitHash: hit.hash },
+    quote: "a made-up quote",
+    schemaVersion: 1,
+    source: { channel: "voice", ref: turn },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: "A made-up fact",
+    type: "news",
+    tz: "UTC",
+    unit: hit.id,
+    validFrom: "2026-10-14",
+    validTo: null,
+    when: null,
+  };
+  const older: Observation = {
+    ...o,
+    id: "obs_00000000c4a2",
+    source: { channel: "voice", ref: "job-1:5@2026-10-14T10:05:00.000Z" },
+    unit: kept.id,
+  };
+  const s = voiceStore();
+  apply(
+    s,
+    pageFixture({
+      conversations: [conversation("c1"), conversation("c2")],
+      turns: [
+        turnFixture(0, "2026-10-14T10:00:00.000Z", null, null, "c1"),
+        turnFixture(1, "2026-10-14T10:01:00.000Z", null, null, "c1"),
+        turnFixture(5, "2026-10-14T10:05:00.000Z", null, null, "c2"),
+      ],
+    })
+  );
+  const read = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(
+    (async (r: (store: typeof s) => unknown) => r(s)) as never
+  );
+  const month = join(OBSERVATIONS, "2026-10.jsonl");
+  const day = join(UNITS, "2026-10-14.jsonl");
+  try {
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(
+      day,
+      [hit, kept].map((u) => `${JSON.stringify(u)}\n`).join("")
+    );
+    appendJsonl(month, Observation, [older, o]);
+    appendJsonl(SUPERSESSIONS, Supersession, [
+      {
+        at: "2026-10-15T10:00:00.000Z",
+        by: o.id,
+        madeBy,
+        observation: older.id,
+        schemaVersion: 1,
+        validTo: "2026-10-15",
+        why: "the made-up lantern moved",
+      },
+    ]);
+    appendJsonl(INFERRED, InferredPerson, [
+      {
+        area: null,
+        at: "2026-10-14T12:00:00.000Z",
+        confidence: 0.9,
+        evidence: [
+          { quote: "the made-up lantern keeper", unit: hit.id },
+          { quote: "a kept made-up line", unit: kept.id },
+        ],
+        id: "inf_made-up-keeper",
+        madeBy,
+        name: "a keeper",
+        namesAndHandles: ["+10000000000"],
+        project: null,
+        relation: "a made-up neighbour",
+        schemaVersion: 1,
+      },
+    ]);
+    // The door names the turn alone and no hash: a chapter is never read again (`planDeletion`).
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-10-16T11:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [turn],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const { items } = await changeFeed({
+      types: ["observation", "inferred_person"],
+    });
+    const p = items.find((i) => i.type === "inferred_person");
+    expect((p?.record as InferredPerson).evidence).toEqual([
+      { deleted: true, unit: hit.id } as never,
+      { quote: "a kept made-up line", unit: kept.id },
+    ]);
+    expect(
+      items.find((i) => i.type === "observation.superseded")?.record
+    ).toMatchObject({ by: o.id, why: null });
+    expect(JSON.stringify(items)).not.toContain("lantern");
+  } finally {
+    read.mockRestore();
+    s.db.close();
+    for (const f of [month, day, SUPERSESSIONS, INFERRED, CORRECTIONS]) {
       rmSync(f, { force: true });
     }
   }
