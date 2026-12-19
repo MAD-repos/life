@@ -264,6 +264,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   faceNote: "Watch complication note cache",
   fakePendant: "debug launch scenario, not a production preference",
   heartbeatSchedule: "next heartbeat work schedule",
+  importedAudioCheckedBuild:
+    "the build that last finished dropping the old app's recordings the server holds",
   incidentReducer: "notification deduplication state",
   keptEvents: "bounded extension diagnostics queue",
   lastLibrarySwitch: "last library export/import result shown locally",
