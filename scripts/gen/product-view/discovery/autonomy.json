@@ -51,7 +51,7 @@
     {
       "title": "When will an explicit request start?",
       "trigger": "Owner sends Ask Life, spoken wake words, change_registered_agent (start, resume, re_point, hand_over), or Start on a new matter.",
-      "outcome": "change_registered_agent asks apply within STALE_AFTER (10 minutes, except stop which never expires); spoken asks run main session if under SPOKEN_ASK_FRESH (1 hour) and not low confidence; handed asks (forward_owner_ask_to_agent) route to the target or default worker. Under requestedWorkSince, requestedWakeOf admits only post-boundary actions and isRequestedRuntime holds turns until agent runtime, model, and effort match settings.",
+      "outcome": "change_registered_agent asks apply within STALE_AFTER (10 minutes, except stop which never expires); spoken asks run the main session however old, told when said, unless low confidence; handed asks (forward_owner_ask_to_agent) route to the target or default worker. Under requestedWorkSince, requestedWakeOf admits only post-boundary actions and isRequestedRuntime holds turns until agent runtime, model, and effort match settings.",
       "limits": "Asks older than 10 minutes or spoken before requestedWorkSince are refused; spoken asks older than 1 hour or low-confidence reply with TOO_OLD or NOT_SURE and run no turn. Under requestedWorkSince, runtime fallback is off and main/worker turns fail or wait on runtime mismatch.",
       "sources": [
         "apps/server/src/agent-service/moves/agent-changes.ts:80",

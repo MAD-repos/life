@@ -48,7 +48,6 @@ import { firstTurnOf } from "./first-turns";
 /** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its working document, at most. */
 const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
-const RECORD_NOTES_CHARS = 1500;
 
 /** Renders the deletion-safe Matter working Markdown when a stored Matter exists; empty for direct non-Matter tasks. */
 const matterWorkingDocBlockOf = (
@@ -62,10 +61,7 @@ const matterWorkingDocBlockOf = (
     return "";
   }
   const rendered = renderMatterDocument(stored);
-  const body =
-    rendered.length > 0
-      ? asDataOf("notes", clip(rendered, RECORD_NOTES_CHARS))
-      : "(empty)";
+  const body = rendered.length > 0 ? asDataOf("notes", rendered) : "(empty)";
   return `Working document:\n${body}`;
 };
 

@@ -20,7 +20,7 @@ import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { time } from "../../memory/time/zone-store";
+import { localTime, time } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
@@ -44,7 +44,6 @@ import {
   AMBIGUOUS_TIMING,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
-  TOO_OLD,
   TRANSCRIPT_UNAVAILABLE,
 } from "./spoken-and-told-ask-intake";
 
@@ -144,7 +143,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     await d.receive();
     const ref = await d.toldMain(1);
     expect(d.s.fake.said.at(-1)?.message).toContain(
-      `His words, spoken to Life ("hey Life", turn 0 of conversation \`conv_${n}\`): "hey Life, add test milk to my list ${n}"`
+      `His words, spoken to Life ("hey Life", said ${localTime(clock().toISOString())}, turn 0 of conversation \`conv_${n}\`): "hey Life, add test milk to my list ${n}"`
     );
     expect(d.entryOf(id)).toMatchObject({
       answered_at: null,
@@ -315,22 +314,16 @@ test("spoken asks received while the first runs are each steered into it once, n
   }
 });
 
-test("a spoken ask from over an hour ago never starts a turn: it ends with a line", async () => {
+// The owner's decision of 19 Dec 2026: a spoken ask runs however old, told when it was said.
+test("a spoken ask from hours ago runs, its prompt naming when it was said", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
-    const old = spoken(
-      "add the test invoices",
-      "high",
-      new Date(clock().getTime() - 2 * HOUR).toISOString()
-    );
+    const at = new Date(clock().getTime() - 2 * HOUR).toISOString();
+    spoken("add the test invoices", "high", at);
     await d.receive();
     await settle();
-    expect(d.s.fake.said).toEqual([]);
-    expect(d.entryOf(old)).toMatchObject({
-      answered_at: expect.any(String),
-      error: TOO_OLD,
-    });
+    expect(JSON.stringify(d.s.fake.said)).toContain(`said ${localTime(at)}`);
   } finally {
     pushes.mockRestore();
   }

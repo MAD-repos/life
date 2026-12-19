@@ -21,6 +21,10 @@ const REMINDER_MINUTES = 10;
 const PROMISE_WAIT_HOURS = 8;
 const URGENT_HOURS = 6;
 const WAKE_SETTLE_SECONDS = 30;
+const CARD_MAX_HOLD_HOURS = 8;
+const CARD_NOT_NOW_HOURS = 2;
+const CARD_MARGIN_HOURS = 1;
+const EVENT_GAP_MINUTES = 4;
 
 const lastChange = (): OwnerChange | undefined =>
   rowsOf(OWNER_CHANGES, OwnerChange).at(-1);
@@ -110,23 +114,24 @@ describe("typed-only settings through an agent", (): void => {
 });
 
 describe("pacing preferences through settings gate", (): void => {
-  it("changes and resets all seven pacing preferences by words and records each change", async (): Promise<void> => {
+  it("changes and resets every pacing preference by words and records each change", async (): Promise<void> => {
     await withCleanSettings(async (): Promise<void> => {
-      const allSeven: readonly [
-        string,
-        unknown,
-        "spoken" | "typed" | "agent",
-      ][] = [
-        ["preferences.askWithinDays", ASK_DAYS, "spoken"],
-        ["preferences.autoAddDaily", AUTO_ADD_DAILY, "typed"],
-        ["preferences.calendarReminderMinutes", REMINDER_MINUTES, "agent"],
-        ["preferences.minInterruptImpact", "high", "spoken"],
-        ["preferences.ownPromiseWaitHours", PROMISE_WAIT_HOURS, "typed"],
-        ["preferences.urgentWithinHours", URGENT_HOURS, "agent"],
-        ["preferences.wakeSettleSeconds", WAKE_SETTLE_SECONDS, "agent"],
-      ];
+      const every: readonly [string, unknown, "spoken" | "typed" | "agent"][] =
+        [
+          ["preferences.askWithinDays", ASK_DAYS, "spoken"],
+          ["preferences.autoAddDaily", AUTO_ADD_DAILY, "typed"],
+          ["preferences.calendarReminderMinutes", REMINDER_MINUTES, "agent"],
+          ["preferences.cardDeadlineMarginHours", CARD_MARGIN_HOURS, "typed"],
+          ["preferences.cardMaxHoldHours", CARD_MAX_HOLD_HOURS, "spoken"],
+          ["preferences.notNowHoldHours", CARD_NOT_NOW_HOURS, "agent"],
+          ["preferences.eventWakeGapMinutes", EVENT_GAP_MINUTES, "typed"],
+          ["preferences.minInterruptImpact", "high", "spoken"],
+          ["preferences.ownPromiseWaitHours", PROMISE_WAIT_HOURS, "typed"],
+          ["preferences.urgentWithinHours", URGENT_HOURS, "agent"],
+          ["preferences.wakeSettleSeconds", WAKE_SETTLE_SECONDS, "agent"],
+        ];
       // In order: each records its own owner change.
-      await Array.fromAsync(allSeven, async ([key, value, from]) => {
+      await Array.fromAsync(every, async ([key, value, from]) => {
         await changeSetting([{ key, value }], `change ${key}`, from);
         expect(lastChange()).toMatchObject({
           act: "setting",
@@ -139,13 +144,17 @@ describe("pacing preferences through settings gate", (): void => {
         askWithinDays: ASK_DAYS,
         autoAddDaily: AUTO_ADD_DAILY,
         calendarReminderMinutes: REMINDER_MINUTES,
+        cardDeadlineMarginHours: CARD_MARGIN_HOURS,
+        cardMaxHoldHours: CARD_MAX_HOLD_HOURS,
+        notNowHoldHours: CARD_NOT_NOW_HOURS,
+        eventWakeGapMinutes: EVENT_GAP_MINUTES,
         minInterruptImpact: "high",
         ownPromiseWaitHours: PROMISE_WAIT_HOURS,
         urgentWithinHours: URGENT_HOURS,
         wakeSettleSeconds: WAKE_SETTLE_SECONDS,
       });
       await changeSetting(
-        allSeven.map(([key]) => ({ key, value: undefined })),
+        every.map(([key]) => ({ key, value: undefined })),
         "reset all pacing preferences",
         "agent"
       );

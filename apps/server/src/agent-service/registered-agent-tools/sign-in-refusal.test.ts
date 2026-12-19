@@ -307,7 +307,6 @@ describe("his Undo of a decline", () => {
     await withdrawAnswer(id);
     const reopened = await ask("https://id.example.com/login", "personal");
     expect(reopened).not.toContain("declined");
-    expect(reopened).toContain(`already asks ${id} on this matter`);
   });
 });
 

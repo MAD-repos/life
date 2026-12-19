@@ -23,6 +23,13 @@ The owner's rulings of 18 Dec 2026:
 - Regression cases: migrate what can be migrated, keep no legacy code.
 - Takeover is retired now and comes back later through T3 ([#3502](https://github.com/eric-edouard/life/issues/3502)).
 
+The owner's decision of 19 Dec 2026 after the limits inventory ("All as recommended"): limits agents added without his
+ruling are dropped, never re-added without one. No refusal of a second pending card on a matter, a card's deadline
+only in the future, a spoken ask runs however old, a wait has no floor, the main session chooses how long Ask Life
+waits for a worker's reply, a resumed wake's working notes are not clipped, `create_matter` takes any title, and
+Life's own numbers for agents are his preferences (`eventWakeGapMinutes`, `cardMaxHoldHours`, `notNowHoldHours`,
+`cardDeadlineMarginHours`; today's values by default).
+
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
 ## Improving agent behavior
@@ -131,14 +138,15 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
 - His "Change something…" on a card (a revision) is his answer to it: `requestForOwner.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
-- Cards never block one another: an agent keeps one pending card per matter, any number across matters.
+- Cards never block one another: an agent may keep any number of pending cards, on one matter or across matters, and sees them in its context (the owner's decision of 19 Dec 2026 after the limits inventory).
 - His silence on a card, or its withdrawal, refuses no later card: they are facts the agent weighs from its context
   (`earlierCardsOf`; [Attention and follow-up](../../docs/agent-harness.md#attention-and-follow-up)). Only his Drop and
   his take-over refuse the same subject until a source changes or he hands it back (`repeatProblemOf`).
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
-  session of its own.
+- An agent works freely on a branch or worktree of a project's repo; it pushes, opens pull requests and merges only on
+  a card he approved (outward), never writes its notes there, and never starts a session of its own (the owner's
+  decision of 19 Dec 2026 after the limits inventory).
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the agent tool server and the send guard, nothing else. The rest is its runtime's permissions and his rules.
 - An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). An inferred reply matter passes only when everyone who wrote in it is known (`MatterNow.writers`, folded from each cited ref's `by`, never a model's; its steps and people never count), and the messages waking its turn count before the observer reads them; a full-power turn is never steered with what would run at `reads` (`leaveOutStrangers`), except his own words and answers on its own assignment (`isHisOwn`); what is held back keeps the assignment open, with no wait set, for its own `reads` turn (`isHoldingNews`). A `reads` turn gets its two tool servers alone on every runtime, the agent tool server's `reader` role, and always a fresh session; a full turn, or a restarted reminder, never resumes in full a session a `reads` turn started, whatever its work's power is now (`isReadsSession`: `session.why_ended` `'reads'` from its start).
@@ -149,8 +157,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
   agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
   below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
-  preference); the first event after a turn woke at once (`AT_ONCE`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
-  skips the 10 minutes after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
+  and gap preferences); the first event after a turn woke at once (`AT_ONCE`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
+  skips his `eventWakeGapMinutes` (10 by default) after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the start's instance check `runtime-for.ts`) and the one runtime on the embedded T3 for every instance it lists (an agent's
@@ -195,8 +203,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its
   `agent-service.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
-- An automatic assignment that neither asked nor waits in two hours closes (`isFirstRequestOrWaitOverdue`). A turn holding the main
-  session's question ends only once it read his words (`main_question`).
+- A turn holding the main session's question ends only once it read his words (`main_question`); the main session
+  chooses how long it waits for the reply (`wait_seconds`, 60 by default).
 - A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
@@ -246,7 +254,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 ## Every spoken ask ends with something he sees
 
 his thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
-not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askLife`, `spoken-and-told-asks.test.ts`).
+not. One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
 
 ## Hearing a conversation
 

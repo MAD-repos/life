@@ -272,8 +272,8 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["owner-request-rules", "owner-request-rules.v6"],
-  ["owner-request-self-check", "owner-request-self-check.v1"],
+  ["owner-request-rules", "owner-request-rules.v7"],
+  ["owner-request-self-check", "owner-request-self-check.v2"],
   ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v8"],
   ["ask-access-page", "ask-access-page.v3"],
@@ -287,7 +287,7 @@ const named = (text: string): string =>
 describe("owner request and matter instructions", () => {
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
-      ["owner-request-rules.v6.md", "connector-instructions.v4.md"].map(
+      ["owner-request-rules.v7.md", "connector-instructions.v4.md"].map(
         (file) => Bun.file(join(LIFE_CODE_DIR, "prompts", file)).text()
       )
     );
@@ -342,6 +342,15 @@ const beforeClarifications = (stage: string, text: string): string => {
           "option marks (`outgoing`, `ends`, `looks`, `takes`)",
           "option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`)"
         )
+        // v7, the owner's decision of 19 Dec 2026 after the limits inventory: a deadline only in the future.
+        .replace("`deadline` (in the future)", "`deadline` (1h–14d ahead)")
+    );
+  }
+  if (stage === "owner-request-self-check") {
+    // v2, the owner's decision of 19 Dec 2026 after the limits inventory: the six-step check became its goal.
+    return text.replace(
+      "Before any card, read it as {{owner}} will on {{owner}}'s phone, with nothing else open: ask only what is truly {{owner}}'s, after checking everything your tools reach, in the clearest, lightest way to put it.\n",
+      "Before any card, read it as {{owner}} will, on {{owner}}'s phone, with nothing else open, and ask: is this the clearest, lightest way to put it to {{owner}}? 0. First check you can't do it yourself: ask only what is {{owner}}'s (outward, spending, only {{owner}} can). 1. Only what truly needs {{owner}}: never a reminder of something {{owner}} knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, {{owner}}'s payments); never hand {{owner}} what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: {{owner}} sees that Life works on it, never how. 5. Options {{owner}} can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\n"
     );
   }
   if (stage === "ask-pages") {

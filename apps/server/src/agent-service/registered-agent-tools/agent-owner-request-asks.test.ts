@@ -376,7 +376,7 @@ async function depositMatter() {
 
 // The owner's ruling of 19 Dec 2026 ("shouldn't that be left to the intelligence?"): his silence and a withdrawal are
 // facts its asker weighs from its context, never a refusal. A reminder he asked for reaches him, once.
-test("a requested reminder reaches him once on unchanged sources after a lapsed and a withdrawn card; its context shows both, and the same card twice is still refused", async () => {
+test("a requested reminder reaches him once on unchanged sources after a lapsed and a withdrawn card; and its context shows both", async () => {
   const { agentService, ask, first, found, second, withdraw } =
     await depositMatter();
   using _found = found;
@@ -386,8 +386,6 @@ test("a requested reminder reaches him once on unchanged sources after a lapsed 
   await withdraw(second, withdrawn.id);
   // Nothing changed in its sources: the agent, not code, decides whether to ask; here it asks.
   const reminder = await ask(second, { question: "Pay the deposit now?" });
-  // The same card again while it is open is a duplicate.
-  await expect(ask(second)).rejects.toThrow(`already asks ${reminder.id}`);
   // His list on this matter: the lapsed card (still his to answer) and the reminder, once; the withdrawn one is gone.
   expect(
     agentQuestionsNow()

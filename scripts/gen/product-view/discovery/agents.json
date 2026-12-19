@@ -54,7 +54,7 @@
     {
       "title": "What links a worker to a Matter?",
       "trigger": "An open matter becomes eligible for work, a registered wait condition matches an incoming message, payment, place, or deadline, or the owner takes over a matter on mobile.",
-      "outcome": "Automatic matter assignment opens or reuses a worker assignment (`openAssignment`) and `wakeDue` launches turns for due waits, deadlines, or spoken owner asks fresher than one hour (`SPOKEN_ASK_FRESH`). Taking over a matter pauses automatic agent wakes until the owner hands the matter back.",
+      "outcome": "Automatic matter assignment opens or reuses a worker assignment (`openAssignment`) and `wakeDue` launches turns for due waits, deadlines, or spoken owner asks, however old (told when said). Taking over a matter pauses automatic agent wakes until the owner hands the matter back.",
       "limits": "Content from messages, mail, or notes only evaluates structured `AgentWait` filters and never turns into agent instructions (`isWokenOnlyByHisWords`, agent rules). Agents hold a `send-guard` hook blocking unsanctioned sends outside reviewed cards, and spoken asks in flight require a fresh timestamp and speaker check.",
       "sources": [
         "apps/server/src/records/registered-agent.ts:185",

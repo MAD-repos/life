@@ -6,7 +6,7 @@ import { submitOwnerRequest } from "./submit-owner-request";
 
 // 17 Dec 2026: "send me a test notification" took four calls, each refusal naming one mistake. A refusal names them all.
 const NOW = new Date("2026-12-17T10:41:00.000Z");
-const TOO_SOON = new Date(NOW.getTime() + HOUR - MIN).toISOString();
+const PAST = new Date(NOW.getTime() - MIN).toISOString();
 const IN_TIME = new Date(NOW.getTime() + HOUR + HOUR).toISOString();
 const OPTIONS = [
   { id: "ok", label: "Got it" },
@@ -34,15 +34,15 @@ describe("a refused card", () => {
     expect(why).toContain("`context` is required");
   });
 
-  test("whose shape passes is refused once for every rule it breaks: deadline too near, no ?, blank context", async () => {
+  test("whose shape passes is refused once for every rule it breaks: deadline past, no ?, blank context", async () => {
     const why = await refusalOf({
-      deadline: TOO_SOON,
+      deadline: PAST,
       options: OPTIONS,
       question: "Did this notification reach you",
       title: "Test notification",
     });
     for (const part of [
-      "the deadline must be 1 hour to 14 days ahead",
+      "the deadline must be in the future",
       "`question` must end in a ?",
       "`context` is required",
     ]) {

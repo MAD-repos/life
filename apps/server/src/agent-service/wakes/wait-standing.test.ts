@@ -65,7 +65,37 @@ test("burst-settle: his wakeSettleSeconds reaches the agent service's wake rule"
   try {
     expect(dueIn()).toBe(90 * SECOND);
   } finally {
-    setSettings(before);
+    setSettings({ ...before, preferences: before.preferences ?? null });
+  }
+});
+
+// The owner's decision of 19 Dec 2026: the gap after an event's turn, and a burst's longest wait, is his eventWakeGapMinutes.
+test("event-gap: a burst waits at most his eventWakeGapMinutes (10 by default) after its first event", async () => {
+  const { agentService, waiting } = setup();
+  const id = await waiting();
+  advance(30 * MIN);
+  const first = clock().getTime();
+  const message = (eventId: string) =>
+    queue(agentService.db, "message.received", [
+      { assignment: on(agentService, id).id, eventId, payload: {} },
+    ]);
+  message("whatsapp:m1");
+  advance(3.5 * MIN);
+  message("whatsapp:m2");
+  const due = () =>
+    assignmentWakeOf(
+      agentService.db,
+      on(agentService, id),
+      () => false,
+      () => false
+    )?.at;
+  expect(due()).toBe(first + 3.5 * MIN + DEFAULT_SETTLE_MS);
+  const before = settings();
+  setSettings({ ...before, preferences: { eventWakeGapMinutes: 2 } });
+  try {
+    expect(due()).toBe(first + 2 * MIN);
+  } finally {
+    setSettings({ ...before, preferences: before.preferences ?? null });
   }
 });
 

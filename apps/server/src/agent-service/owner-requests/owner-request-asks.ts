@@ -24,7 +24,6 @@ import {
 } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
-  askerStateOf,
   isDroppedOf,
   isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -85,7 +84,7 @@ export function assignmentRequestsOf(
   return list.filter((d) => mine.has(owners.get(d.id) ?? ""));
 }
 
-/** Assignment `s`'s cards open or waiting on another (`isPending`): one at a time per matter, any number besides. */
+/** Assignment `s`'s cards open or waiting on another (`isPending`), any number on a matter or across matters. */
 export const pendingOwnerRequestsOf = (
   db: AgentService["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
@@ -267,26 +266,11 @@ export async function submitAgentRequest(
         `Not done: ${merging} is not a request from assignment ${home.id}.`
       );
     }
-    // One card at a time per matter, checked after every await; a merge's own card goes with it. Independent work
-    // never waits on another's card (the tax card withdrawn for a bill's, 28 Nov 2026). Its assignment may have closed
-    // or moved to another agent while the ask was read.
+    // Its assignment may have closed or moved to another agent while the ask was read. Any number of its cards may be
+    // pending on one matter: the agent sees them in its context (the owner's decision of 19 Dec 2026).
     const now = assignmentOf(db, home.id);
     if (!now || now.closed_at || now.agent_id !== home.agent_id) {
       throw new Error(`Not done: ${home.id} closed or moved; ask again.`);
-    }
-    const open =
-      onMatter &&
-      pendingOwnerRequestsOf(db, home).find(
-        // One past its deadline frees the slot: a new card on its matter takes its place (`supersededBy`).
-        (d) =>
-          d.matter === onMatter &&
-          d.id !== merging &&
-          askerStateOf(d, clock()) !== "lapsed"
-      );
-    if (open) {
-      throw new Error(
-        `Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.`
-      );
     }
     const sibling = onMatter && siblingOn(db, home, onMatter);
     if (sibling) {

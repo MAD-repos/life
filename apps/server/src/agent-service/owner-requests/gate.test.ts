@@ -7,6 +7,7 @@ import * as agentServiceRead from "../../agent-service-reads/agent-service-read"
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { SENT_BACK } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -29,6 +30,7 @@ import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import {
+  cardHoldsOf,
   checkPendingOwnerRequests,
   effectsOf,
   GateReadings,
@@ -68,6 +70,42 @@ const verdict = (
     ...(more.badUntil === undefined ? {} : { badUntil: more.badUntil }),
     ...(more.effect ? { effect: more.effect } : {}),
   }).verdict;
+
+// The owner's decision of 19 Dec 2026: the gate's hold numbers are his preferences, today's values by default.
+test("card holds: his defaults (12 h longest, 3 h not now, 3 h margin) hold, and his own values are what the gate uses", () => {
+  const notNow = { goodMoment: false };
+  const holdOf = (holds?: ReturnType<typeof cardHoldsOf>, deadline = at(48)) =>
+    gateVerdictOf({
+      deadline,
+      ...(holds ? { holds } : {}),
+      now,
+      readings: { ...fine, ...notNow },
+      wasSentBack: false,
+    });
+  expect(holdOf()).toMatchObject({ until: at(3), verdict: "hold" });
+  expect(holdOf(cardHoldsOf(PREFERENCE_DEFAULTS))).toEqual(holdOf());
+  const his = cardHoldsOf({
+    cardDeadlineMarginHours: 1,
+    cardMaxHoldHours: 6,
+    notNowHoldHours: 5,
+  });
+  expect(holdOf(his)).toMatchObject({ until: at(5), verdict: "hold" });
+  // His margin: a card due in 4 h waits to 3 h before it, not 2 h (the default 3 h margin's 1 h).
+  expect(holdOf(his, at(4))).toMatchObject({ until: at(3), verdict: "hold" });
+  expect(holdOf(undefined, at(4))).toMatchObject({
+    until: at(1),
+    verdict: "hold",
+  });
+  // His longest hold caps a low-urgency card's wait.
+  const low = gateVerdictOf({
+    deadline: at(48),
+    holds: his,
+    now,
+    readings: { ...fine, ...notNow, urgency: "low" },
+    wasSentBack: false,
+  });
+  expect(low).toMatchObject({ until: at(6), verdict: "hold" });
+});
 
 test("no push asked lets the card through; a good moment delivers", () => {
   expect(verdict(null)).toBe("deliver");

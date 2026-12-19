@@ -619,7 +619,7 @@ it("the agent service's store syncs every commit to disk", () => {
 // between its commit and the card left an owner with no card. Owner and card are now one transaction: a failed write
 // takes back only its own rows, at once.
 it("a card whose write fails leaves no card, and the next ask on that step holds it", async () => {
-  const { agentService, onA, own } = await twoAssignments();
+  const { agentService, onA } = await twoAssignments();
   const files = await import("../../core/jsonl");
   const write = spyOn(files, "appendJsonl").mockImplementationOnce(() => {
     throw new Error("test: disk full");
@@ -638,10 +638,6 @@ it("a card whose write fails leaves no card, and the next ask on that step holds
       expect(
         saved ? assignmentOfOwnerRequest(agentService.db, saved) : null
       ).toBe(onA().id);
-      // Its own assignment's ask on that step is filed under A, which holds it and already asks.
-      await expect(
-        submitAgentRequest(agentService, own(), yesNo("obs_a2"))
-      ).rejects.toThrow("already asks");
     });
   } finally {
     write.mockRestore();
@@ -695,24 +691,9 @@ it("a step goes to its sibling assignment while that one is open, and is free on
   });
 });
 
-// Regression: one open card per assignment was checked before the ask's reads, so two asks at once both got a card.
-it("two asks at once on one assignment give it exactly one card", async () => {
-  const { agentService, id, onA } = await twoAssignments();
-  await withMatters(MATTERS, async () => {
-    const asks = await Promise.allSettled([
-      submitAgentRequest(agentService, onA(), yesNo()),
-      submitAgentRequest(agentService, onA(), yesNo()),
-    ]);
-    expect(asks.map((a) => a.status).sort()).toEqual(["fulfilled", "rejected"]);
-  });
-  expect(
-    agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
-  ).toHaveLength(1);
-});
-
 // Regression (28 Nov 2026): the tax card was withdrawn so a bill's could be asked, both on the agent's own assignment.
-// One card at a time is per matter: cards on no matter, or on another, never wait on each other.
-it("independent cards on one assignment are all asked; a second on the same matter waits until the first lapses", async () => {
+// Cards never wait on each other, on one matter or across matters (the owner's decision of 19 Dec 2026).
+it("independent cards on one assignment are all asked; a newer card on the same matter takes a lapsed one's place", async () => {
   const { agentService, onA, own } = await twoAssignments();
   await withMatters(MATTERS, async () => {
     const tax = await submitAgentRequest(agentService, own(), {
@@ -732,10 +713,7 @@ it("independent cards on one assignment are all asked; a second on the same matt
       ...yesNo(),
       deadline: ahead(HOUR),
     });
-    await expect(
-      submitAgentRequest(agentService, onA(), yesNo())
-    ).rejects.toThrow("already asks");
-    // A card expires on its own: once its deadline passes, the matter takes another.
+    // Past its deadline, a newer card on its matter takes its place.
     setSystemTime(new Date(clock().getTime() + 2 * HOUR));
     try {
       const next = await submitAgentRequest(agentService, onA(), {

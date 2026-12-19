@@ -1,7 +1,7 @@
 {
   "codeSha256": "6a1e021a1a0c149b9cf17ea6736d9a2f5a06fc453b6b6d300659d5c3fa3a6051",
   "engine": "claude",
-  "file": "owner-request-self-check.v1.md",
+  "file": "owner-request-self-check.v2.md",
   "mode": "live",
   "model": "sonnet",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "6b91c29db1ec11e4aec66ea0238cff7b88f670580b54f2820cc7a85fc06ad49f",
       "outputSha256": "ba8c3c89a11181cf4b8f173ede5c535bc1e153f8eb7a34099c6dc599c95f44c7",
       "passed": true,
-      "systemSha256": "4a8147d39df8ca3610e26f465b55b9dcf4394d1e01f12e94657a08259242d62b"
+      "systemSha256": "e1fc64a14635da42b34ab5c6ced009d524afca8b763d8caf8dabe55018cd5a1a"
     },
     {
       "id": "q4-self-check-owner-only-choice",
       "inputSha256": "cc192a425976630381a9af574974f67ff5aa490d4a3d05bd70cecd61c3090a49",
       "outputSha256": "6567970cafff25244d7db0532aded8d788d07414f628b93be3045a067961d66c",
       "passed": true,
-      "systemSha256": "d1f4633005ab61b62b648aca7d8470abaf389d690f28bd5dcfd5147acc7c89e3"
+      "systemSha256": "708c03a1e3c4b3d2293c9ea24e5d1ae997caeda23d6ddf1b22a3af6beb756c7c"
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "bd2beda67bbc360892e03fe32f36a9c0a869386d52986d63aaa62cf15812a839",
-  "promptSha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
+  "outputsSha256": "bd265a1deb0550e09c3d2fc47ad27b59457f7fdc01d4baf6418180a212cccca4",
+  "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
   "realCalls": 2
 }

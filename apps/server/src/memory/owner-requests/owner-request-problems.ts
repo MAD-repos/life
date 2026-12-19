@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { clock, DAY, HOUR } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import type { MatterNow } from "../../records/matter-event";
@@ -92,8 +92,7 @@ export const timeAndQuestionProblemsOf = (
     typeof request.question === "string" &&
       !request.question.trim().endsWith("?") &&
       "`question` must end in a ?",
-    (ahead < HOUR || ahead > 14 * DAY) &&
-      "the deadline must be 1 hour to 14 days ahead",
+    !(ahead > 0) && "the deadline must be in the future",
   ].filter((p): p is string => typeof p === "string");
 };
 

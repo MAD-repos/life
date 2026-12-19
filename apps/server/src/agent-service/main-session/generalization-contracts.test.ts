@@ -471,7 +471,7 @@ describe("generalization: same-day reminder fallback", (): void => {
 });
 
 describe("generalization: wake window", (): void => {
-  it("waitOf honors the 5-minute to 365-day window for multi-week itineraries and same-day fallbacks", (): void => {
+  it("waitOf takes any future time up to 365 days, for multi-week itineraries and same-day fallbacks", (): void => {
     const now = Date.parse("2026-12-16T09:00:00.000Z");
     expect(
       "wait" in
@@ -500,8 +500,8 @@ describe("generalization: wake window", (): void => {
         waitOf(
           {
             events: [],
-            reason: "too soon",
-            until: new Date(now + MIN).toISOString(),
+            reason: "in the past",
+            until: new Date(now - MIN).toISOString(),
           },
           now
         )

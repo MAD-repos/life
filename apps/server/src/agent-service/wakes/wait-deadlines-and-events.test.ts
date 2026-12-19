@@ -33,12 +33,12 @@ it("W1: the store refuses an open assignment with no deadline", () => {
   ).toThrow();
 });
 
-it("W2: a wait under 5 minutes or over 365 days is refused, and the old wait stands", async () => {
+it("W2: a wait in the past or over 365 days is refused, and the old wait stands", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   const before = currentAssignmentOf(agentService.db, id)?.wait_until;
   const refused = await Promise.all(
-    [ahead(2 * MIN), ahead(366 * DAY)].map((until) =>
+    [ahead(-MIN), ahead(366 * DAY)].map((until) =>
       setAssignmentWakeConditions(agentService, on(agentService, id), {
         events: [],
         reason: "r",

@@ -8,6 +8,9 @@ import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads"
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { Preferences } from "../../core/preferences";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
@@ -45,14 +48,27 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 
 // Deterministic delivery gate on every agent's card (retiring the routine second-model `agent-service-gate` judge):
 // applies payment-evidence validation, his instructions (`interrupt`, `quiet`, `batch`), his current moment
-// (`ownerMomentNow`), his reply hour, and the asker's `push` on the card (else a deadline within 12 hours).
+// (`ownerMomentNow`), his reply hour, and the asker's `push` on the card (else a deadline within his longest hold).
 // A card with no push asked, or on a sensitive subject, is delivered with no push (never a fail-open push).
 
-/** The longest hold, and how near its deadline a card is never held. */
-const MAX_HOLD = 12 * HOUR;
-const DEADLINE_MARGIN = 3 * HOUR;
-/** How long a card is held for a better moment, by its urgency (high waits only under his `quiet`). */
-const HOLD_FOR = { high: 3 * HOUR, low: MAX_HOLD, normal: 3 * HOUR } as const;
+/** His hold preferences (`cardMaxHoldHours`, `cardDeadlineMarginHours`, `notNowHoldHours`), in ms. */
+interface CardHolds {
+  deadlineMargin: number;
+  maxHold: number;
+  notNow: number;
+}
+/** `preferences` as the gate takes them. Pure. */
+export const cardHoldsOf = (
+  p: Pick<
+    Required<Preferences>,
+    "cardDeadlineMarginHours" | "cardMaxHoldHours" | "notNowHoldHours"
+  >
+): CardHolds => ({
+  deadlineMargin: p.cardDeadlineMarginHours * HOUR,
+  maxHold: p.cardMaxHoldHours * HOUR,
+  notNow: p.notNowHoldHours * HOUR,
+});
+const DEFAULT_HOLDS = cardHoldsOf(PREFERENCE_DEFAULTS);
 
 export const GateReadings = z.object({
   canActNow: z.boolean(),
@@ -82,7 +98,7 @@ export type GateVerdict = { rules: string[] } & (
 
 /** What the verdict rests on beside the readings: the card's deadline and his instructions' effects on it. */
 export interface GateFacts {
-  /** When the card was asked: a hold ends 12 hours after it at most (now when left out). */
+  /** When the card was asked: a hold ends `holds.maxHold` after it at most (now when left out). */
   askedAt?: number;
   /** Until when now is a bad moment for him (`ownerMomentNow`), when it is: holds a card even when the call failed. */
   badUntil?: number;
@@ -91,6 +107,8 @@ export interface GateFacts {
   deadline: string;
   /** `interrupt` (pass) or `quiet` (hold) in force on it, by the one precedence (`effectOf`). */
   effect?: "interrupt" | "quiet";
+  /** His hold preferences (`cardHoldsOf`); his defaults when left out. */
+  holds?: CardHolds;
   /** Life's app is open in his hand (`ownerMomentNow`'s `appOpenSince`): now is free, never "not now". */
   isAppOpen?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards). */
@@ -112,10 +130,11 @@ const WEAK_NOTE =
  * once per piece of work; after it a sensitive card is delivered with no push. His `interrupt` delivers. A weakly
  * supported card, one of low importance, or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
  * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
- * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). No push asked (no
+ * within his longest hold, or not a good moment (or not one he can act in, and Life's app not open). No push asked (no
  * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
  * (his `interrupt` still pushes). A hold lasts
- * 12 hours at most (or to the batch moment), never into the 3 hours before the deadline; one that would end now delivers,
+ * his longest hold at most (or to the batch moment), never into his margin before the deadline (`holds`, his preferences:
+ * 12 and 3 hours by default); one that would end now delivers,
  * with no push while a bad moment lasts.
  */
 export function gateVerdictOf(f: GateFacts): GateVerdict {
@@ -130,15 +149,16 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
     return early;
   }
   const now = f.now.getTime();
-  const latest = Date.parse(f.deadline) - DEADLINE_MARGIN;
+  const holds = f.holds ?? DEFAULT_HOLDS;
+  const latest = Date.parse(f.deadline) - holds.deadlineMargin;
   const wanted = holdsWantedOf(f, r);
   if (wanted.length === 0) {
     return r
       ? { rules: ["good moment"], verdict: "deliver" }
       : { rules: ["no push asked"], silent: true, verdict: "deliver" };
   }
-  // 12 hours at most, or to his next batch moment when one holds on it.
-  const cap = Math.max((f.askedAt ?? now) + MAX_HOLD, f.batchAt ?? 0);
+  // His longest hold at most, or to his next batch moment when one holds on it.
+  const cap = Math.max((f.askedAt ?? now) + holds.maxHold, f.batchAt ?? 0);
   const until = Math.min(Math.max(...wanted.map((w) => w.at)), cap, latest);
   const rules = [...(r ? [] : ["no push asked"]), ...wanted.map((w) => w.rule)];
   if (until > now) {
@@ -197,13 +217,16 @@ function readingsVerdictOf(
 /** The holds a card's facts ask for, each to when (none: a good moment); with no readings, only his and a bad moment's. */
 function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
   const now = f.now.getTime();
+  const { maxHold, notNow } = f.holds ?? DEFAULT_HOLDS;
+  // Low urgency waits his longest hold; the rest his "not now" (high only under his `quiet`).
+  const holdFor = { high: notNow, low: maxHold, normal: notNow } as const;
   return [
     ...(f.batchAt === undefined ? [] : [{ at: f.batchAt, rule: "batch" }]),
-    ...(f.effect === "quiet" ? [{ at: now + MAX_HOLD, rule: "quiet" }] : []),
+    ...(f.effect === "quiet" ? [{ at: now + maxHold, rule: "quiet" }] : []),
     ...(f.badUntil === undefined
       ? []
       : [{ at: f.badUntil, rule: "bad moment" }]),
-    ...(r && f.replyAt !== undefined && f.replyAt - now <= MAX_HOLD
+    ...(r && f.replyAt !== undefined && f.replyAt - now <= maxHold
       ? [{ at: f.replyAt, rule: "reply time" }]
       : []),
     // A bad moment read from his signals replaces the model's own "not now", never stacks on it.
@@ -212,7 +235,7 @@ function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
     f.isAppOpen ||
     f.badUntil !== undefined
       ? []
-      : [{ at: now + HOLD_FOR[r.urgency], rule: "not now" }]),
+      : [{ at: now + holdFor[r.urgency], rule: "not now" }]),
   ];
 }
 
@@ -544,11 +567,12 @@ async function gateCard(
   });
   const isReadAgain = d.delivered?.verdict === "hold";
   const isSensitive = instructions.some((i) => i.effect.kind === "sensitive");
-  const isDueSoon = Date.parse(d.deadline) - now.getTime() <= MAX_HOLD;
+  const holds = cardHoldsOf(readPreferences());
+  const isDueSoon = Date.parse(d.deadline) - now.getTime() <= holds.maxHold;
   const readings = readingsOf(
     GateReadings.safeParse(d.delivered?.readings).data,
     moment,
-    // None asked: a card due within 12 hours pushes now.
+    // None asked: a card due within his longest hold pushes now.
     d.push ?? (isDueSoon ? "now" : undefined),
     isSensitive
   );
@@ -558,6 +582,7 @@ async function gateCard(
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
     askedAt: Date.parse(d.at),
     deadline: d.deadline,
+    holds,
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful:
       d.matter !== undefined &&

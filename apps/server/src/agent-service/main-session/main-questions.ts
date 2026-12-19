@@ -27,11 +27,11 @@ import { followEntry } from "./thread-entries";
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
 // side. One turn at once (`main_question`, woken like his answer), his words read through the agent tool server as data
 // (`readAssignmentQuestion`), the reply handed back (`answerAssignmentQuestion`); research stays in the agent's context. Its `finish_assignment` and
-// `set_assignment_wake_conditions` are refused while his words are unread (`refusalOf`). A reply past `QUESTION_WAIT`, once the main
+// `set_assignment_wake_conditions` are refused while his words are unread (`refusalOf`). A reply past its wait (`QUESTION_WAIT` unless the main session names one), once the main
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
 
-/** How long the main session waits for a question's reply: past it, it answers from the record and the reply comes later. */
+/** How long the main session waits for a question's reply unless it names its own wait (`wait_seconds`): past it, it answers from the record and the reply comes later. */
 export const QUESTION_WAIT = MIN;
 
 interface QuestionRow {
