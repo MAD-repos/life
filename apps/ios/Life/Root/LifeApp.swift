@@ -255,7 +255,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
-        life.migrateProtectedCachesIfNeeded()
+        life.restoreProtectedCachesIfNeeded()
         Task { await appleHealth.sync(sync.client) }
     }
 

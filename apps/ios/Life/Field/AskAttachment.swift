@@ -38,12 +38,13 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     }
 
     /// A file of a Send given back to his composer (`ReturnedSend`): already on Life's Mac, its picture from the copy
-    /// the phone kept at upload when it still has it.
+    /// the phone kept at upload when it still has it, decoded at tile size (ten 3072 px photos given back on the main
+    /// actor must not freeze the composer).
     init(returned file: ThreadFile) {
         let kept = LifeStore.keptFile(file)
         (name, type, sent) = (file.name, UTType(mimeType: file.type) ?? .data, file)
         byteCount = (try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? file.size ?? 0
-        thumbnail = file.isImage ? UIImage(contentsOfFile: kept.path).flatMap(Self.thumbnail(of:)) : nil
+        thumbnail = file.isImage ? ImageDecoding.imageNow(at: kept, maxPixels: Self.thumbPixels) : nil
     }
 
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
@@ -98,6 +99,8 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         }
         return picked
     }
+
+    private static let thumbPixels = Int(Metrics.attachTile * Metrics.Attachment.thumbMultiplier)
 
     private static func thumbnail(of image: UIImage) -> UIImage? {
         image.preparingThumbnail(

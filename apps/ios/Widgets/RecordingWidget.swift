@@ -102,22 +102,17 @@ struct RecordingWidgetView: View {
                 }
             }
             Spacer(minLength: 0)
-            Text(word)
+            Text(snapshot.headline(now: now))
                 .font(AccessoryType.headline)
-                .foregroundStyle(reading.microphone == nil && pending == nil ? .secondary : .primary)
-                .lineLimit(1)
+                .foregroundStyle(isConfirmed || pending != nil ? .primary : .secondary)
+                .lineLimit(2)
                 .minimumScaleFactor(0.6)
-            evidence
-                .font(AccessoryType.time)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.top, Metrics.Spacing.xs)
-            Text(qualifier)
+            snapshot.evidence(now: now)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.top, Metrics.Spacing.optical)
+                .padding(.top, Metrics.Spacing.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(Palette.fg)
@@ -128,35 +123,8 @@ struct RecordingWidgetView: View {
         }
     }
 
-    private var word: String {
-        if let pending { return pending == .pause ? GlanceCopy.pausing : GlanceCopy.resuming }
-        return switch reading.microphone {
-        case .recording?: GlanceCopy.recordingLabel
-        case .paused?: "Paused."
-        case .unrecognized?, nil: GlanceCopy.unknown
-        }
-    }
-
-    @ViewBuilder private var evidence: some View {
-        if pending != nil {
-            Text("waiting for Pendant")
-        } else {
-            switch reading {
-            case .confirmed(_, let at): Text(.currentDate, format: .ago(at))
-            case .lastKnown(_, let at): Text("last known \(at.moment)")
-            case .unknown: Text(snapshot.link == .connected ? "no report yet" : "not linked")
-            }
-        }
-    }
-
-    private var qualifier: String {
-        if pending != nil { return "Not changed until it confirms" }
-        return switch reading {
-        case .confirmed: "confirmed by the Pendant"
-        case .lastKnown(let microphone, _):
-            "\(microphone.word.lowercased()) then · \(snapshot.link == .connected ? "not confirmed since" : "not linked")"
-        case .unknown: "never reported"
-        }
+    private var isConfirmed: Bool {
+        if case .confirmed = reading { true } else { false }
     }
 
     // MARK: Lock Screen
@@ -166,7 +134,7 @@ struct RecordingWidgetView: View {
             Text(GlanceCopy.pendant)
         } currentValueLabel: {
             VStack(spacing: Metrics.Spacing.hairlineGap) {
-                Image(systemName: circularSymbol)
+                Image(systemName: snapshot.symbol(now: now))
                     .font(.caption.weight(.semibold))
                 Text(circularCaption)
                     .font(AccessoryType.small)
@@ -178,32 +146,20 @@ struct RecordingWidgetView: View {
         .containerBackground(.clear, for: .widget)
     }
 
-    private var circularSymbol: String {
-        if pending != nil { return "hourglass" }
-        return switch reading {
-        case .confirmed(.recording, _): "circle.fill"
-        case .confirmed(.paused, _): "pause.fill"
-        case .confirmed: "ear"
-        case .lastKnown, .unknown: "circle.dashed"
-        }
-    }
-
     private var circularCaption: String {
         if pending != nil { return "…" }
         return batteryText ?? "—"
     }
 
     private var inline: Text {
-        if let pending {
-            return Text(pending == .pause ? "Pausing… · waiting for Pendant" : "Resuming… · waiting for Pendant")
-        }
         let battery = batteryText.map { " · \($0)%" } ?? ""
+        if pending != nil { return Text("\(snapshot.headline(now: now)) · waiting for Pendant") }
         return switch reading {
         case .confirmed(.recording, let at): Text("Rec · \(Text(.currentDate, format: .ago(at)))\(battery)")
         case .confirmed(let microphone, let at):
             Text("\(microphone.word) · since \(at.formatted(date: .omitted, time: .shortened))\(battery)")
-        case .lastKnown(let microphone, let at): Text("\(microphone.word) · last known \(at.moment)\(battery)")
-        case .unknown: Text("Pendant · unknown")
+        case .lastKnown(_, let at): Text("\(snapshot.headline(now: now)) · \(at.moment)\(battery)")
+        case .unknown: Text("\(GlanceCopy.pendant) · \(snapshot.headline(now: now))")
         }
     }
 
