@@ -41,6 +41,7 @@ import {
   isPortalJoinGateOpen,
   PORTAL_JOINS,
   readPortalJoins,
+  recordPortalJoinProof,
 } from "./portal-joins";
 
 // `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
@@ -424,8 +425,9 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
 /**
  * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
  * never joined) once the portal joins gate is open, once while still invited (`joined`); none, ever, while it is closed. The
- * invites are read at the homeserver, so those from before the gate opened are joined too, and a failed join, still an
- * invite, is tried again after the next `/sync`.
+ * invites are read at the homeserver, so those from before the gate opened are joined too. A failed join closes the
+ * gate (a `fail`, double puppeting off with it: the invariant's "off again by code on a failure"), so nothing is tried
+ * again until he passes the proof again by hand.
  */
 const pruneJoinedInvites = (
   joined: Set<string>,
@@ -455,6 +457,20 @@ export function joinInvitedPortals(
     deps.join(room).catch((e) => {
       joined.delete(room);
       log("run.error", { ...errorOf(e), step: "chat-sync.join" });
+      try {
+        recordPortalJoinProof(
+          {
+            kind: "fail",
+            why: `chat-sync join failed: ${(e as Error).message}`,
+          },
+          deps.portalJoins
+        );
+      } catch (closing) {
+        log("run.error", {
+          ...errorOf(closing as Error),
+          step: "chat-sync.join-close",
+        });
+      }
     });
   }
 }

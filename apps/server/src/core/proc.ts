@@ -88,14 +88,17 @@ export function killGroup(group: number, signal: NodeJS.Signals) {
   }
 }
 
-/** `exec` for a step that must work: its output, or an error with what it said, named by its first two words. */
+/** A program killed at its timeout: what it was doing may still have happened (a write it had sent on). */
+export class TimedOut extends Error {}
+
+/** `exec` for a step that must work: its output, or an error with what it said, named by its first two words (`TimedOut` at its timeout). */
 export async function execOk(
   cmd: string[],
   o: Parameters<typeof exec>[1] = {}
 ) {
   const r = await exec(cmd, o);
   if (r.code !== 0) {
-    throw new Error(
+    throw new (r.timedOut ? TimedOut : Error)(
       `${cmd.slice(0, 2).join(" ")}: ${(r.stderr || r.stdout).trim().slice(-800)}`
     );
   }

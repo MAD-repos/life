@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { writeWhole } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { TimedOut } from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
@@ -18,6 +19,8 @@ import {
   duplicateOf,
   entryId,
   requested,
+  UNSETTLED_ADD_HOLD_MS,
+  unsettledAddOf,
 } from "./change-todo-item";
 
 test("an add repeats an open to-do item with the same title, whatever the case and accents; nothing else is a duplicate", () => {
@@ -301,6 +304,8 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
     await expect(
       changeMatterTodoItems(["entry_00000000beef"], "It is done.", "done")
     ).rejects.toThrow("Not done: Call the plumber: remctl: no such reminder");
+    // His own tap, with no agent to own the failure: he hears of it.
+    expect(reported).toHaveBeenCalledTimes(1);
   } finally {
     refused.mockRestore();
     reported.mockRestore();
@@ -423,4 +428,123 @@ test("concurrent changeTodoItem adds with the same title serialize to one backen
     added.mockRestore();
     writeWhole(LEDGER, before);
   }
+});
+
+/** The ledger as it is, the report spied, and both put back after `body`. */
+async function withLedgerAndReport(
+  body: (reported: ReturnType<typeof spyOn>) => Promise<void>
+) {
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const reported = spyOn(
+    await import("../outputs/report"),
+    "sendReport"
+  ).mockResolvedValue(null);
+  try {
+    await body(reported);
+  } finally {
+    reported.mockRestore();
+    writeWhole(LEDGER, before);
+  }
+}
+const ledgerNow = () =>
+  existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+
+// Audit 07 #1: a done with no target reached the backend, was recorded failed and mailed him "do it by hand".
+test("a change that names no item (all but add) is refused as the caller's mistake: nothing recorded, nothing mailed", async () => {
+  await withLedgerAndReport(async (reported) => {
+    const before = ledgerNow();
+    for (const kind of ["done", "undone", "remove", "edit"] as const) {
+      await expect(
+        changeAskedTodoItem(
+          { kind, said: "tick call Noa", title: "Call Noa", why: "a test" },
+          "connector"
+        )
+      ).rejects.toThrow(`a ${kind} needs the to-do item's id`);
+    }
+    expect(ledgerNow()).toBe(before);
+    expect(reported).not.toHaveBeenCalled();
+  });
+});
+
+// Audit 07 #5: the asking agent gets the failure as its answer; he is not mailed for it.
+test("a failed change an agent or session asked for comes back to it, recorded failed, and mails him nothing", async () => {
+  await withLedgerAndReport(async (reported) => {
+    const added = spyOn(reminders, "add").mockRejectedValue(
+      new Error("remctl add: made-up refusal")
+    );
+    try {
+      const done = await changeAskedTodoItem(
+        { kind: "add", said: "add buy stamps", title: "Buy stamps", why: "t" },
+        "connector"
+      );
+      expect(done.result).toBe("failed");
+      expect(reported).not.toHaveBeenCalled();
+    } finally {
+      added.mockRestore();
+    }
+  });
+});
+
+// Audit 07 #3: a timed-out add was recorded failed and mailed him; a retry (a new ref) added it twice.
+test("an add the list app never answered may have happened: it stays an intent, mails nothing, and holds a re-add of its title", async () => {
+  await withLedgerAndReport(async (reported) => {
+    let calls = 0;
+    const added = spyOn(reminders, "add").mockImplementation(() => {
+      calls += 1;
+      return Promise.reject(
+        new TimedOut("remctl add: no answer within a minute")
+      );
+    });
+    try {
+      const ask = (at: string) =>
+        changeTodoItem({
+          change: { kind: "add", title: "Water the ferns" },
+          instruction: requested("connector", "water the ferns", at),
+          via: "connector",
+          why: "a test",
+        });
+      await expect(ask(new Date().toISOString())).rejects.toThrow(
+        "may have happened"
+      );
+      const lines = ledgerNow().trim().split("\n");
+      expect(JSON.parse(lines.at(-1) ?? "{}")).toMatchObject({
+        result: "intent",
+        target: "reminder:new",
+      });
+      // Another request (its own ref) for the same title, the same case: held, the list app not asked again.
+      await expect(
+        ask(new Date(Date.now() + 1000).toISOString())
+      ).rejects.toThrow("may already be on the list");
+      expect(calls).toBe(1);
+      expect(reported).not.toHaveBeenCalled();
+    } finally {
+      added.mockRestore();
+    }
+  });
+});
+
+test("an unsettled add holds only its own title, only until an outcome line or the hold ends", () => {
+  const at = "2026-12-19T10:00:00.000Z";
+  const intent = {
+    ...line("add", "reminder:new", "connector:x", at),
+    after: { title: "Water the ferns" },
+    result: "intent" as const,
+  };
+  const soon = "2026-12-19T10:10:00.000Z";
+  expect(unsettledAddOf([intent], " water THE ferns", soon)).toBe(intent);
+  expect(unsettledAddOf([intent], "Feed the cat", soon)).toBeUndefined();
+  expect(
+    unsettledAddOf(
+      [intent, { ...intent, result: "failed" }],
+      "Water the ferns",
+      soon
+    )
+  ).toBeUndefined();
+  expect(
+    unsettledAddOf(
+      [intent],
+      "Water the ferns",
+      new Date(Date.parse(at) + UNSETTLED_ADD_HOLD_MS).toISOString()
+    )
+  ).toBeUndefined();
 });

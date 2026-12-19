@@ -328,7 +328,7 @@ reads the rest of its settings. How the report and the alerts go out:
 - To the owner only (`apps/server/src/host/outputs/report.ts`: sender and address in the `mail` setting), by email, or with no `mail`
   setting as a macOS notification with the report kept as a page in `LIFE_STATE_DIR/reports`. Either way the log's `email.sent`
   means delivered.
-- The alerts: a failed action; a run holding the lock over 3 h (once per incident, from the watcher's minute: a hung
+- The alerts: a failed action on his own matter tap (an agent or session that asked one owns its failure); a run holding the lock over 3 h (once per incident, from the watcher's minute: a hung
   night blocks the ticks); every card in red on the status snapshot (`redCards`, `redReport`: a source unreadable, its
   access gone, its archive store or bridge failing, the voice server not polled, the phone silent 12 h, the archive or the watcher
   stopped, truth/ refused, the actions backend unreachable), checked on each nightly tick: an email when a card's problem

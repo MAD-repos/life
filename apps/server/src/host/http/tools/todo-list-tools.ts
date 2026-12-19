@@ -29,7 +29,7 @@ const ChangeTodoItemArgs = Change.extend({
 
 /**
  * Does what the owner asked for, through `changeTodoItem`, on his words (`said`), or, for an add at the connector, on his
- * spoken to-do (`obs`): the one line saying what changed. A failed action is an error to the caller (it was also emailed to him).
+ * spoken to-do (`obs`): the one line saying what changed. A failed action is an error to the caller, who owns it; one that never got an answer is `may have happened`.
  */
 export const CHANGE_TODO_ITEM = sharedWrite({
   access: "reversible",

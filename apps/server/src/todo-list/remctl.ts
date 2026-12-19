@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { HOME } from "../core/platform";
-import { allowlistEnv, exec } from "../core/proc";
+import { allowlistEnv, exec, TimedOut } from "../core/proc";
 import type { Change, TodoItem, TodoListBackend } from "./contract";
 
 // The Reminders backend: his Apple Reminders through remctl (its signed host, `--json`). Only `backend.ts` uses it.
@@ -21,7 +21,8 @@ const parse = <T>(s: string) => {
 /**
  * One remctl call (`args[0]` is the command), its JSON. A partial add (created, a private step failed) comes back too;
  * anything else that fails throws remctl's own words. Read-after-write lags about 2 s: never verify with a read at once.
- * Killed after a minute (exec's default), so a stuck Reminders host cannot hold the queue.
+ * Killed after a minute (exec's default), so a stuck Reminders host cannot hold the queue: that throws `TimedOut`, since
+ * the write may still land.
  */
 /** Environment keys remctl needs on macOS: never passes process secrets (such as sign-in or API keys). */
 const REMCTL_ENV_KEYS = ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"];
@@ -38,7 +39,9 @@ export async function remctl<T = Record<string, unknown>>(args: string[]) {
   if (r.code === 0 || out.status === "partial") {
     return out;
   }
-  throw new Error(`remctl ${command}: ${r.stderr.trim().slice(-300)}`);
+  throw new (r.timedOut ? TimedOut : Error)(
+    `remctl ${command}: ${r.timedOut ? "no answer within a minute" : r.stderr.trim().slice(-300)}`
+  );
 }
 
 export const partial = (r: Record<string, unknown>) =>
