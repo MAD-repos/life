@@ -622,3 +622,16 @@ test("another asker's second card into a held chat still throws, as before his t
     `${waiting.id} already waits to ask`
   );
 });
+
+test("preempt-stays-in-its-chat: his Send of an agent card withdraws only the cards read in that chat, never a card on the same matter in another chat", async () => {
+  const matter = "matter_00000000b404";
+  seedMatterEvents([matterOf(matter)]);
+  const now = new Date();
+  const other = "188@s.whatsapp.net";
+  const picked = await agentCard(now, "planner", other, matter);
+  const passed = await agentCard(now, "helper", other, matter);
+  const elsewhere = await agentCard(now, "scout", PHONE_JID, matter);
+  await answer(picked.id).done;
+  expect(of(passed.id)?.withdrawn).toMatchObject({ replacedBy: picked.id });
+  expect(of(elsewhere.id)?.state).not.toBe("withdrawn");
+});
