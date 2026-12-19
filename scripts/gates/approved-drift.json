@@ -1460,10 +1460,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v15\""],
+    "after": ["\"memory-matter-observer.v16\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions)."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved."
   },
   {
     "after": null,
