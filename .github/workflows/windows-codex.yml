@@ -88,11 +88,10 @@ jobs:
         env:
           LIFE_WINDOWS_LOCAL_SPEECH: "1"
         if: "!cancelled() && steps.dotnet.outcome == 'success'"
+        # bash, as the release builds it: Git's tools come first on its PATH (its GNU tar once broke the build there).
+        shell: bash
         run: |
-          if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
-            dotnet tool install -g vpk --version 1.2.161
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot install Velopack' }
-          }
+          command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
           bun scripts/packaging/windows.ts
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
