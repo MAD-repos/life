@@ -27,6 +27,8 @@ struct Spinner: View {
                     value: isMoving)
         }
         .onAppear { isMoving = true }
+        // Back at rest, unanimated, when it leaves: a row or tab that comes back starts the repeat again, never frozen.
+        .onDisappear { withTransaction(Transaction(animation: nil)) { isMoving = false } }
         .padding(Metrics.Spacing.hairlineGap).frame(width: size.rawValue, height: size.rawValue)
         .accessibilityElement().accessibilityLabel("In progress")
     }
