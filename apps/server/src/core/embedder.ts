@@ -61,8 +61,14 @@ const vectorsOf = (json: unknown) =>
  */
 export const EMBEDDER_URL = "http://127.0.0.1:47615";
 
-/** The embedder at `url` (llama.cpp's OpenAI-shaped `/v1/embeddings`; `EMBEDDER_URL` but in tests); it throws when the embedder is down. */
-export function embedderAt(url: string): Embedder {
+/** How long a query's one text may take: a search waits on it, and falls back to words alone past it. */
+const QUERY_TIMEOUT_MS = 5000;
+
+/** The embedder at `url` (llama.cpp's OpenAI-shaped `/v1/embeddings`; `EMBEDDER_URL` but in tests); it throws when the embedder is down or slow. */
+export function embedderAt(
+  url: string,
+  queryTimeoutMs = QUERY_TIMEOUT_MS
+): Embedder {
   return {
     embed: async (texts, as) => {
       const res = await fetch(new URL("/v1/embeddings", url), {
@@ -72,7 +78,7 @@ export function embedderAt(url: string): Embedder {
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(as === "query" ? queryTimeoutMs : 120_000),
       });
       if (!res.ok) {
         throw new Error(`the embedder answered ${res.status}`);

@@ -53,7 +53,8 @@ import { dueContext, dueOf } from "./read-open-items";
 // `bun life memory day <date>` and the connector's `read_day`: what happened that day (its episodes), what is due, its
 // units (recorded conversations among them), its key observations and what Life changed.
 
-const DAY_FACTS = 15;
+/** Key observations shown under one episode (or in none), the most important first; the rest are counted. */
+const EPISODE_FACTS = 10;
 
 /** An episode of `read_day`: where he was during it (a stay, when the voice server says) and its key facts (`readBy`). */
 export interface DayEpisode {
@@ -372,17 +373,28 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
     stays: args.stays,
   };
   return withIndex((db) => {
-    const facts = db
-      .query<IndexRow & { unit: string }, [string]>(
-        `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
-           order by o.importance desc, o.at`
-      )
-      .all(args.date)
-      .filter((f) => !isDeleted(f, deleted))
-      .slice(0, DAY_FACTS);
     const of = shownEpisode(args.byEpisode, new Set(args.episodes));
-    const observationsOf = (m: Episode | undefined): string[] =>
-      facts.filter((f) => of(f.unit) === m).map(observationLine);
+    const facts = Map.groupBy(
+      db
+        .query<IndexRow & { unit: string }, [string]>(
+          `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
+           order by o.importance desc, o.at`
+        )
+        .all(args.date)
+        .filter((f) => !isDeleted(f, deleted)),
+      (f) => of(f.unit)
+    );
+    const observationsOf = (m: Episode | undefined): string[] => {
+      const all = facts.get(m) ?? [];
+      return [
+        ...all.slice(0, EPISODE_FACTS).map(observationLine),
+        ...(all.length > EPISODE_FACTS
+          ? [
+              `(+${all.length - EPISODE_FACTS} more: \`search\` with \`from\` and \`to\` ${args.date})`,
+            ]
+          : []),
+      ];
+    };
     const units = db
       .query<UnitRow, [string]>(
         "select id, date, source, title, topics, importance from units where date = ? order by source, title"
@@ -405,7 +417,9 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
           : [`- Payments unknown: ${args.ofDays.error}`],
       refs: {
         episodes: args.episodes.map((e) => e.id),
-        facts: facts.map((f) => f.id),
+        facts: [...facts.values()].flatMap((all) =>
+          all.slice(0, EPISODE_FACTS).map((f) => f.id)
+        ),
         payments: args.ofDays.list.map((p) => p.payment.id),
         summaries: args.held.map(summaryRefOf),
       },

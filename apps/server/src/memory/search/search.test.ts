@@ -401,6 +401,19 @@ test("a search opens with his situation when it names no one, then others' lines
       `He argues with his father about the house. [${ep}]`,
       "",
     ]);
+    // One episode read for every situation, asking only what the parts shown cite.
+    const asked: string[][] = [];
+    await readSituations(
+      "what bothers me lately",
+      (cited) => {
+        asked.push(cited);
+        return live.filter((m) => cited.includes(m.id));
+      },
+      new Set([ep]),
+      true,
+      NO_EXTRA
+    );
+    expect(asked).toEqual([[ep]]);
   } finally {
     rmSync(situationPath(OWNER), { force: true });
     rmSync(situationPath(ANA), { force: true });

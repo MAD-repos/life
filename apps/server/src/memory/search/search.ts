@@ -17,7 +17,13 @@ import {
   readEpisodesOverlapping,
 } from "../index/memory-reads";
 import { situationBlock } from "../pages/situation-parts";
-import { readSituationNow, readSituationRefs } from "../pages/situation-reads";
+import type { StandingEpisodes } from "../pages/situation-reads";
+import {
+  citedOf,
+  readSituationParts,
+  readSituationRefs,
+  standingPartsOf,
+} from "../pages/situation-reads";
 import {
   currentSummaries,
   summaryLine,
@@ -435,7 +441,7 @@ export async function search(
         ]
       : []),
     ...(typeof summaries === "string" ? [summaries, ""] : []),
-    ...(found.length > 0 ? ["Observations and units:"] : []),
+    "Observations and units:",
     ...matchedLines(
       db,
       rankedIds(near.observations, candidates.observations.held),
@@ -461,7 +467,7 @@ export async function search(
  */
 export async function readSituations(
   words: string,
-  episodes: Parameters<typeof readSituationNow>[1],
+  episodes: StandingEpisodes | ((cited: string[]) => StandingEpisodes),
   shown: ReadonlySet<string>,
   isNow: boolean,
   extraSituationRefs: (ref: string) => readonly string[]
@@ -480,22 +486,31 @@ export async function readSituations(
     ref === OWNER
       ? `${readOwnerName()}'s situation`
       : `Situation with ${nameOf(ref)}`;
-  return [
-    ...whole.flatMap((ref) =>
-      situationBlock(
-        title(ref),
-        readSituationNow(ref, episodes, refOf, extraSituationRefs)
-      )
-    ),
+  // Each situation read once; of the others only the parts citing a shown episode, so one episode read serves all.
+  const blocks = [
+    ...whole.map((ref) => ({
+      parts: readSituationParts(ref),
+      ref,
+      title: title(ref),
+    })),
     ...refs
       .filter((ref) => !whole.includes(ref))
-      .flatMap((ref) =>
-        situationBlock(
-          `${title(ref)}, on the episodes below`,
-          readSituationNow(ref, episodes, refOf, extraSituationRefs).filter(
-            (p) => p.cites.some((id) => shown.has(id))
-          )
-        )
-      ),
-  ];
+      .map((ref) => ({
+        parts: readSituationParts(ref).filter((p) =>
+          p.cites.some((id) => shown.has(id))
+        ),
+        ref,
+        title: `${title(ref)}, on the episodes below`,
+      })),
+  ].filter((b) => b.parts.length > 0);
+  const standing =
+    typeof episodes === "function"
+      ? episodes(citedOf(blocks.flatMap((b) => b.parts)))
+      : episodes;
+  return blocks.flatMap((b) =>
+    situationBlock(
+      b.title,
+      standingPartsOf(b.ref, b.parts, standing, refOf, extraSituationRefs)
+    )
+  );
 }
