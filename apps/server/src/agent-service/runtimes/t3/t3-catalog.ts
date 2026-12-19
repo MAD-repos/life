@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+/** T3's selection wire shape, without provider aliases or Life defaults. */
+export const ModelSelection = z.strictObject({
+  instanceId: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u),
+  model: z.string().trim().min(1),
+  options: z.array(z.strictObject({
+    id: z.string().trim().min(1),
+    value: z.union([z.string().trim().min(1), z.boolean()]),
+  })).optional(),
+});
+export type ModelSelection = z.infer<typeof ModelSelection>;
+
+const Provider = z.object({
+  instanceId: z.string(),
+  driver: z.string(),
+  displayName: z.string(),
+  status: z.string(),
+  auth: z.object({ status: z.string() }).passthrough(),
+  models: z.array(z.object({ slug: z.string(), name: z.string() }).passthrough()),
+}).passthrough();
+const Config = z.object({ providers: z.array(Provider) }).passthrough();
+export type T3CatalogInstance = z.infer<typeof Provider>;
+
+/** Read fresh on each use: removed instances never survive in a Life-side cache. */
+export async function readT3Catalog(client: { config: () => Promise<unknown> }) {
+  const config = Config.parse(await client.config());
+  return config.providers.filter((p) =>
+    p.status === "ready" && p.auth.status === "authenticated"
+  );
+}
+
+/** Refuse before launch; no replacement instance or model is chosen. */
+export async function requireT3Selection(
+  client: { config: () => Promise<unknown> },
+  input: unknown
+): Promise<ModelSelection> {
+  const selection = ModelSelection.parse(input);
+  const instance = (await readT3Catalog(client)).find((p) => p.instanceId === selection.instanceId);
+  if (!instance) {
+    throw new Error(`T3 instance ${selection.instanceId} is unavailable or unauthenticated`);
+  }
+  if (!instance.models.some((m) => m.slug === selection.model)) {
+    throw new Error(`T3 instance ${selection.instanceId} does not offer model ${selection.model}`);
+  }
+  return selection;
+}
