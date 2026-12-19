@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { cached } from "../../core/cached";
 import { clock } from "../../core/clock";
 import type { Run } from "../../memory/runs/run-log";
 import { latestRuns, PROCESSING_RUNS } from "../../memory/runs/run-log";
@@ -11,10 +12,12 @@ import {
 import { processingSince } from "../../memory/store/memory-lock";
 import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
+import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { readBackup } from "../backups/backup";
 import { lastCopied } from "../processes/archive";
 import { readJobStatuses } from "../watcher/job-status";
 import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
+import { safe } from "./safe-read";
 
 // Life's status, for the status snapshot, the connector and `bun life status`: whether it works, how fresh its memory is
 // and what runs next, from the runs (memory/runs/run-log.ts), the archive's copies and the watcher's health.
@@ -61,7 +64,31 @@ const watcherStateOf = (
     : { state: "unknown" };
 };
 
+/**
+ * The phone's newest heartbeat as the voice server holds it (`/status/live`, under the snapshot's cache key): when it
+ * reported, the Pendant pages it still holds, and why speech may be late (`uploads`); null before any heartbeat, the
+ * error when the voice server can't be read. Data only: the reader judges it.
+ */
+async function phoneOf() {
+  const live = await cached("voice-server", 30_000, () =>
+    safe(readVoiceServerStatus)
+  );
+  if (!live.ok) {
+    return { error: live.error };
+  }
+  const beat = live.value.phoneHeartbeat;
+  return beat
+    ? {
+        backlog: beat.backlog ?? null,
+        observedAt: beat.observedAt ?? null,
+        uploads: beat.uploads ?? null,
+      }
+    : null;
+}
+
 export async function lifeStatus(now = clock()) {
+  // Started first: a slow voice server never holds up the local reads.
+  const phone = phoneOf();
   const health = readWatcherHealth();
   const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.
@@ -76,6 +103,7 @@ export async function lifeStatus(now = clock()) {
       archive: copiedByStore(),
       // The key keeps its name for the status reads' contract: the verdicts are the episodes step's since 18 Oct.
       lastTriage: lastOf(list, "memory.episodes").latest?.result ?? null,
+      phone: await phone,
       voiceOkAt: health?.lastOkAt ?? null,
     },
     consolidation: lastOf(list, "memory.pages"),

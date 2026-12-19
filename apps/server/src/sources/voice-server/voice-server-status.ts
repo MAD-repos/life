@@ -28,6 +28,18 @@ export const VoiceServerStatus = z.object({
       observedAt: looseString(),
       onCall: z.boolean().nullish(),
       timeZone: looseString(),
+      // Why speech may be late, as the phone reported it (counts and codes only): passed on as data, judged by the reader.
+      uploads: z
+        .object({
+          failedJobs: z.number().nullish(),
+          failing: z.boolean().nullish(),
+          heardThrough: looseString(),
+          heavyWorkAllowed: z.boolean().nullish(),
+          lastErrorStatus: z.number().nullish(),
+          storedThrough: looseString(),
+          unsentSeconds: z.number().nullish(),
+        })
+        .nullish(),
     })
     .nullish(),
 });
