@@ -269,7 +269,9 @@ async function preemptChatAfter(
   const preempted = await inOwnerRequestsTurn(() => {
     const still = readSubmittedRequestsByIds(ids, now, {
       includeOwnerComposedMessages: true,
-    }).filter((x) => isPending(x) || x.state === "held");
+    }).filter(
+      (x) => ids.includes(x.id) && (isPending(x) || x.state === "held")
+    );
     appendWithdrawals(
       still.map((x) =>
         withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
