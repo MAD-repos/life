@@ -465,7 +465,8 @@ function repeatProblemOf(
     | "withdrawn"
   >[],
   matter?: string,
-  matterNow?: MatterNow
+  matterNow?: MatterNow,
+  isAwaitedNews = false
 ) {
   const isSame = (d: Pick<SubmittedRequestForOwner, "matter" | "subject">) =>
     (ask.subject !== undefined &&
@@ -516,8 +517,9 @@ function repeatProblemOf(
       ? "he dropped a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading)"
       : "he dropped a card on this subject: ask again only with `changed`, what changed (a deadline, a condition, an option, the message)";
   }
+  // News his own wait asked for (`isAwaitedNews`) is a change for his silence, never for his Drop or Take-over.
   return (
-    !isRedraftOf(ask.changed) &&
+    !(isRedraftOf(ask.changed) || isAwaitedNews) &&
     earlier.some((d) => isSilence(d) && isSame(d) && isUnchanged(d)) &&
     (sources
       ? "he never answered a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading), or as the redraft he asked for (`changed`: `edit:words`)"
@@ -634,7 +636,7 @@ export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { matter?: string; chat?: string }
+  on: { matter?: string; chat?: string; isAwaitedNews?: boolean }
 ) {
   const matter = on.matter
     ? readMatterById(readMergedInto()(on.matter))
@@ -648,7 +650,13 @@ export function agentRequestOf(
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
-      repeatProblemOf(ask, earlier, on.matter, matter ?? undefined),
+      repeatProblemOf(
+        ask,
+        earlier,
+        on.matter,
+        matter ?? undefined,
+        on.isAwaitedNews
+      ),
     sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
   };
 }

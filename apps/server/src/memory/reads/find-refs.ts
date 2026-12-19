@@ -471,7 +471,11 @@ export async function readRefsProblem(
     // biome-ignore lint/performance/noAwaitInLoops: stops at the first dead ref
     const found = "error" in ref ? miss(ref.error) : await findRef(ref, reads);
     if (!found.found) {
-      return `${named(id)} opens nothing (${found.why}): ${what} is a ref \`fetch\` opens`;
+      // A place or an arrival has no ref of its own: say where and when in words.
+      const place = id.startsWith("places:")
+        ? "; a place or an arrival has none: name it and its time in words and link its matter"
+        : "";
+      return `${named(id)} opens nothing (${found.why}): ${what} is a ref \`fetch\` opens${place}`;
     }
   }
   return undefined;

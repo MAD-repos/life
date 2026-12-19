@@ -7,6 +7,7 @@ import {
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { isAwaitedNewsTurnOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
@@ -232,6 +233,11 @@ export async function submitAgentRequest(
   // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
+  // The news his own wait on this matter asked for, handed to this turn: no re-ask of a card he left unanswered.
+  const isAwaitedNews =
+    matter !== undefined &&
+    home.id === s.id &&
+    isAwaitedNewsTurnOf(db, s, openTurn(db, id));
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
@@ -244,7 +250,7 @@ export async function submitAgentRequest(
             isDroppedOf(d) ||
             isTakenOverOf(d)
         ),
-      { matter, chat }
+      { matter, chat, isAwaitedNews }
     );
     if (problem) {
       throw new Error(`Not done: ${problem}.`);
