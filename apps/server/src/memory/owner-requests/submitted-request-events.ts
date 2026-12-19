@@ -261,6 +261,16 @@ export const AnswerWithdrawn = z
     unsent: optionalNonemptyText,
   })
   .strict();
+/** His Undo of a send of several messages that stopped partway (`undoAnswer`, host): every message Life deleted for everyone so far, so a retry deletes only the rest. The latest stands. */
+export const PartsDeleted = z
+  .object({
+    at: isoDateTime,
+    deleted: z.array(z.string().min(1)).min(1),
+    id: SubmittedRequestId,
+    kind: z.literal("parts-deleted"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /**
  * His ask to change a card's draft (`askRevision`, his "Change something…"): his words to its asker, who answers with a
  * card that `revises` it, in its place. The latest stands; the card stays open meanwhile.
@@ -314,6 +324,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   DoneSeen,
   Delivered,
   AnswerWithdrawn,
+  PartsDeleted,
   Rated,
   RevisionAsked,
   DraftEdited,
@@ -420,6 +431,8 @@ export type SubmittedRequestForOwner = Omit<
   replaces?: string;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
+  /** The messages of its send his Undo deleted before it stopped (`parts-deleted`). */
+  partsDeleted?: z.infer<typeof PartsDeleted>;
   /** His standing answer's send began: its turn in its chat came (`send-started`). */
   sendStarted?: z.infer<typeof SendStarted>;
   state: SubmittedRequestState;

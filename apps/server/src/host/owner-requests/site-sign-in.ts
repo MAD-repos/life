@@ -94,13 +94,26 @@ const ENTER_KEY = 13;
 const DEBUG_OUT_FD = 3;
 const DEBUG_IN_FD = 4;
 
+/**
+ * A one-use code field's name or id, in lower case with its camelCase split (`WORDS`): `code` alone, a one-time,
+ * otp, totp, 2fa or mfa word, or a code of a verification, sign-in, sms or email; never `zipcode` or `promo_code`.
+ */
+const CODE_FIELD =
+  /^code$|one.?time|(^|[^a-z0-9])(otp|totp|2fa|mfa)([^a-z0-9]|$)|(verif[a-z]*|auth|sms|email|login|signin|security)[^a-z0-9]?code/;
+/** `n`'s words for `CODE_FIELD`, in the page's script. */
+const WORDS = 'n.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()';
+
+/** Whether a field named `name` (or with that id) asks a one-use code: `READ_PAGE`'s test, for tests. */
+const isCodeFieldNameOf = (name: string): boolean =>
+  CODE_FIELD.test(name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase());
+
 /** Where the page stands, read by a script that returns booleans and a url only: never a field's value. */
 const READ_PAGE = `(() => {
   const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
   const inputs = [...document.querySelectorAll("input")].filter(shown);
   for (const e of document.querySelectorAll("[data-life-fill]")) e.removeAttribute("data-life-fill");
   const password = inputs.find((e) => e.type === "password");
-  const code = inputs.find((e) => e.autocomplete === "one-time-code" || /otp|2fa|totp|one.?time|verification|code/i.test(e.name + " " + e.id) && e.type !== "password" && e.type !== "hidden");
+  const code = inputs.find((e) => e.autocomplete === "one-time-code" || [e.name, e.id].some((n) => ${CODE_FIELD}.test(${WORDS})) && e.type !== "password" && e.type !== "hidden");
   const user = inputs.find((e) => ["username", "email"].includes(e.autocomplete) || e.type === "email") ?? inputs.find((e) => (e.type === "text" || e.type === "tel") && e !== code && (!password || e.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING));
   if (password) password.setAttribute("data-life-fill", "password");
   if (code && !password) code.setAttribute("data-life-fill", "code");
@@ -795,4 +808,4 @@ const signInOnSite = async ({
 };
 
 export type { SiteSession, SiteSignInResult };
-export { signInOnSite };
+export { isCodeFieldNameOf, signInOnSite };

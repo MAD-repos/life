@@ -546,6 +546,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "OwnerRequestLine",
   },
   {
+    kind: "parts-deleted",
+    line: '{"at":"2026-10-09T10:00:00.000Z","deleted":["whatsapp:155/2"],"id":"dec_0123456789ab","kind":"parts-deleted","schemaVersion":3}',
+    schema: "OwnerRequestLine",
+  },
+  {
     kind: "rated",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"rated","schemaVersion":3,"mark":"good"}',
     schema: "OwnerRequestLine",

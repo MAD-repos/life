@@ -300,17 +300,17 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   expect(unsendLineOf(d, at, clock(), [base])).toBeUndefined();
   const old = new Date(clock().getTime() - 120_000).toISOString();
   expect(unsendLineOf(d, old, clock(), [deleting])).toBeUndefined();
-  await expect(unsendDraft(d, ["ev1"], old, [deleting])).rejects.toThrow(
-    "not deleted"
-  );
-  await expect(unsendDraft(d, ["ev1"], at, [base])).rejects.toThrow(
-    "not deleted"
-  );
+  await expect(
+    unsendDraft(d, { eventIds: ["ev1"], sentAt: old }, [deleting])
+  ).rejects.toThrow("not deleted");
+  await expect(
+    unsendDraft(d, { eventIds: ["ev1"], sentAt: at }, [base])
+  ).rejects.toThrow("not deleted");
   expect(deleted).toEqual([]);
-  await unsendDraft(d, ["ev1"], at, [deleting]);
+  await unsendDraft(d, { eventIds: ["ev1"], sentAt: at }, [deleting]);
   expect(deleted).toEqual(["ev1"]);
   // A draft sent as several messages: each deleted, the last first.
-  await unsendDraft(d, ["ev2", "ev3"], at, [deleting]);
+  await unsendDraft(d, { eventIds: ["ev2", "ev3"], sentAt: at }, [deleting]);
   expect(deleted).toEqual(["ev1", "ev3", "ev2"]);
   // A delete failing partway says how many parts went: the first, the card's message, stays.
   const partly = {
@@ -323,7 +323,30 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
           : Promise.resolve(),
     } as SendPath,
   } as Descriptor;
-  await expect(unsendDraft(d, ["ev4", "ev5"], at, [partly])).rejects.toThrow(
-    "not deleted: too old (1 of its 2 parts were deleted)"
+  const recorded: string[][] = [];
+  const parts = {
+    eventIds: ["ev4", "ev5", "ev6"],
+    onPartial: async (ids: string[]) => {
+      recorded.push(ids);
+    },
+    sentAt: at,
+  };
+  await expect(unsendDraft(d, parts, [partly])).rejects.toThrow(
+    "not deleted: too old (2 of its 3 parts were deleted)"
   );
+  // Every part deleted so far is handed back to be recorded, and a retry deletes only what is left.
+  expect(recorded).toEqual([["ev6", "ev5"]]);
+  const retried: string[] = [];
+  const again = {
+    ...deleting,
+    send: {
+      ...deleting.send,
+      unsend: (_chat: string, id: string) => {
+        retried.push(id);
+        return Promise.resolve();
+      },
+    } as SendPath,
+  } as Descriptor;
+  await unsendDraft(d, { ...parts, deleted: recorded[0] }, [again]);
+  expect(retried).toEqual(["ev4"]);
 });

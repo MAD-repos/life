@@ -59,6 +59,7 @@ export const voidedBy = (
     // The event his Undo removed is no outcome any more: a later `adds` writes again.
     ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
     answer: undefined,
+    partsDeleted: undefined,
     send: undefined,
     sendStarted: undefined,
     voided: [
@@ -125,6 +126,7 @@ const FIELD_OF = {
   added: "added",
   delivered: "delivered",
   kept: "kept",
+  "parts-deleted": "partsDeleted",
   ran: "ran",
   rated: "rated",
   "revision-asked": "revision",
@@ -132,7 +134,12 @@ const FIELD_OF = {
   "send-started": "sendStarted",
   withdrawn: "withdrawn",
 } as const;
-const LATEST = new Set(["delivered", "rated", "revision-asked"]);
+const LATEST = new Set([
+  "delivered",
+  "parts-deleted",
+  "rated",
+  "revision-asked",
+]);
 
 /** `d` with its line `l` read: the first answer, withdrawal and end stand; a `not sent:` outcome voids the answer. */
 function withLine(

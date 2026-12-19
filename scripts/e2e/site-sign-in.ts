@@ -80,7 +80,8 @@ const codeFormOf = (action: string): string =>
 const CODE_FORM = codeFormOf("/code");
 const EMAIL_STEP = `<form method="post" action="/email"><input name="email" type="email" autocomplete="username"><button>Next</button></form>`;
 const PASSWORD_STEP = `<form method="post" action="/pw"><input name="pw" type="password"><button>Go</button></form>`;
-const INVOICES = "<p>Invoices</p>";
+// A signed-in page with a field whose name holds "code" but asks none (the 19 Dec 2026 audit): still signed in.
+const INVOICES = `<p>Invoices</p><form><input name="zipcode" type="text"></form>`;
 const SLOW_MS = 1500;
 const HUGE_BYTES = 11 * 1024 * 1024;
 const SERVER_ERROR = 500;

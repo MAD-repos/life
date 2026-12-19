@@ -194,16 +194,14 @@ test("unsend-only-his-own: his own message, confirmed, within the chat's window;
   await expect(
     unsendDraft(
       { ...card, onMessage: id("2"), reaction: "👍" },
-      ["$r"],
-      NOW.toISOString(),
+      { eventIds: ["$r"], sentAt: NOW.toISOString() },
       sources
     )
   ).rejects.toThrow("Not undone: remove the reaction from its message.");
   await expect(
     unsendDraft(
       { ...card, replacesMessage: id("3"), text: "Fixed" },
-      [id("3")],
-      NOW.toISOString(),
+      { eventIds: [id("3")], sentAt: NOW.toISOString() },
       sources
     )
   ).rejects.toThrow("Not undone: edit the message again.");

@@ -42,11 +42,26 @@ export function unsendLineOf(
     : undefined;
 }
 
-/** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
+/**
+ * Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows
+ * it now counted from `sentAt`, its first part's send (`unsendLineOf`); the last part first, so a failure leaves the
+ * first one, the card's message. Parts in `deleted` (an earlier Undo's) are skipped. Resolves once its network confirmed
+ * each; on a failure after some went, `onPartial` gets every part deleted so far (`deleted` included), then it throws
+ * `not deleted: …`.
+ */
 export async function unsendDraft(
   draft: StoredDraft,
-  eventIds: readonly string[],
-  sentAt: string,
+  {
+    deleted = [],
+    eventIds,
+    onPartial,
+    sentAt,
+  }: {
+    deleted?: readonly string[];
+    eventIds: readonly string[];
+    onPartial?: (deleted: string[]) => Promise<unknown>;
+    sentAt: string;
+  },
   sources = enabledSources()
 ) {
   refuseOutwardInCopy("a delete of a sent message");
@@ -59,15 +74,22 @@ export async function unsendDraft(
   if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
     throw notDeleted("this chat allows no delete now");
   }
-  for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
+  const gone = eventIds.filter((id) => deleted.includes(id));
+  for (const eventId of eventIds.toReversed()) {
+    if (gone.includes(eventId)) {
+      continue;
+    }
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
-    await path.unsend(chat, eventId).catch((e: Error) => {
+    await path.unsend(chat, eventId).catch(async (e: Error) => {
       const why = refusalWordsOf(e, "not_deleted");
-      const done = eventIds.length - 1 - i;
+      if (gone.length > 0) {
+        await onPartial?.(gone);
+      }
       throw notDeleted(
-        `${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
+        `${why}${gone.length > 0 ? ` (${gone.length} of its ${eventIds.length} parts were deleted)` : ""}`
       );
     });
+    gone.push(eventId);
     log("draft.send", {
       channel: draft.channel,
       id: eventId,

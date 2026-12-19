@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
@@ -16,6 +17,7 @@ import {
   AnswerWithdrawn,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
+  PartsDeleted,
   Rated,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
@@ -135,6 +137,24 @@ export function withdrawAnswer(
     return line;
   });
 }
+
+/** Records the messages `deleted` of card `id`'s send his Undo deleted before it stopped (`parts-deleted`): a retry skips them. */
+export const recordPartsDeleted = (
+  id: string,
+  deleted: readonly string[],
+  now = clock()
+) =>
+  inOwnerRequestsTurn(() => {
+    const line: z.infer<typeof PartsDeleted> = {
+      at: now.toISOString(),
+      deleted: [...deleted],
+      id,
+      kind: "parts-deleted",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    };
+    appendJsonl(OWNER_REQUESTS, PartsDeleted, [line]);
+    return line;
+  });
 
 /** `withdrawAnswer`'s read, checks and line, in its turn. */
 function withdrawAnswerInTurn(
