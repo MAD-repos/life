@@ -145,3 +145,39 @@ test("a stream the server ends is heard as ended and not followed again", async 
   expect(heard).toEqual(["ended"]);
   c.close();
 });
+
+test("a project Life makes gets Life's icon, on a kept project too, and a refused icon fails nothing", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const f = fakeServer();
+  const c = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url: string, init?: { body?: string }) => {
+        if (!url.endsWith("/api/projects/mutate")) {
+          return f.deps.fetch(url);
+        }
+        const body = z
+          .record(z.string(), z.unknown())
+          .parse(JSON.parse(init?.body ?? "{}"));
+        bodies.push(body);
+        // The project exists already, and T3 refuses the icon.
+        return Promise.resolve(
+          new Response(
+            body.type === "project.create" ? "invalid_command" : "no",
+            { status: 400 }
+          )
+        );
+      },
+    }
+  );
+  await c.createProject("life-1", "Life · a", "/tmp/a");
+  expect(bodies.map((b) => b.type)).toEqual([
+    "project.create",
+    "project.update",
+  ]);
+  expect(bodies[1]).toMatchObject({
+    projectIcon: { color: "violet", kind: "lucide", name: "bot" },
+    projectId: "life-1",
+  });
+});
