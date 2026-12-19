@@ -189,17 +189,6 @@ export const Added = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
-/** What his answer's `runs` option started (`runApifyByHisWord`): the Apify run (`runId`), or `error` when it failed or never finished. Written once, never retried. */
-export const Ran = z
-  .object({
-    at: isoDateTime,
-    error: optionalNonemptyText,
-    id: SubmittedRequestId,
-    kind: z.literal("ran"),
-    runId: optionalNonemptyText,
-    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
-  })
-  .strict();
 /** What his answer's `ends` option closed (`endByHisWord`): `error` when it failed, or never finished. */
 export const Ended = z
   .object({
@@ -320,7 +309,6 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   SendStarted,
   Ended,
   Added,
-  Ran,
   DoneSeen,
   Delivered,
   AnswerWithdrawn,
@@ -379,7 +367,6 @@ export type SendFailed = z.infer<typeof SendFailed>;
 type Send = z.infer<typeof Sent> | SendFailed;
 export type Ended = z.infer<typeof Ended>;
 export type Added = z.infer<typeof Added>;
-export type Ran = z.infer<typeof Ran>;
 export type DoneSeen = z.infer<typeof DoneSeen>;
 export type Delivered = z.infer<typeof Delivered>;
 export type AnswerWithdrawn = z.infer<typeof AnswerWithdrawn>;
@@ -413,8 +400,6 @@ export type SubmittedRequestForOwner = Omit<
   end?: Ended;
   /** The holder's keep, while this card waits on its card. */
   kept?: z.infer<typeof Kept>;
-  /** His answer's `runs` outcome (`ran`). */
-  ran?: Ran;
   /** His latest mark on it. */
   rated?: z.infer<typeof Rated>;
   /** Life's last words, once he edited the draft by hand (`draft-edited`): `draft` is then his. */

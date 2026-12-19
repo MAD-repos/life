@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 // A card's parts, drawn by its one body (`RequestCard`) in the app and the expanded notification: sentences, quoted
-// messages, need rows, amounts, the payee's QR code, calendar events, paid runs and the plan's sentence. Not Life's
+// messages, need rows, amounts, the payee's QR code, calendar events and the plan's sentence. Not Life's
 // answer blocks: those are the app's `DesignSystem/*Block.swift`.
 
 /// Lays views out left to right, starting a new line when the next one doesn't fit (words, chips).
@@ -69,8 +69,6 @@ extension String {
 /// The payee's QR the phone draws: the code large on white, the amount, and where it came from.
 
 /// An event as its slot: the title and when, where, and its reminders as pills.
-
-/// A paid run's estimate and its cap, as Life words them.
 
 /// A plan as one sentence: Life's steps in the first person, his own named as his (owner's pick: planned steps C v2).
 /// Rendered as plain text so agent-supplied step text can never inject arbitrary-scheme Markdown links.

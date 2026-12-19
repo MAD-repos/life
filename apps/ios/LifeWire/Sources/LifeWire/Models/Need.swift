@@ -8,7 +8,7 @@ extension RequestForOwner {
     /// the read.
     public struct Need: Decodable, Sendable, Equatable {
         public enum Kind: String, UnknownTolerant, Sendable {
-            case access, account, amount, apify, signin, app, event, link, place, text, qr
+            case access, account, amount, signin, app, event, link, place, text, qr
             case unknown
         }
 
@@ -190,9 +190,8 @@ extension RequestForOwner {
                         signInSite.map { NeedRow(glyph: .link, text: $0) },
                         account.map { NeedRow(glyph: .person, text: $0) },
                     ].compactMap(\.self)
-            // An Apify run (Life's line: what, by which actor, its estimate, cap and input); a code's line without its text;
-            // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
-            case .access, .apify, .qr, .unknown: rows = []
+            // A code's line without its text; an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
+            case .access, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }

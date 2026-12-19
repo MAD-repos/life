@@ -79,8 +79,6 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let outgoing: Bool?
         /// His pick of it alone writes the card's `event` need into his calendar, once (`adds`, "Add to calendar").
         public let adds: Bool?
-        /// His pick of it alone starts the card's Apify run, once (`runs`, "Run it").
-        public let runs: Bool?
         /// His pick of it alone is his word that he did the step: Life looks for it done (`looks`, "I've paid").
         public let looks: Bool?
         /// A sign-in card's one option: his card's own sign-in form answers it once the site shows him signed in
@@ -791,11 +789,10 @@ extension RequestForOwner {
     /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
     public func linkKind(for ref: String) -> String? { lifeLinks?.first { $0.ref == ref }?.kind.rawValue }
 
-    /// One muted line on what a tap leads to (calendar add, paid run, or payment verification including a `maybe`
+    /// One muted line on what a tap leads to (calendar add or payment verification including a `maybe`
     /// candidate transfer); shared by the app and expanded notifications.
     public var needsFoot: String? {
         if options.contains(where: { $0.adds == true }) { return "Add: it goes in your calendar with these reminders." }
-        if options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
         if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
             return "I watch your bank and close this when the transfer shows."

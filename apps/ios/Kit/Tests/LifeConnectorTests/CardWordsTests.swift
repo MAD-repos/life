@@ -62,14 +62,12 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     let needs =
         #","needs":[{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7"},"#
         + #"{"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"},"#
-        + #"{"kind":"apify","line":"Apify: 20 clinics"},"#
         + #"{"kind":"link","line":"pay.example.com","url":"https://pay.example.com/i/1"}]"#
     let parts = try card("agent question", needs).needParts
-    #expect(parts.count == 4)
-    guard parts.count == 4 else { return }
-    #expect(parts[0] == .spend("Apify: 20 clinics"))
-    if case .link(let need) = parts[1] { #expect(need.kind == .link) } else { Issue.record("\(parts[1])") }
-    if case .amount(let row) = parts[2] { #expect(row.text == "4,500 THB") } else { Issue.record("\(parts[2])") }
+    #expect(parts.count == 3)
+    guard parts.count == 3 else { return }
+    if case .link(let need) = parts[0] { #expect(need.kind == .link) } else { Issue.record("\(parts[0])") }
+    if case .amount(let row) = parts[1] { #expect(row.text == "4,500 THB") } else { Issue.record("\(parts[1])") }
     let reference = NeedRow(glyph: .note, text: "Reference: R-7", action: .copy("R-7", label: "Copy Reference"))
-    #expect(parts[3] == .rows([reference]))
+    #expect(parts[2] == .rows([reference]))
 }

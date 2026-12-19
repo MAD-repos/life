@@ -52,6 +52,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     reason:
       "The agent tool server's paths and wire types, shared by the agent tool server and the runtimes' bridges; pure and importing nothing, so it sits in core below both.",
   },
+  "apps/server/src/core/env-secret": {
+    layer: "sources",
+    reason:
+      "The one reader of capture secrets from the environment: capture sources may not read process.env themselves (capture-no-capture-env), so it stays in core with only the voice server's call left.",
+  },
   "apps/server/src/core/helper-environment": {
     layer: "host",
     reason:
@@ -265,7 +270,6 @@ test("a core helper with importers in only one production layer has a recorded r
 
 const CAPTURE_ENV_DIRS = [
   `${ROOT}sources/`,
-  `${ROOT}apify/`,
   `${ROOT}todo-list/`,
   `${ROOT}payments/`,
 ];
@@ -349,12 +353,12 @@ test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phon
 });
 
 test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
-  expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
+  expect(envReadsOf(nodesOf("const k = process.env.VOICE_TOKEN;")).length).toBe(
     1
   );
   expect(envReadsOf(nodesOf("const k = Bun.env.VOICE_TOKEN;")).length).toBe(1);
   expect(
-    envReadsOf(nodesOf("// process.env.X\nconst k = envSecret('APIFY_TOKEN');"))
+    envReadsOf(nodesOf("// process.env.X\nconst k = envSecret('VOICE_TOKEN');"))
       .length
   ).toBe(0);
   const found = sources

@@ -1,6 +1,6 @@
 {
   "const:DESK_AGENT": "const:AGENT_SERVICE_ID",
-  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v10.md",
+  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v11.md",
   "prompt:prompts/first-turn.v2.md": "prompt:prompts/first-turn.v6.md",
   "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v14.md",
   "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v3.md",
@@ -52,7 +52,6 @@
   "refusal:Not done: ${id} is in no contest with a decision of ${s.id}.": "refusal:Not done: ${id} is not in a contest with a request from assignment ${s.id}.",
   "refusal:Not done: ${keep} waits on no decision of ${s.id}.": "refusal:Not done: ${keep} is not waiting on a request from assignment ${s.id}.",
   "refusal:Not done: ${merging} is no decision of ${home.id}.": "refusal:Not done: ${merging} is not a request from assignment ${home.id}.",
-  "refusal:Not done: ${card} is no decision of yours.": "refusal:Not done: ${card} is not one of your requests.",
   "const:DISMISSABLE_DECISIONS": "const:DISMISSIBLE_OWNER_REQUESTS",
   "const:DECISION_ANSWERED": "const:OWNER_REQUEST_ANSWERED",
   "const:DECISION_LAPSED": "const:OWNER_REQUEST_LAPSED",

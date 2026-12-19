@@ -1,15 +1,10 @@
 import type { z } from "zod";
 import { MIN } from "../../core/clock";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
-import { apifyRunOf, eventOf } from "../asks/needs";
+import { eventOf } from "../asks/needs";
 import { CHANGED_DRAFT, chatKeyOf, isPending } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
-import {
-  ADD_LIMIT_MS,
-  addNeverEndedOf,
-  RUN_LIMIT_MS,
-  ranNeverEndedOf,
-} from "./owner-request-add";
+import { ADD_LIMIT_MS, addNeverEndedOf } from "./owner-request-add";
 import { deliveryOf } from "./owner-request-delivery";
 import type { CardAct, SubmittedRequestFold } from "./owner-request-store";
 import { readSubmittedRequestEventsSinceSeq } from "./owner-request-store";
@@ -127,7 +122,6 @@ const FIELD_OF = {
   delivered: "delivered",
   kept: "kept",
   "parts-deleted": "partsDeleted",
-  ran: "ran",
   rated: "rated",
   "revision-asked": "revision",
   // His standing answer's: a voided answer clears it (`voidedBy`), so the next answer's is kept.
@@ -382,7 +376,7 @@ export const isSendingOf = (d: SubmittedRequestForOwner): boolean =>
 export const isActiveReply = (d: SubmittedRequestForOwner): boolean =>
   isPending(d) || d.state === "held" || isSendingOf(d);
 
-/** The acts his answer to `d` did outside Life: a message sent, a calendar event added, an Apify run. */
+/** The acts his answer to `d` did outside Life: a message sent, a calendar event added. */
 export const cardActsOf = (
   d: Omit<SubmittedRequestForOwner, "state">
 ): CardAct[] =>
@@ -393,9 +387,6 @@ export const cardActsOf = (
           : []),
         ...(d.added && !d.added.error
           ? [{ act: "added" as const, at: d.added.at }]
-          : []),
-        ...(d.ran && !d.ran.error
-          ? [{ act: "ran" as const, at: d.ran.at }]
           : []),
       ]
     : [];
@@ -495,9 +486,9 @@ export const askerStateOf = (
   now: Date
 ): SubmittedRequestState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
-export type Act = "add" | "end" | "look" | "run" | "send";
+export type Act = "add" | "end" | "look" | "send";
 
-/** What an option does when he picks it alone with no words: Life's read-time draft options (`takesOver` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, `run`, or nothing. */
+/** What an option does when he picks it alone with no words: Life's read-time draft options (`takesOver` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, or nothing. */
 export const actOfOption = (
   d: Pick<
     SubmittedRequestForOwner,
@@ -519,9 +510,6 @@ export const actOfOption = (
   }
   if (o?.adds && eventOf(d.needs)) {
     return "add";
-  }
-  if (o?.runs && apifyRunOf(d.needs)) {
-    return "run";
   }
   if (o?.outgoing && isSendable(d.draft)) {
     return "send";
@@ -567,17 +555,13 @@ export const actDueOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
 
 /** The outcome of his answer's act, as stored: the send's, the look's, or the end's. */
 export const actOutcomeOf = (
-  d: Pick<
-    SubmittedRequestForOwner,
-    "added" | "doneSeen" | "end" | "ran" | "send"
-  >,
+  d: Pick<SubmittedRequestForOwner, "added" | "doneSeen" | "end" | "send">,
   act: Act
 ) =>
   ({
     add: d.added,
     end: d.end,
     look: d.doneSeen,
-    run: d.ran,
     send: d.send,
   })[act];
 
@@ -657,7 +641,6 @@ export function actEndsAtOf(
     add: ADD_LIMIT_MS,
     end: END_LIMIT_MS,
     look: LOOK_LIMIT_MS,
-    run: RUN_LIMIT_MS,
     send: sendLimitMs(d.draft),
   };
   const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
@@ -712,9 +695,6 @@ export function withOutcomeOf(
   }
   if (act === "add") {
     return { ...d, added: addNeverEndedOf(d, line.at) };
-  }
-  if (act === "run") {
-    return { ...d, ran: ranNeverEndedOf(d, line.at) };
   }
   return act === "send"
     ? { ...d, send: sendNeverEndedOf(d.id, line.at) }

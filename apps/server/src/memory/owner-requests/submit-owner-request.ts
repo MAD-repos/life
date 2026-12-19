@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { capOf, readActorPrice } from "../../apify/backend";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
@@ -8,7 +7,7 @@ import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
-import { apifyRunOf, signInNeedOf } from "../asks/needs";
+import { signInNeedOf } from "../asks/needs";
 import {
   isAwaitingHisWord,
   matterOfSteps,
@@ -253,19 +252,6 @@ const askedDraftRefusalOf = (
     ? "Not asked: no `seenUpTo`: a new message names the newest one his phone showed."
     : undefined);
 
-/** Refuses an `apify` card at ask time when its actor isn't pay-per-event or `maxUsd` is below the actor's `minimalCapUsd`. */
-const checkApifyNeedCap = async (ask: z.infer<typeof Ask>): Promise<void> => {
-  const need = apifyRunOf(ask.needs);
-  if (!need) {
-    return;
-  }
-  try {
-    capOf(await readActorPrice(need.actor), need.maxUsd);
-  } catch (error) {
-    throw notDone(error instanceof Error ? error.message : String(error));
-  }
-};
-
 /**
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
  * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
@@ -380,7 +366,6 @@ async function submitRequestForOwner(
   }: Partial<Held> = {}
 ) {
   const ask = parseAsk(request, now, { alsoRefuses, typed, seenUpTo });
-  await checkApifyNeedCap(ask);
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();

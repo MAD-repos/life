@@ -11,7 +11,7 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { afterAnswer } from "./answer-undo";
 
-// What his pick of an `adds` or `runs` option and his mark on a card write: made-up ids throughout.
+// What his pick of an `adds` option and his mark on a card write: made-up ids throughout.
 let listed: ReturnType<typeof spyOn>;
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
@@ -53,8 +53,8 @@ const call = (ref: string, options: string[], answerKey: string) =>
     }
   );
 
-/** A card whose one option does something beyond his answer (`adds`, `runs`): the proof holds its outcome line. */
-const doing = (flag: "adds" | "runs", need: object) =>
+/** A card whose one option does something beyond his answer (`adds`): the proof holds its outcome line. */
+const doing = (flag: "adds", need: object) =>
   submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
@@ -92,36 +92,6 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
   setSettings({ appointmentsCalendar: null });
   expect(JSON.stringify(r.done)).toContain('"kind":"added"');
   expectWire("answer_request_for_owner_added", r, true);
-});
-
-test("his `runs` pick starts the run once: the proof holds the ran line", async () => {
-  const apifyBackend = await import("../../apify/backend");
-  using _token = spyOn(apifyBackend, "apifyToken").mockReturnValue(
-    "made-up-token"
-  );
-  using price = spyOn(apifyBackend, "readActorPrice").mockResolvedValue({
-    capped: true,
-    minimalCapUsd: 0.1,
-    model: "PAY_PER_EVENT",
-    prices: [{ name: "place-scraped", title: "Scraped place", usd: 0.004 }],
-  });
-  expect(price).toBeDefined();
-  const run = spyOn(
-    await import("./owner-request-apify-run"),
-    "runApifyByHisWord"
-  ).mockResolvedValue("run_made_up");
-  const { id } = await doing("runs", {
-    actor: "made/up-actor",
-    estimateUsd: 0.1,
-    input: { query: "clinics" },
-    kind: "apify",
-    maxUsd: 0.5,
-    what: "20 clinics",
-  });
-  const r = await call(id, ["go"], "tap-run");
-  run.mockRestore();
-  expect(JSON.stringify(r.done)).toContain('"kind":"ran"');
-  expectWire("answer_request_for_owner_ran", r, true);
 });
 
 test("his mark on an answered card is one rated line", async () => {

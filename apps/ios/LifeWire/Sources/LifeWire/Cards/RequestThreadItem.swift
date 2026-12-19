@@ -52,9 +52,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public let sent: Sent?
         public let undo: Undo?
         public let withdrawn: Withdrawn?
-        /// What his answer's `adds` and `runs` options made, kept on the closed card so a reopened page still says it.
+        /// What his answer's `adds` option made, kept on the closed card so a reopened page still says it.
         public let added: AnswerResult.Outcome?
-        public let ran: AnswerResult.Outcome?
     }
 
     public let ref: String
@@ -122,7 +121,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil, ran: nil)
+                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.

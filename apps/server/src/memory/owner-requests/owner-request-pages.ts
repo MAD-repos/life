@@ -23,7 +23,7 @@ export const OWNER_REQUEST_SELF_CHECK = briefText(
 );
 
 /** The card's rules in words, for every tool that asks one (the connector's `submit_request_for_owner`, the agent tool server's). */
-export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v5", [], {
+export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v6", [], {
   changes: CHANGES.filter((c) => c !== "edit:hand").join(", "),
   doneSeenBy: DONE_SEEN_BY.map((b) => `\`${b}\``).join(", "),
   needKinds: NEED_KINDS_LINE,
@@ -39,9 +39,9 @@ export const readRequestRules = () =>
 export const RECIPIENT_RULE =
   "when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chat_history` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else";
 
-/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v7.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`; and `push`, its own prompt). */
+/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v8.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`; and `push`, its own prompt). */
 const PAGES: Record<string, string> = Object.fromEntries([
-  ...briefText("ask-pages.v7", [], {
+  ...briefText("ask-pages.v8", [], {
     answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", "),
     lifeActIcons: LIFE_ACT_ICONS.join(", "),
     owner: "{{owner}}",

@@ -6,7 +6,7 @@ extension ActionState where Proof == ActionProof {
         switch self {
         case .failed(let failure, _): return (failure.reason, false)
         case .succeeded(.answered(let result), _):
-            if let error = result.changed?.ended?.error ?? result.changed?.added?.error ?? result.changed?.ran?.error {
+            if let error = result.changed?.ended?.error ?? result.changed?.added?.error {
                 return ("Your answer was recorded. \(error)", false)
             }
             return (result.changed?.askAgainLine() ?? label, true)
@@ -41,7 +41,7 @@ extension ActionState where Proof == ActionProof {
             let word =
                 switch outcome.state {
                 case .settled: "Done"
-                case .running, .looking: "Under way"
+                case .looking: "Under way"
                 case .waitingOnSomeone: "Still open"
                 case .later: request.options == [OwnerRequestNotification.later] ? "Later" : "Still open"
                 }

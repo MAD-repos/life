@@ -63,7 +63,7 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
 
 /**
  * What his Undo of his answer to `d` would do now, or null when there is none: an answered card whose answer did nothing
- * outside Life yet (no end, run or look; an event only where Life can remove it), or whose send its chat lets Life
+ * outside Life yet (no end or look; an event only where Life can remove it), or whose send its chat lets Life
  * delete for everyone now (`line`, what the other side will see), while the asker's turn has not taken it; a sign-in
  * (its `signsIn` option) at any time, its Undo closing the browser.
  */
@@ -78,7 +78,6 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
     d.end ||
     (d.matter !== undefined && isTakenOverOf(d)) ||
     (d.added && !isRemovableOf(d)) ||
-    d.ran ||
     d.doneSeen
   ) {
     return null;

@@ -44,7 +44,7 @@ import {
 // (`submitOwnerRequest`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
 // `withdrawn` (or Life's: he answered in a draft's chat himself, `withdrawDraftsAnsweredInChat`; a redraft took its
 // place), and the outcome of an answer's act: `sent` or `send-failed` (a draft's outgoing option alone, `draft-send.ts`),
-// `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once. A
+// `ended` (`ends`, `endByHisWord`), and `added` (`adds`), each written once. A
 // send that ended `not sent:` voids its answer and the card is open again (his yes of 18 Nov 2026); once
 // any went or `may have gone:`, it stays answered; his Undo
 // (`answer-withdrawn`) voids it too. Life's own look for a step done is `done-seen` (`recordDoneSeen`): `not_found`

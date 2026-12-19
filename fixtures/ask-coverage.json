@@ -163,12 +163,6 @@
       "issue": 1411
     },
     {
-      "kind": "request line: ran",
-      "lacks": ["view"],
-      "reason": "awaiting the owner's design approval (design lab, PR #1410)",
-      "issue": 1411
-    },
-    {
       "kind": "request line: done-seen",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",

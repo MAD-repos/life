@@ -127,14 +127,6 @@ test("a card draws the data supplied for each typed need", () => {
     { kind: "access", steps: [{ status: "done", text: "Enable access" }] },
     { kind: "app", name: "Notebook", url: "https://example.invalid/app" },
     {
-      actor: "sample/task",
-      estimateUsd: 1,
-      input: { item: "ink" },
-      kind: "apify",
-      maxUsd: 2,
-      what: "Find blue ink",
-    },
-    {
       kind: "event",
       reminders: [0, 60],
       start: "2026-01-22T10:00:00Z",
@@ -160,7 +152,6 @@ test("a card draws the data supplied for each typed need", () => {
     "5 USD",
     "Enable access",
     "Notebook",
-    "at most $2",
     "1 h before",
     "Stationery",
     "1 Paper Street",

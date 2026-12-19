@@ -324,7 +324,7 @@ test("requestShownOf mirrors phone hiding of put-off options, recommended orderi
     "Bank app: Revolut"
   );
 
-  // `adds` and `runs` footers.
+  // The `adds` footer.
   expect(
     requestShownOf(
       baseAsk({ options: [{ adds: true, id: "add", label: "Add" }] }),
@@ -332,13 +332,6 @@ test("requestShownOf mirrors phone hiding of put-off options, recommended orderi
       "tap"
     )
   ).toContain("Footer: Add: it goes in your calendar with these reminders.");
-  expect(
-    requestShownOf(
-      baseAsk({ options: [{ id: "run", label: "Run", runs: true }] }),
-      undefined,
-      "tap"
-    )
-  ).toContain("Footer: I search once and stop at the limit.");
 });
 
 test("submitOwnerRequest without previewed returns shown matching requestShownOf", async () => {
@@ -395,7 +388,7 @@ test("qr-other-amount-not-watched: the preview reads in the phone's order and wo
     "Plan: I book the boat. Your part: pay the deposit, by Friday."
   );
   expect(shown).not.toContain("Why?");
-  // Without a code: links, events and paid runs, then amounts, then the rest.
+  // Without a code: links and events, then amounts, then the rest.
   const plain = requestShownOf(
     baseAsk({
       needs: [

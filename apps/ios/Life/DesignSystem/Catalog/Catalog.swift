@@ -502,7 +502,6 @@ import Wire
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("CopyButton") { CopyButton(text: "180", label: "Copy the amount") },
-                Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
                 Sample("QRImage") {
                     QRImage(text: "catalog sample").frame(width: Metrics.payCode, height: Metrics.payCode)
                 },

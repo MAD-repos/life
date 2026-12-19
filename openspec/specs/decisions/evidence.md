@@ -87,11 +87,3 @@ Put off a card or a matter
 Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
 Related tests: [answer-owner-request-defer.test.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request-defer.test.ts)
-
-## LIFE-J037
-
-Approve a specific paid agent run
-
-Evidence: [owner-request-apify-run.ts](../../../apps/server/src/host/owner-requests/owner-request-apify-run.ts)
-
-Related tests: [answer-result-doing.test.ts](../../../apps/server/src/host/owner-requests/answer-result-doing.test.ts)

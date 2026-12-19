@@ -25,7 +25,6 @@ import {
   AnswerWithdrawn,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
-  Ran,
   Sent,
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -213,9 +212,6 @@ function referenceActionLog(
           : []),
         ...(d.added && !d.added.error
           ? [{ act: "calendar event", at: d.added.at, what: d.title }]
-          : []),
-        ...(d.ran && !d.ran.error
-          ? [{ act: "apify run", at: d.ran.at, what: d.title }]
           : []),
       ];
       return items.map((a) => ({
@@ -536,17 +532,17 @@ it("paginated readActionLog matches the whole-history oracle across all 7 source
   ]);
 
   const card1 = await submitOwnerRequest("planner", {
-    ...cardOpts("yes", "Run it"),
-    question: "Run scraper?",
-    title: "Scraper",
+    ...cardOpts("yes", "Add it"),
+    question: "Add the dinner?",
+    title: "Dinner",
   });
   await answerSubmittedRequest(card1.id, ["yes"]);
-  appendJsonl(OWNER_REQUESTS, Ran, [
+  appendJsonl(OWNER_REQUESTS, Added, [
     {
       at: "2026-12-01T00:13:00.000Z",
       id: card1.id,
-      kind: "ran",
-      runId: "run_1",
+      kind: "added",
+      eventId: "cal_0",
       schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
@@ -723,17 +719,17 @@ it("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps 
 
     // Seed fixed-size state folds (cards + fact-check answers) so all 7 sources are active.
     const card = await submitOwnerRequest("planner", {
-      ...cardOpts("run", "Run"),
-      question: "Run?",
+      ...cardOpts("add", "Add"),
+      question: "Add?",
       title: "Job",
     });
-    await answerSubmittedRequest(card.id, ["run"]);
-    appendJsonl(OWNER_REQUESTS, Ran, [
+    await answerSubmittedRequest(card.id, ["add"]);
+    appendJsonl(OWNER_REQUESTS, Added, [
       {
         at: isoAt(baseMs, perSource * ROW_STRIDE - 1),
         id: card.id,
-        kind: "ran",
-        runId: "run_seed",
+        kind: "added",
+        eventId: "cal_seed",
         schemaVersion: OWNER_REQUESTS_VERSION,
       },
     ]);

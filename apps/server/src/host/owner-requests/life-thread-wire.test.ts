@@ -10,7 +10,6 @@ import {
   AnswerWithdrawn,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
-  Ran,
   Withdrawn,
   withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
@@ -221,7 +220,7 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   expectWire("read_life_conversation_later", page, true);
 });
 
-test("closed-card-keeps-outcome: a closed card carries what his answer added and ran, never what a voided answer made", async () => {
+test("closed-card-keeps-outcome: a closed card carries what his answer added, never what a voided answer made", async () => {
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
   const openPage = (await thread()) as {
@@ -246,15 +245,9 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   appendJsonl(OWNER_REQUESTS, Added, [
     { ...line, eventId: "ev-made-up", kind: "added" as const },
   ]);
-  appendJsonl(OWNER_REQUESTS, Ran, [
-    { ...line, kind: "ran" as const, runId: "run-made-up" },
-  ]);
   const closed = await thread();
   expect(JSON.stringify(closed)).toContain(
     `"added":{"at":"${at}","eventId":"ev-made-up"}`
-  );
-  expect(JSON.stringify(closed)).toContain(
-    `"ran":{"at":"${at}","runId":"run-made-up"}`
   );
   expectWire("read_life_conversation_closed_outcomes", closed, true);
   // His Undo voids the answer; the card then goes: what that answer made is no outcome of the closed card.
@@ -267,5 +260,4 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   const voided = JSON.stringify(await thread());
   expect(voided).toContain('"outdated"');
   expect(voided).toContain('"added":null');
-  expect(voided).toContain('"ran":null');
 });

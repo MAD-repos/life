@@ -143,7 +143,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": 8,
   },
   "apps/server/src/agent-service/registered-agent-tools:agentQuestionsNow": {
-    "apps/server/src/agent-service/registered-agent-tools/apify-reads.ts": 1,
     "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts": 1,
   },
   "apps/server/src/agent-service/wakes:agentQuestionsNow": {
@@ -181,9 +180,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
-  },
-  "apps/server/src/host/status:agentQuestionsNow": {
-    "apps/server/src/host/status/spending.ts": 1,
   },
   "apps/server/src/host/watcher:agentQuestionsNow": {
     "apps/server/src/host/watcher/style-refresh.ts": 1,

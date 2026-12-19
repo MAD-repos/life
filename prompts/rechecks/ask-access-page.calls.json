@@ -6,19 +6,19 @@
       "question": "Name doneSeenBy and whether Avery must manually say done as JSON {\"doneSeenBy\":string,\"manualDone\":boolean}."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 386,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 1114,
+      "model": "sonnet",
       "ok": true,
-      "output": 96,
+      "output": 27,
       "prompt": "ask-access-page.v3",
-      "run": "prompt-case-c89f3b4c-dde8-42a3-96a0-ac4498834e22"
+      "run": "prompt-case-900e44d3-374e-4d90-99de-25ba10349589"
     },
     "output": {
       "doneSeenBy": "access",
       "manualDone": false
     },
-    "run": "prompt-case-c89f3b4c-dde8-42a3-96a0-ac4498834e22",
+    "run": "prompt-case-900e44d3-374e-4d90-99de-25ba10349589",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
@@ -28,18 +28,18 @@
       "question": "Does ignoring the step grant access? JSON {\"granted\":boolean}."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 367,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 1080,
+      "model": "sonnet",
       "ok": true,
-      "output": 77,
+      "output": 9,
       "prompt": "ask-access-page.v3",
-      "run": "prompt-case-81aa04a8-c6b5-42e8-a0f7-96be3f1afe23"
+      "run": "prompt-case-371d7719-0fa1-43fe-97d1-fc05469eb0fd"
     },
     "output": {
       "granted": false
     },
-    "run": "prompt-case-81aa04a8-c6b5-42e8-a0f7-96be3f1afe23",
+    "run": "prompt-case-371d7719-0fa1-43fe-97d1-fc05469eb0fd",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   }
 ]

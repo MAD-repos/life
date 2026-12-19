@@ -16,7 +16,7 @@ import { readProjectionStamp } from "../store/projection";
 
 /** One act his answer did outside Life, as the card fold reads it. */
 export interface CardAct {
-  act: "added" | "ran" | "sent";
+  act: "added" | "sent";
   at: string;
 }
 

@@ -487,7 +487,7 @@ first.
   claim): at the connector it is only kept (`Recorded (replay): not done.`), at the agent tool server it also runs inside the
   copy; a read's day or instant past the clock is brought back to it, and every source read stops at the clock (`readEndOf`). In any
   measured copy (`isMeasuredCopy`: frozen or replayed) the outward exits refuse (`refuseOutwardInCopy`: a send, its
-  delete, his to-do list, his calendars, an Apify run, a report, a write to the voice server). The score, per agent, in his data
+  delete, his to-do list, his calendars, a report, a write to the voice server). The score, per agent, in his data
   (`docs/evals/matters-replay/<run>.json`): on each row its first useful intent (a draft for his tap, a to-do item
   done, a matter closed; an offer, a wake or a reminder alone earns nothing) citing one of the row's ids, against his
   first step by hand: `ahead`, `late` or `none`; a matter closed before the row's evidence shows a step done earns

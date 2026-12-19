@@ -663,10 +663,12 @@ def main():
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
     # Retired tools removed after the naming switch (follow_life_work, lifeWork/T3 seat tools, caretaker tools,
-    # and pi's web tools, removed in #3513).
+    # pi's web tools, removed in #3513, and the two Apify tools, the owner's nuke of 19 Dec 2026).
     retired_tools = {
         pairs["follow_life_work"],
         "delegate_life_change_to_t3",
+        "find_apify_actors",
+        "read_apify_run",
         "read_complaint",
         "read_quick_suggestions",
         "read_t3_thread",

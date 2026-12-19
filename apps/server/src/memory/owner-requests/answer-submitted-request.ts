@@ -10,7 +10,7 @@ import { takeMattersHeAnswered } from "./answered-himself";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
-import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
+import type { AddEventByHisWord } from "./owner-request-add";
 import { sendOnAnswer } from "./owner-request-send";
 import type { RequestVersionClosure } from "./owner-request-version";
 import { draftVersionOf, STALE_WORDS } from "./owner-request-version";
@@ -28,7 +28,6 @@ import {
   isOwnerComposedMessage,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
-  Ran,
   SendFailed,
   withdrawnOf,
 } from "./submitted-request-events";
@@ -51,7 +50,7 @@ import {
 } from "./submitted-requests";
 
 // His answer to a card (submitted-requests.ts) and the act it runs, each with its outcome line: his Send of its draft
-// (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add, a run or a look.
+// (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add or a look.
 
 /** Closes the step or matter of the request `d` by his word (host: `endByHisWord`); throws when it could not. */
 export type EndByHisWord = (
@@ -62,7 +61,7 @@ export type EndByHisWord = (
 function actProblemOf(
   acts: (Act | undefined)[],
   via: Answered["via"],
-  can: { canAdd: boolean; canEnd: boolean; canLook: boolean; canRun: boolean }
+  can: { canAdd: boolean; canEnd: boolean; canLook: boolean }
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
@@ -71,7 +70,6 @@ function actProblemOf(
       via !== "connector" &&
       `a draft is sent ${own}`) ||
     (acts.includes("add") && !can.canAdd && `an event is added ${own}`) ||
-    (acts.includes("run") && !can.canRun && `an Apify run starts ${own}`) ||
     (acts.includes("end") && !can.canEnd && `a step is closed ${own}`) ||
     (acts.includes("look") &&
       !can.canLook &&
@@ -110,7 +108,6 @@ function answerProblemOf(
     canAdd,
     canEnd,
     canLook,
-    canRun,
     isSignedIn = false,
     now,
     via,
@@ -118,7 +115,6 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
-    canRun: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
     now: Date;
@@ -144,7 +140,7 @@ function answerProblemOf(
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
-    actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
+    actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
 }
@@ -189,20 +185,19 @@ async function lookOnAnswer(
   return line;
 }
 
-/** Runs the act of his answer that writes outside Life (`end` closes the step or matter, `add` writes the calendar event, `run` starts the Apify run) and appends its outcome line, `ended`, `added` or `ran`, with the error when it failed. Never retried. */
+/** Runs the act of his answer that writes outside Life (`end` closes the step or matter, `add` writes the calendar event) and appends its outcome line, `ended` or `added`, with the error when it failed. Never retried. */
 async function settleOnAnswer(
-  kind: "added" | "ended" | "ran",
+  kind: "added" | "ended",
   d: Omit<SubmittedRequestForOwner, "state">,
   run: () => Promise<unknown>,
   onStep?: OnStep
 ) {
-  // A run gives its id, an add its event and calendar (`AddEventByHisWord`), an end nothing kept.
+  // An add gives its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
     (r) =>
       ({
         added: r as Pick<Added, "account" | "calendar" | "eventId">,
         ended: {},
-        ran: { runId: r },
       })[kind],
     (e: Error) => ({ error: e.message })
   );
@@ -212,8 +207,8 @@ async function settleOnAnswer(
     kind,
     schemaVersion: OWNER_REQUESTS_VERSION,
     ...outcome,
-  } as Added | Ended | Ran;
-  appendJsonl(OWNER_REQUESTS, z.union([Added, Ended, Ran]), [line]);
+  } as Added | Ended;
+  appendJsonl(OWNER_REQUESTS, z.union([Added, Ended]), [line]);
   onStep?.(kind, "error" in line ? { error: line.error } : undefined);
   return line;
 }
@@ -338,7 +333,6 @@ export async function answerSubmittedRequest(
     look,
     now = clock(),
     onStep,
-    run,
     isSignedIn,
     version,
     via = "session",
@@ -351,7 +345,6 @@ export async function answerSubmittedRequest(
     look?: LookForDone;
     now?: Date;
     onStep?: OnStep;
-    run?: RunApifyByHisWord;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
     /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
@@ -383,7 +376,6 @@ export async function answerSubmittedRequest(
       canAdd: Boolean(add),
       canEnd: Boolean(end),
       canLook: Boolean(look),
-      canRun: Boolean(run),
       isSignedIn: isSignedIn === true,
       now,
       via,
@@ -445,7 +437,7 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, look, onStep, run },
+      { add, deliver, end, freshen, look, onStep },
       now
     )),
   ];
@@ -462,7 +454,6 @@ async function actOnAnswer(
     freshen,
     look,
     onStep,
-    run,
   }: {
     add?: AddEventByHisWord;
     deliver: typeof sendDraft;
@@ -470,7 +461,6 @@ async function actOnAnswer(
     freshen?: Freshen;
     look?: LookForDone;
     onStep?: OnStep;
-    run?: RunApifyByHisWord;
   },
   now: Date
 ) {
@@ -484,7 +474,6 @@ async function actOnAnswer(
   const settles = {
     add: ["added", add],
     end: ["ended", end],
-    run: ["ran", run],
   } as const;
   const [kind, write] =
     (act && act in settles && settles[act as keyof typeof settles]) || [];

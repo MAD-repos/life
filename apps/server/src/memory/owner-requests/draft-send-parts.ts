@@ -92,7 +92,6 @@ export type CardStep =
   | "ended"
   | "looking"
   | "queued"
-  | "ran"
   | "recorded";
 /** Hears each step of a card's answer as it passes. */
 export type OnStep = (step: CardStep, detail?: Record<string, unknown>) => void;

@@ -1793,24 +1793,6 @@
     "related": ["assign", "history"]
   },
   {
-    "id": "paid",
-    "group": "delegate",
-    "title": "Authorize a capped Apify run",
-    "outcome": "Review the proposed actor, inputs and price limit. Your selection authorizes one supported pay-per-event run within the cap.",
-    "limit": "A missing token or unsupported price model prevents launch. A failed run is recorded without automatic retry. Final cost can arrive later.",
-    "journeys": ["J037"],
-    "sources": [
-      "apps/server/src/host/owner-requests/owner-request-apify-run.ts",
-      "apps/server/src/apify/backend.ts"
-    ],
-    "tests": [
-      "apps/server/src/host/owner-requests/answer-result-doing.test.ts",
-      "apps/server/src/apify/backend.test.ts"
-    ],
-    "evidence": "Authorization and price checks with substitute responses. No paid run was started.",
-    "related": ["budget", "approval"]
-  },
-  {
     "id": "history",
     "group": "delegate",
     "title": "Inspect what an agent actually did",
@@ -1997,7 +1979,7 @@
       "apps/server/src/agent-service/owner-requests/spending-stop.test.ts"
     ],
     "evidence": "Cost calculations and spending pauses with sample usage.",
-    "related": ["paid", "backfill"]
+    "related": ["backfill"]
   },
   {
     "id": "phone-export",

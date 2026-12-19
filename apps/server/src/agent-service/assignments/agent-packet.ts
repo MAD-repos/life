@@ -9,7 +9,6 @@ import {
   intentionOf,
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-import { apifyToken } from "../../apify/backend";
 import { asDataOf } from "../../core/data-tag";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
 import {
@@ -48,21 +47,20 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v10.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v11.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
- * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
- * (his word of 22 Nov 2026), how to use it.
+ * waits; on his own Life, the send guard (`send-guard.ts`).
  */
 function contractOf(id: string, isOwn: boolean) {
-  const on = [
-    isOwn ? "ownLife" : "otherLife",
-    ...(apifyToken() === undefined ? [] : ["apify"]),
-  ];
-  return briefText("agent-service-brief.v10", on, {
-    id,
-    lifeVoice: lifeVoice(),
-    recipientRule: RECIPIENT_RULE,
-  });
+  return briefText(
+    "agent-service-brief.v11",
+    [isOwn ? "ownLife" : "otherLife"],
+    {
+      id,
+      lifeVoice: lifeVoice(),
+      recipientRule: RECIPIENT_RULE,
+    }
+  );
 }
 
 /** Field rules and examples are available on demand through the main session's reads server. */

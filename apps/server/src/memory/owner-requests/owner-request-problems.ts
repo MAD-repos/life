@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { apifyToken } from "../../apify/backend";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
@@ -174,8 +173,7 @@ export function requestSubmissionProblemsOf(
     lookProblemOf(ask, silence),
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
     eventProblemOf(ask),
-    optionNeedProblemOf(ask, silence, "runs", "apify", "runs"),
-    apifyProblemOf(ask),
+    signInReadyProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
@@ -252,14 +250,7 @@ function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
       ask.draft !== undefined ||
       ask.plan !== undefined ||
       ask.options.some(
-        (o) =>
-          o.outgoing ||
-          o.ends ||
-          o.looks ||
-          o.adds ||
-          o.runs ||
-          o.signsIn ||
-          o.takes
+        (o) => o.outgoing || o.ends || o.looks || o.adds || o.signsIn || o.takes
       )) &&
     'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
   );
@@ -295,18 +286,17 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runs`, `signsIn`, `takes`). */
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `signsIn`, `takes`). */
 const markCountOf = (o: z.infer<typeof Option>) =>
-  [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.signsIn, o.takes].filter(
-    Boolean
-  ).length;
+  [o.adds, o.ends, o.looks, o.outgoing, o.signsIn, o.takes].filter(Boolean)
+    .length;
 
-/** Shared rule for a 1:1 option mark (`adds`/`runs`/`signsIn`) paired with one need (`event`/`apify`/`signin`). */
+/** Shared rule for a 1:1 option mark (`adds`/`signsIn`) paired with one need (`event`/`signin`). */
 function optionNeedProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined,
-  mark: "adds" | "runs" | "signsIn",
-  need: "apify" | "event" | "signin",
+  mark: "adds" | "signsIn",
+  need: "event" | "signin",
   onSilenceNothing: string
 ) {
   const a = mark === "adds" ? "an" : "a";
@@ -326,20 +316,11 @@ function optionNeedProblemOf(
   );
 }
 
-/** What breaks the rules of an `apify` need's cap and token, or asks a sign-in Life can't do on this Mac yet; false when nothing does. */
-function apifyProblemOf(ask: z.infer<typeof Ask>) {
-  const apify = ask.needs?.filter((n) => n.kind === "apify") ?? [];
-  return (
-    (apify.some((n) => n.estimateUsd > n.maxUsd) &&
-      "an `apify` need's `estimateUsd` is at most its `maxUsd`") ||
-    (apify.length > 0 &&
-      !apifyToken() &&
-      "Apify is not connected: he has no token in Life") ||
-    (ask.needs?.some((n) => n.kind === "signin") === true &&
-      !canSignInNow() &&
-      "Life can't sign in to websites on this Mac yet: ask him to do the step himself (an `app` or `link` need), or work from what you have")
-  );
-}
+/** What asks a sign-in Life can't do on this Mac yet; false when nothing does. */
+const signInReadyProblemOf = (ask: z.infer<typeof Ask>) =>
+  ask.needs?.some((n) => n.kind === "signin") === true &&
+  !canSignInNow() &&
+  "Life can't sign in to websites on this Mac yet: ask him to do the step himself (an `app` or `link` need), or work from what you have";
 
 /** What breaks the rules of a `looks` or `takes` option and of `doneSeenBy`, in words the agent can fix; false when nothing does. */
 function lookProblemOf(

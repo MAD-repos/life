@@ -324,12 +324,6 @@ const OwnerRequestEventPayload = z.object({
     .string()
     .optional()
     .describe("The card's question: absent on the card that merged yours"),
-  ran: z
-    .object({ error: z.string().optional(), runId: z.string().optional() })
-    .optional()
-    .describe(
-      "Its Apify run, started on his pick of a `runs` option: the run's id (read it with `read_apify_run`), or why not"
-    ),
   replacedBy: z
     .string()
     .optional()
@@ -364,12 +358,9 @@ const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
   z.infer<typeof OwnerRequestEventPayload>,
-  "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
+  "added" | "doneSeen" | "end" | "send" | "slip"
 > => ({
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
-  ...(d.ran
-    ? { ran: d.ran.error ? { error: d.ran.error } : { runId: d.ran.runId } }
-    : {}),
   ...(d.added
     ? {
         added: d.added.error

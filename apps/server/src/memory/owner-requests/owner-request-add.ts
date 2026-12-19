@@ -1,6 +1,5 @@
 import type {
   Added,
-  Ran,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
@@ -26,28 +25,5 @@ export const addNeverEndedOf = (
     "may not have been added: the write started and never ended: look in his calendar before asking again",
   id: d.id,
   kind: "added",
-  schemaVersion: OWNER_REQUESTS_VERSION,
-});
-
-// The same for a `runs` option (his word of 22 Nov 2026): the card's Apify run, started once, never retried.
-
-/** Starts the run of the request `d`'s `apify` need on his Apify account (host: `runApifyByHisWord`): the run's id; throws when it could not. */
-export type RunApifyByHisWord = (
-  d: Omit<SubmittedRequestForOwner, "state">
-) => Promise<string>;
-
-/** The most a start may take: Apify's actor read, then the run's start (it never waits for the run). */
-export const RUN_LIMIT_MS = 60_000;
-
-/** The line for a start that never ended (a crash): Apify may hold the run, so it is never retried. */
-export const ranNeverEndedOf = (
-  d: Pick<SubmittedRequestForOwner, "id">,
-  at: string
-): Ran => ({
-  at,
-  error:
-    "may have started: the start never ended: look in his Apify console before asking again",
-  id: d.id,
-  kind: "ran",
   schemaVersion: OWNER_REQUESTS_VERSION,
 });

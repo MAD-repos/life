@@ -3,7 +3,7 @@ import Foundation
 /// What his answer did, as the ask's header says it until Life's next read: Life's own words first, the phone's only
 /// where Life gave none (`RequestForOwner.DoneSeen.line`).
 public struct AnswerOutcome: Sendable, Equatable {
-    public enum State: Sendable, Equatable { case looking, settled, running, waitingOnSomeone, later }
+    public enum State: Sendable, Equatable { case looking, settled, waitingOnSomeone, later }
 
     public let state: State
     public let line: String
@@ -38,7 +38,7 @@ public struct AnswerOutcome: Sendable, Equatable {
             }
         }
         if let outcome = of(
-            added: result.changed?.added, ran: result.changed?.ran, doneSeen: result.doneSeen, needs: needs)
+            added: result.changed?.added, doneSeen: result.doneSeen, needs: needs)
         {
             return outcome
         }
@@ -55,15 +55,9 @@ public struct AnswerOutcome: Sendable, Equatable {
     }
 
     /// What the ask's header says: the live answer's outcome (`live`) while there is one, else the closed card's
-    /// (`of(closed:asked:)`). A paid run's "Running" holds only until Life's read says its turn on the answer ended: while
-    /// the ask reads under way, or before the read with his answer lands; once it reads otherwise, its own state shows.
+    /// (`of(closed:asked:)`).
     public static func shown(live: Self?, ask: RequestThreadItem) -> Self? {
-        let outcome = live ?? of(closed: ask.closed, asked: ask.asked)
-        guard outcome?.state == .running else { return outcome }
-        return switch ask.state {
-        case .needsYou, .unknown, .underWay: outcome
-        case .later, .waitingOnSomeone, .settled, .outdated: nil
-        }
+        live ?? of(closed: ask.closed, asked: ask.asked)
     }
 
     /// A closed card's outcome as Life's read keeps it (`RequestThreadItem.closed`, the card as asked): what a reopened page
@@ -72,20 +66,17 @@ public struct AnswerOutcome: Sendable, Equatable {
     public static func of(closed: RequestThreadItem.Closed?, asked: RequestForOwner?) -> Self? {
         guard closed?.withdrawn == nil else { return nil }
         let seen = asked?.doneSeen.flatMap { $0.state == .seen ? $0 : nil }
-        return of(added: closed?.added, ran: closed?.ran, doneSeen: seen, needs: asked?.needs)
+        return of(added: closed?.added, doneSeen: seen, needs: asked?.needs)
     }
 
     private static func of(
-        added: AnswerResult.Outcome?, ran: AnswerResult.Outcome?, doneSeen: RequestForOwner.DoneSeen?,
+        added: AnswerResult.Outcome?, doneSeen: RequestForOwner.DoneSeen?,
         needs: [RequestForOwner.Need]?
     ) -> Self? {
         let need = { (kind: RequestForOwner.Need.Kind) in needs?.first { $0.kind == kind }?.line }
         if let added, added.error == nil {
             let line = ["In your calendar", need(.event)].compactMap(\.self).joined(separator: " · ")
             return Self(state: .settled, line: line)
-        }
-        if let ran, ran.error == nil {
-            return Self(state: .running, line: need(.apify).map { "Running · \($0)" } ?? "Running")
         }
         guard let seen = doneSeen else { return nil }
         return switch seen.state {

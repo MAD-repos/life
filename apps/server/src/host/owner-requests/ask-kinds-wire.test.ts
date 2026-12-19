@@ -67,14 +67,6 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     scheme: "th_account",
   },
   amount: { currency: "THB", kind: "amount", value: 4500 },
-  apify: {
-    actor: "made/up-actor",
-    estimateUsd: 0.1,
-    input: { query: "clinics" },
-    kind: "apify",
-    maxUsd: 0.5,
-    what: "20 clinics",
-  },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
   event: {
     end: "2036-12-01T12:00:00+07:00",
@@ -156,17 +148,6 @@ const ask = (title: string, more: object, chat = read) =>
   );
 
 test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
-  const apifyBackend = await import("../../apify/backend");
-  using _token = spyOn(apifyBackend, "apifyToken").mockReturnValue(
-    "made-up-token"
-  );
-  using price = spyOn(apifyBackend, "readActorPrice").mockResolvedValue({
-    capped: true,
-    minimalCapUsd: 0.1,
-    model: "PAY_PER_EVENT",
-    prices: [{ name: "place-scraped", title: "Scraped place", usd: 0.004 }],
-  });
-  expect(price).toBeDefined();
   using paymentEvidence: ReturnType<typeof spyOn> = spyOn(
     await import("../../memory/reads/payment-evidence"),
     "readPaymentEvidenceProblem"
@@ -202,13 +183,6 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       needs: [NEEDS.event],
       options: [
         { ...OPTION, adds: true },
-        { id: "no", label: "No" },
-      ],
-    }),
-    await ask("Run", {
-      needs: [NEEDS.apify],
-      options: [
-        { ...OPTION, runs: true },
         { id: "no", label: "No" },
       ],
     }),

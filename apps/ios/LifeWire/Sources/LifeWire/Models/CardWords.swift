@@ -19,7 +19,6 @@ public enum NeedPart: Sendable, Equatable {
     case code(text: String, label: String?, canCopy: Bool)
     case link(RequestForOwner.Need)
     case event([NeedRow])
-    case spend(String)
     case amount(NeedRow)
     case rows([NeedRow])
 }
@@ -65,14 +64,13 @@ extension RequestForOwner {
             switch $0.kind {
             case .link: NeedPart.link($0)
             case .event: NeedPart.event($0.rows)
-            case .apify: NeedPart.spend($0.line)
             case .text where group == .fix:
                 $0.codeNeed.map { NeedPart.code(text: $0.text, label: $0.label, canCopy: $0.canCopy) }
             default: nil
             }
         }
         let rows = needs.filter {
-            ![.link, .event, .apify].contains($0.kind) && !(group == .fix && $0.codeNeed != nil)
+            ![.link, .event].contains($0.kind) && !(group == .fix && $0.codeNeed != nil)
         }.flatMap(\.rows)
         let others = rows.filter { $0.glyph != .amount }
         let amounts = rows.filter { $0.glyph == .amount }.map(NeedPart.amount)

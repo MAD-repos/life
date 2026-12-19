@@ -31,14 +31,13 @@ private func card(
     #expect(SendTap.delivery(on: nil) == .queueIfOutOfReach)
 }
 
-// SHARED-RULES §5 & §12: every outward action (chat send, mail send, sign-in, calendar add, external run, computer
+// SHARED-RULES §5 & §12: every outward action (chat send, mail send, sign-in, calendar add, computer
 // access check) is never queued and carries a plain "computer" reason; his word about himself queues.
 @Test func outwardActionsAreNeverQueuedAndCarryComputerReasons() throws {
     let mail = #"{"to":"Mai Okafor","channel":"mail","from":"me@example.test","text":"Signed."}"#
     let extra =
         #"{"id":"signin","label":"Sign in","signsIn":true},"#
         + #"{"id":"cal","label":"Add to calendar","adds":true},"#
-        + #"{"id":"run","label":"Run it","runs":true},"#
         + #"{"id":"access","label":"Show on my computer","looks":true},"#
         + #"{"id":"opaque-handoff","label":"Open elsewhere","role":"show-on-computer"}"#
     let chatCard = try card(extraOptions: extra)
@@ -53,11 +52,10 @@ private func card(
     #expect(SendTap.isOutwardAction(sendOption, on: mailCard))
     #expect(SendTap.outOfReachReason(for: sendOption, on: mailCard) == "Sending needs your computer.")
 
-    // Sign-in, calendar add, external run, computer access check, and show-on-computer handoff are never queued.
+    // Sign-in, calendar add, computer access check, and show-on-computer handoff are never queued.
     for (id, onCard, expectedReason) in [
         ("signin", chatCard, "Signing in needs your computer."),
         ("cal", chatCard, "Adding to Calendar needs your computer."),
-        ("run", chatCard, "Running this needs your computer."),
         ("access", accessCard, "Checking this needs your computer."),
         ("opaque-handoff", chatCard, "Needs your computer to answer."),
     ] {

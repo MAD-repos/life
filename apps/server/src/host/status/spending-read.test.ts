@@ -32,7 +32,6 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
       { ...sum, billedUsd: 0.25, kind: "night", tokens: 1000 },
       { ...sum, equivalentUsd: 1.5, kind: "agents", tokens: 500_000 },
       { ...sum, billedUsd: 0.003, kind: "web_search" },
-      { ...sum, billedUsd: 0.05, kind: "apify" },
     ],
     byProvider: [
       {
@@ -57,13 +56,6 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
         billedUsd: 0.003,
         hasCompleteCostData: true,
         provider: "web_search",
-      },
-      {
-        ...sum,
-        basis: "meteredUsageCost",
-        billedUsd: 0.05,
-        hasCompleteCostData: true,
-        provider: "apify",
       },
     ],
     day: "2020-02-01",
@@ -138,15 +130,14 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
   try {
     const answer = await readModelSpending("2020-02");
     expect(answer.days.map((d) => d.day)).toEqual(["2020-02-01", "2020-02-03"]);
-    expect(answer.month.amount).toBeCloseTo(0.403);
-    // Agents' models, web search and Apify: a row each.
+    expect(answer.month.amount).toBeCloseTo(0.353);
+    // Agents' models and web search: a row each.
     expect(
       answer.byKind.map((k) => [k.kind, k.meteredUsageCost?.amount])
     ).toEqual([
       ["night", 0.25],
       ["agents", undefined],
       ["web_search", 0.003],
-      ["apify", 0.05],
       ["voice", 0.1],
     ]);
     expect(answer.today.amount).toBe(0.05);
