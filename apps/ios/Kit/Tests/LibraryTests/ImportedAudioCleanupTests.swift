@@ -53,7 +53,7 @@ private func span(_ from: Int64, _ to: Int64) -> [Int64] { [base + from, base + 
             [.int(Int64(n)), .blob(try JSONEncoder().encode(audio))])
     }
     struct Down: Error {}
-    let cleanup = await library.dropImportedAudioTheServerHolds { recording in
+    let cleanup = try await library.dropImportedAudioTheServerHolds { recording in
         switch recording {
         case "held": [span(0, 60_000)]
         case "partly": [span(0, 30_000)]

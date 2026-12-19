@@ -417,7 +417,13 @@ final class SyncStore {
     private static func dropImportedAudio(_ library: LibraryStore, _ client: ServerClient) async {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         guard UserDefaults.standard.string(forKey: importedAudioCheckedBuild) != build else { return }
-        let done = await library.dropImportedAudioTheServerHolds { try await client.importedRecordingAudio($0) }
+        let done: LibraryStore.ImportedAudioCleanup
+        do {
+            done = try await library.dropImportedAudioTheServerHolds { try await client.importedRecordingAudio($0) }
+        } catch {
+            appEvent("importedAudio.cleanup", ["error": "\(error)"])
+            return
+        }
         if done.unanswered == 0 { UserDefaults.standard.set(build, forKey: importedAudioCheckedBuild) }
         guard done != LibraryStore.ImportedAudioCleanup() else { return }
         appEvent(

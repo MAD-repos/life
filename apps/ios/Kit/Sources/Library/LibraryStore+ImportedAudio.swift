@@ -1,4 +1,5 @@
 import Foundation
+import SourceStore
 import Timeline
 
 /// The one-time cleanup of recordings imported from the old app (owner's approval, 19 Dec 2026): a recording's file
@@ -18,26 +19,26 @@ extension LibraryStore {
 
     /// For each imported recording, asks `held` once for the capture stretches (epoch ms `[from, to]`) whose audio the
     /// server holds of it. A file goes, with its rows, only when every row naming it is covered (`isCovered`): one
-    /// recording may be several conversations. Never drops on a thrown answer, nor anything when a row can't be read.
+    /// recording may be several conversations. Never drops on a thrown answer; throws, dropping nothing, when a row
+    /// can't be read.
+    @preconcurrency
     public func dropImportedAudioTheServerHolds(
         held: @Sendable (_ recordingID: String) async throws -> [[Int64]]
-    ) async -> ImportedAudioCleanup {
+    ) async throws -> ImportedAudioCleanup {
         var result = ImportedAudioCleanup()
-        guard
-            let rows = try? db.query(
-                "SELECT id, json FROM imported_audio",
-                row: {
-                    ($0.int(0), try decoder.decode(ImportedAudio.self, from: $0.blob(1)))
-                })
-        else {
-            result.notHeld = (try? db.query("SELECT COUNT(*) FROM imported_audio") { Int($0.int(0)) })?.first ?? 0
-            return result
+        let decoder = JSONDecoder()  // `ImportedAudio` holds no dates
+        let rows = try db.query("SELECT id, json FROM imported_audio") {
+            ($0.int(0), try decoder.decode(ImportedAudio.self, from: $0.blob(1)))
         }
         var answers: [String: [[Int64]]?] = [:]
         var covered: [Int64: Bool] = [:]
         for (id, audio) in rows {
             if answers[audio.recordingID] == nil {
-                answers[audio.recordingID] = .some(try? await held(audio.recordingID))
+                do {
+                    answers[audio.recordingID] = .some(try await held(audio.recordingID))
+                } catch {
+                    answers[audio.recordingID] = .some(nil)
+                }
             }
             guard let segments = answers[audio.recordingID] ?? nil else {
                 result.unanswered += 1
