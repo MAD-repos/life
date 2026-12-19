@@ -8,6 +8,7 @@ import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
 import { LIFE_STATE_DIR, TEST } from "./paths";
+import { WINDOWS } from "./platform";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):
 // derived/log/YYYY-MM-DD.jsonl, one JSON object per line, written through LogTape (`@logtape/logtape`): `time`, `level`,
@@ -210,8 +211,8 @@ function writeHeapSnapshotFile(command: string | undefined) {
     writeHeapSnapshot(
       join(dir, `${command ?? "life"}-${process.pid}.heapsnapshot`)
     );
-  } catch (e) {
-    console.error(e);
+  } catch {
+    // A failed diagnostic must never take the process down.
   }
 }
 
@@ -226,7 +227,7 @@ export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
   }
-  if (process.platform !== "win32") {
+  if (!WINDOWS) {
     process.on("SIGUSR2", () => writeHeapSnapshotFile(command));
   }
   let mark = 0;
