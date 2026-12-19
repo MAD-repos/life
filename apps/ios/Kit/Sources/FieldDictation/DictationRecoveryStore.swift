@@ -2,7 +2,7 @@ import Foundation
 
 /// Crash-safe on-disk recovery store for dictation recordings: raw 16 kHz mono Int16 PCM is written progressively
 /// during capture beside atomic property-list metadata, and is deleted ONLY after transcribed words confirm insertion
-/// into the destination draft or the user explicitly cancels/discards.
+/// into the destination draft, the user explicitly cancels/discards, or it waited past `keptFor`.
 public struct DictationRecoveryStore: Sendable {
     public struct PendingRecording: Codable, Equatable, Sendable {
         public let id: UUID
@@ -95,8 +95,8 @@ public struct DictationRecoveryStore: Sendable {
         try Data(contentsOf: pcmURL(for: id))
     }
 
-    /// Deletes both the `.pcm` journal and `.plist` metadata for `id`. Call ONLY after confirmed draft insertion or
-    /// explicit user discard.
+    /// Deletes both the `.pcm` journal and `.plist` metadata for `id`. Call ONLY after confirmed draft insertion,
+    /// expiry or explicit user discard.
     public func delete(id: UUID) {
         let fileManager = FileManager()
         do { try fileManager.removeItem(at: pcmURL(for: id)) } catch { /* ignore missing file */  }
