@@ -17,6 +17,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { REVISION_WAIT } from "../../memory/owner-requests/submitted-request-state";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readPendingOwnerRequests } from "./inbox";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
 // it in Thai. His words went to Ask Life, a second card appeared elsewhere in his list and the French one stayed up.
@@ -132,6 +133,24 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
     (e: Error) => e.message
   );
   expect(sent).not.toContain("change its draft");
+});
+
+test("cached-inbox-revision-wait: the inbox read through its cache shows not changed once the 10 minutes pass, with no file changed", async () => {
+  const { id } = await card(AGENT);
+  await askRevision(id, "Shorter");
+  const revisionOf = async () => {
+    const res = await readPendingOwnerRequests(50, { his: true });
+    const shown =
+      "requestsForOwner" in res
+        ? res.requestsForOwner.find((c) => c.ref === id)
+        : undefined;
+    return (shown as { revision?: { state: string } } | undefined)?.revision
+      ?.state;
+  };
+  setSystemTime(at(1));
+  expect(await revisionOf()).toBe("redoing");
+  setSystemTime(at(11));
+  expect(await revisionOf()).toBe("not_changed");
 });
 
 // Regression case (5 Dec 2026 review, made-up names): his answer landed after his "Change something…"; the late

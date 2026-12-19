@@ -39,7 +39,6 @@
       {
         "id": "no",
         "label": "No",
-        "plainNo": true,
         "takes": null
       },
       {
@@ -107,7 +106,6 @@
       {
         "id": "no",
         "label": "No",
-        "plainNo": true,
         "takes": null
       },
       {
@@ -185,6 +183,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
         "plainNo": true,
         "takes": null
       }
@@ -244,6 +248,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
         "plainNo": true,
         "takes": null
       }
@@ -306,6 +316,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
         "plainNo": true,
         "takes": null
       }
@@ -363,6 +379,12 @@
       {
         "id": "no",
         "label": "No",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
         "plainNo": true,
         "takes": null
       }
@@ -418,7 +440,6 @@
       {
         "id": "no",
         "label": "No",
-        "plainNo": true,
         "takes": null
       },
       {
@@ -486,7 +507,6 @@
       {
         "id": "no",
         "label": "No",
-        "plainNo": true,
         "takes": null
       },
       {
@@ -558,7 +578,6 @@
       {
         "id": "no",
         "label": "No",
-        "plainNo": true,
         "takes": null
       },
       {

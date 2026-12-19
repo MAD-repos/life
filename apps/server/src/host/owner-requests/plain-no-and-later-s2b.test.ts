@@ -15,6 +15,7 @@ import {
   SubmittedRequestDetails,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
+  isDroppedOf,
   isPlainNoOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -101,7 +102,7 @@ const readInboxCards = async () => {
   return "requestsForOwner" in res ? res.requestsForOwner : [];
 };
 
-test("S2b follow-up: wire sets plainNo for asker plain-nos, role no-reply for Life's No reply needed (even minted no-reply-2), and lets put-off win over plainNo", async () => {
+test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone (never by id), role no-reply for Life's No reply needed (even minted no-reply-2), and lets put-off win over plainNo", async () => {
   const draft = {
     channel: "whatsapp" as const,
     chat: "whatsapp:33600000001@s.whatsapp.net",
@@ -172,7 +173,7 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos, role no-reply for Li
     options: [
       { id: "a", label: "Venue A" },
       { id: "b", label: "Venue B" },
-      { id: "skip", label: "Neither" },
+      { icon: "no", id: "skip", label: "Neither" },
     ],
   });
 
@@ -184,7 +185,8 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos, role no-reply for Li
     expect(card).toBeDefined();
     const byId = new Map(card?.options.map((o) => [o.id, o]));
     expect(byId.get("send")?.plainNo).toBeUndefined();
-    expect(byId.get(plainId)?.plainNo).toBe(true);
+    // An id alone never makes a plain no: "cancel" or "stop" may be an act ("Cancel it").
+    expect(byId.get(plainId)?.plainNo).toBeUndefined();
     expect(byId.get("take-over")?.plainNo).toBeUndefined();
     expect(byId.get("take-over")?.role).toBe("take-over");
     expect(byId.get("no-reply")?.plainNo).toBeUndefined();
@@ -232,7 +234,27 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos, role no-reply for Li
   expect(multiCard?.options.find((o) => o.id === "skip")?.plainNo).toBe(true);
 
   // Outgoing options are never classified as plainNo, even with a plain-no id or icon.
-  expect(isPlainNoOf({ icon: "no", id: "drop", outgoing: true })).toBe(false);
+  expect(isPlainNoOf({ icon: "no", outgoing: true })).toBe(false);
+});
+
+test("an act option whose id is `cancel` or `stop` is no Drop: his pick of it drops nothing, and Life still offers its own Drop", async () => {
+  for (const [index, id] of ["cancel", "stop"].entries()) {
+    const ref = `dec_2bf00000020${index}`;
+    seedCard({
+      id: ref,
+      options: [
+        { id, label: id === "cancel" ? "Cancel it" : "Stop it" },
+        { id: "keep", label: "Keep it" },
+      ],
+    });
+    const card = (await readInboxCards()).find((c) => c.ref === ref);
+    expect(card?.options.find((o) => o.id === id)?.plainNo).toBeUndefined();
+    expect(card?.options.find((o) => o.id === "drop")?.plainNo).toBe(true);
+    await callAnswer(ref, { cardVersion: card?.cardVersion, options: [id] });
+    const stored = readAll().get(ref);
+    expect(stored?.answer?.options).toEqual([id]);
+    expect(stored && isDroppedOf(stored)).toBe(false);
+  }
 });
 
 test("S2b follow-up: Later with no until uses the card's persisted askAgainAt on draft and your move cards", async () => {

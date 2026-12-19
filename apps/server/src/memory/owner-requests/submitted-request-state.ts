@@ -195,18 +195,6 @@ function withHandEdit(
   };
 }
 
-/** The ids agents give their plain no without an icon. ponytail: a known list; an unusual id still gets Life's Drop beside it. */
-const PLAIN_NO_IDS = new Set([
-  "cancel",
-  "decline",
-  "dismiss",
-  "dont",
-  "dont-send",
-  "drop",
-  "no",
-  "skip",
-  "stop",
-]);
 /** Option ids reserved for Life's read-time draft options (`withRequiredOptionsOf`): an asker cannot submit these ids. */
 export const RESERVED_LIFE_OPTION_IDS: ReadonlySet<string> = new Set([
   "handle-it",
@@ -242,18 +230,16 @@ export const isTakenOverOf = (
     d.options.some((o) => o.id === id && isTakeOverOf(o))
   ) === true;
 
-/** Whether an option is the card's plain no: his drop or "No reply needed", never a `takesOver` or `outgoing` option and never ticked with others on a multi-select card. */
+/** Whether an option is the card's plain no: his drop (a `DROP_ICONS` icon, which its asker sets) or "No reply needed", never by its id, never a `takesOver` or `outgoing` option and never ticked with others on a multi-select card. */
 export const isPlainNoOf = (o: {
   closesReply?: true;
   icon?: string;
-  id: string;
   outgoing?: true;
   takesOver?: true;
 }) =>
   !isTakeOverOf(o) &&
   o.outgoing !== true &&
   (o.closesReply === true ||
-    PLAIN_NO_IDS.has(o.id) ||
     (o.icon !== undefined && o.icon !== "" && DROP_ICONS.includes(o.icon)));
 
 /** Whether `o` is Life's explicit "No reply needed" option on a non-typed draft card (identified by Life-owned `closesReply`, never by an asker-supplied id). */
@@ -267,7 +253,7 @@ export const isDraftNoReplyOptionOf = (
   o.outgoing !== true &&
   o.closesReply === true;
 
-/** Whether he answered card `d` with its plain no (`isPlainNoOf`: any of its ids or drop icons counts as his Drop / No reply needed; never `takesOver`). */
+/** Whether he answered card `d` with its plain no (`isPlainNoOf`: its drop icons or `closesReply` count as his Drop / No reply needed; never `takesOver`). */
 export const isDroppedOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>

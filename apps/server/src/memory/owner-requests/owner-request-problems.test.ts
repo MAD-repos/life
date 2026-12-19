@@ -5,9 +5,11 @@ import { agentRequestOf } from "./owner-request-problems";
 // his silence held a repeat back. Made-up subject.
 
 const SUBJECT = "obs_000000000c01";
+// Its Drop as Life adds it, or an asker's with its drop icon: an id alone is never a Drop.
 const OPTIONS = [
   { id: "go", label: "Go" },
-  { id: "drop", label: "Drop" },
+  { id: "cancel", label: "Cancel it" },
+  { icon: "drop", id: "drop", label: "Drop" },
 ];
 type Changed = Parameters<typeof agentRequestOf>[0]["changed"];
 const ask = (changed?: Changed) => ({
@@ -34,4 +36,6 @@ test("drop-answer-refuses-reask: after his Drop the same subject is refused, his
   expect(problemOf(["deadline"])).toBe(false);
   // His Go is an answer, not a Drop: asking again is the agent's call.
   expect(problemOf(undefined, "go")).toBe(false);
+  // An act whose id is `cancel` ("Cancel the gym membership?") is his yes to it, not his Drop: new cards on it go.
+  expect(problemOf(undefined, "cancel")).toBe(false);
 });

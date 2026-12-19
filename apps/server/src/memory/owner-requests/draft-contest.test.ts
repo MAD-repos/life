@@ -133,7 +133,7 @@ test("the holder merges: one card for both withdraws its own, and the waiting ca
   );
 });
 
-test("silent 10 minutes, the waiting card is asked replacing the held one; his Send withdraws that one before it goes, and its asker hears it", async () => {
+test("silent 10 minutes, the waiting card is asked replacing the held one; while his Send goes, that one's Send is refused; once it went, it is withdrawn and its asker hears it", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
   expect(of(waiting.id, later(CONTEST_WAIT - 1))?.state).toBe("waiting");
@@ -145,14 +145,30 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
   // Both are open now: his Send on the newer one sends it alone.
   const sentWhile: string[] = [];
   await answerSubmittedRequest(waiting.id, ["send"], undefined, {
-    deliver: () => {
+    deliver: async () => {
       sentWhile.push(String(of(held.id, at)?.state));
-      return Promise.resolve(["$sent"]);
+      sentWhile.push(
+        await answerSubmittedRequest(held.id, ["send"], undefined, {
+          deliver: () => Promise.resolve(["$also"]),
+          now: at,
+          via: "connector",
+        }).then(
+          () => "sent",
+          (e: Error) => e.message
+        )
+      );
+      return ["$sent"];
     },
     now: at,
     via: "connector",
   });
-  expect(sentWhile).toEqual(["withdrawn"]);
+  // Withdrawn only once his message may have gone: a `not sent:` leaves it as it was.
+  expect(sentWhile).toEqual([
+    "open",
+    expect.stringContaining(
+      "a newer message he sent into its chat is still going"
+    ),
+  ]);
   const list = agentQuestionsNow(later(CONTEST_WAIT + MIN));
   expect(list.find((d) => d.id === held.id)?.withdrawn).toMatchObject({
     replacedBy: waiting.id,
