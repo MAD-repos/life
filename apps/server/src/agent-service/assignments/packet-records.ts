@@ -236,7 +236,7 @@ export async function resumedRecordOf(
 }
 
 /** What became of card `d`, when and by whom, as its asker reads it now: a fact, never an answer it did not get. */
-const cardOutcomeOf = (d: SubmittedRequestForOwner, now: Date) => {
+const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
   if (d.answer) {
     const outcome =
       (isDroppedOf(d) && "dropped") ||
@@ -253,16 +253,11 @@ const cardOutcomeOf = (d: SubmittedRequestForOwner, now: Date) => {
       "its asker";
     return { at: w.at, by, outcome: "withdrawn", why: w.why };
   }
-  return {
-    outcome:
-      askerStateOf(d, now) === "lapsed"
-        ? "lapsed unanswered, still his to answer"
-        : d.state,
-  };
+  return { outcome: "lapsed unanswered, still his to answer" };
 };
 
 /**
- * The newest cards (5) of `s` or on its matter, whoever asked, with what became of each
+ * The newest settled cards (5) of `s` or on its matter, whoever asked, with what became of each
  * (`cardOutcomeOf`): his silence and a withdrawal are facts the agent weighs, never a refusal (the owner's ruling of
  * 19 Dec 2026).
  */
@@ -275,6 +270,13 @@ const earlierCardsOf = (
   const owners = requestAssignmentsOf(db, all);
   const now = clock();
   const lines = all
+    // Settled for its asker: answered, withdrawn or lapsed (the open ones are its pending requests).
+    .filter(
+      (d) =>
+        d.answer !== undefined ||
+        d.withdrawn !== undefined ||
+        askerStateOf(d, now) === "lapsed"
+    )
     .filter((d) => {
       const on = s.matter_id === null ? undefined : matterNow(s.matter_id);
       return (
@@ -292,7 +294,7 @@ const earlierCardsOf = (
         asker: d.agent,
         id: d.id,
         question: d.question,
-        ...cardOutcomeOf(d, now),
+        ...cardOutcomeOf(d),
       })
     );
   return lines.length > 0

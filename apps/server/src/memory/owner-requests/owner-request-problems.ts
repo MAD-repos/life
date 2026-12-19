@@ -602,8 +602,8 @@ export function requestInstructionsOf(
 /**
  * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemsOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
- * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
- * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
+ * every agent's card writes missing, a draft he refused, a subject he dropped or took over asked again with no real
+ * change (`earlier`: any agent's cards he dropped or took over), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
  */
 export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
