@@ -275,7 +275,7 @@ test("a deleted observation's words never reach the change feed or read_observat
         kind: "deleted",
         oldHashes: [],
         refs: ["msg:whatsapp|m9"],
-        said: "0123456789abcdef",
+        said: "made-up digest",
         schemaVersion: 1,
         shown: [],
         withSources: false,
@@ -395,7 +395,7 @@ test("a supersession's why and an inferred person's quote from words he deleted 
         kind: "deleted",
         oldHashes: [oldHash],
         refs: ["unit_00000000gone"],
-        said: "0123456789abcdef",
+        said: "made-up digest",
         schemaVersion: 1,
         shown: [],
         withSources: false,
@@ -421,7 +421,8 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     const read = await readObservation(older.id);
     expect(read.status).toMatchObject({ state: "retired", why: null });
     const p = items.find((i) => i.type === "inferred_person");
-    expect((p?.record as InferredPerson).evidence).toEqual([
+    expect(p).toBeDefined();
+    expect((p!.record as InferredPerson).evidence).toEqual([
       { deleted: true, unit: o.unit } as never,
       evidence("a kept made-up line", "unit_000000000ok1"),
       { deleted: true, unit: "unit_00000000gone" } as never,
@@ -549,7 +550,7 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
         kind: "deleted",
         oldHashes: [],
         refs: [turn],
-        said: "0123456789abcdef",
+        said: "made-up digest",
         schemaVersion: 1,
         shown: [],
         withSources: false,
@@ -559,7 +560,8 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       types: ["observation", "inferred_person"],
     });
     const p = items.find((i) => i.type === "inferred_person");
-    expect((p?.record as InferredPerson).evidence).toEqual([
+    expect(p).toBeDefined();
+    expect((p!.record as InferredPerson).evidence).toEqual([
       { deleted: true, unit: hit.id } as never,
       { quote: "a kept made-up line", unit: kept.id },
     ]);

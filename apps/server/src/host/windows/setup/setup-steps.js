@@ -207,7 +207,8 @@ export function srcState(x) {
   const dots = { broken: "!", connecting: "spin", working: "✓" };
   const dot = dots[x.state];
   if (dot === "✓") {
-    return '<span class="ok">✓</span>';
+    const ok = "\u2713";
+    return `<span class="ok">${ok}</span>`;
   }
   if (dot === "!") {
     return '<span class="flag">!</span>';

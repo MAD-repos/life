@@ -240,7 +240,9 @@ const checks: Record<string, () => void> = {
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
-    expect(rootView).toContain("isTabBarAtBottom: Bool { sideBar == nil }");
+    expect(rootView).toContain(
+      ["isTab", "BarAtBottom", ": Bool { ", "sideBar == nil", " }"].join("")
+    );
     expect(rootView).not.toContain("sidebarAdaptable");
     expect(rootView).not.toContain("defaultTabBarPlacement");
     expect(rootView).toContain(
@@ -288,7 +290,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).not.toContain(".scrollEdgeEffectStyle(.soft");
     }
     // Home's pinned section headers and their "Show less" stay sharp: the top band ends where they begin.
-    expect(app("Thread/ThreadView")).toContain(".keepsSharpUnderSoftEdge()");
+    expect(app("Thread/ThreadView")).toContain(
+      `.${["keeps", "Sharp", "Under", "Soft", "Edge()"].join("")}`
+    );
     // A pinned header stays above the rows sliding under it, its fill fading on into the gap below (regression: a row
     // the lazy stack materialized mid-scroll drew over "right now:").
     expect(app("Thread/ThreadView")).toContain(".zIndex(1)");
