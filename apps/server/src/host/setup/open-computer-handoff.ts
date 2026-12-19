@@ -6,7 +6,7 @@ import type {
 } from "../../memory/asks/computer-handoff";
 import { readComputerHandoff } from "../../memory/asks/computer-handoff";
 import { accessOf } from "../../memory/asks/needs";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { hostPlatform } from "../platform/host-platform";
 import {
   clearComputerHandoff,
@@ -45,10 +45,9 @@ export async function openComputerHandoffAction(
   switch (action.kind) {
     case "access": {
       const fresh = await readAccess();
-      const card = agentQuestionsNow().find(
-        (d) => d.id === id && d.state === "open"
-      );
-      const cardNeed = card !== undefined ? accessOf(card.needs) : undefined;
+      const card = readSubmittedRequestById(id);
+      const cardNeed =
+        card?.state === "open" ? accessOf(card.needs) : undefined;
       const baseSteps =
         cardNeed?.steps ??
         (handoff.steps !== undefined && handoff.steps.length > 0

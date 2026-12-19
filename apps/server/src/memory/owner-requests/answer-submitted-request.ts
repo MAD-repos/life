@@ -46,6 +46,8 @@ import { agentQuestionVersionOf } from "./submitted-request-summary";
 import {
   agentQuestionsNow,
   readOpenSubmittedRequest,
+  readOpenSubmittedRequestsWithClosure,
+  readSubmittedRequestsByIds,
 } from "./submitted-requests";
 
 // His answer to a card (submitted-requests.ts) and the act it runs, each with its outcome line: his Send of its draft
@@ -241,8 +243,10 @@ function preemptedOf(
     ) {
       throw cardMoved(STALE_WORDS);
     }
-    return agentQuestionsNow(now, { includeOwnerComposedMessages: true })
-      .filter(
+    return readOpenSubmittedRequestsWithClosure(now, {
+      includeOwnerComposedMessages: true,
+    })
+      .all.filter(
         (x) =>
           x.id !== d.id &&
           (isPending(x) || x.state === "held") &&
@@ -263,11 +267,9 @@ async function preemptChatAfter(
     return;
   }
   const preempted = await inOwnerRequestsTurn(() => {
-    const still = agentQuestionsNow(now, {
+    const still = readSubmittedRequestsByIds(ids, now, {
       includeOwnerComposedMessages: true,
-    }).filter(
-      (x) => ids.includes(x.id) && (isPending(x) || x.state === "held")
-    );
+    }).filter((x) => isPending(x) || x.state === "held");
     appendWithdrawals(
       still.map((x) =>
         withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
