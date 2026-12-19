@@ -35,6 +35,7 @@
       "memory/owner-requests/answer-submitted-request.ts:settleOnAnswer",
       "memory/owner-requests/answer-submitted-request.ts:storeReadTimeVoid",
       "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
+      "memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted",
       "memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn",
       "memory/owner-requests/submit-owner-request.ts:appendWithdrawals",
       "memory/owner-requests/submit-owner-request.ts:submitRequestForOwner",
