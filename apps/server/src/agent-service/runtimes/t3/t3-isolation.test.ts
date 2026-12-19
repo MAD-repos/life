@@ -1,0 +1,419 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { embeddedT3Dir } from "../../../core/platform";
+import type { Agent } from "../contract";
+import {
+  claudeInstanceOf,
+  claudeLaunchArgsOf,
+  writeClaudeHome,
+} from "./t3-claude-home";
+import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
+import {
+  codexInstanceOf,
+  REAL_T3_RUNTIME_DEPS,
+  t3RuntimesOf,
+} from "./t3-runtime";
+import {
+  embeddedT3FilesOf,
+  REAL_T3_SERVER_DEPS,
+  startT3Server,
+} from "./t3-server";
+
+// instructions-per-thread, end to end: the real embedded T3 server a build made (`LIFE_EMBEDDED_T3_DIR`, with Life's
+// patch 0003), the real Codex and Claude Code, and made-up model endpoints that record every request the providers
+// send. Two agents with disjoint sentinel identities overlap on one instance (both start orders), follow up, resume
+// after a server restart and change a priority; every request a provider sends for one agent carries that agent's
+// sentinel and never the other's, and the changed priority reaches the next turn. Skipped where a built server or a
+// provider is missing (the hosted runners).
+
+const CODEX = Bun.which("codex");
+const CLAUDE = Bun.which("claude");
+const BUILT = embeddedT3Dir();
+const isBuilt = BUILT !== undefined;
+const dir = mkdtempSync(join(tmpdir(), "life-t3-isolation-"));
+afterAll(() => rmSync(dir, { force: true, recursive: true }));
+
+interface Heard {
+  body: string;
+  path: string;
+}
+
+/** Made-up OpenAI Responses and Anthropic Messages endpoints: each request recorded, a short answer streamed after `delayMs`. */
+function fakeModels(delayMs: number) {
+  const heard: Heard[] = [];
+  const enc = new TextEncoder();
+  const sse = (events: [string, unknown][]) =>
+    new ReadableStream({
+      async start(c) {
+        for (const [i, [event, data]] of events.entries()) {
+          if (i === 1) {
+            await Bun.sleep(delayMs);
+          }
+          c.enqueue(
+            enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+          );
+        }
+        c.close();
+      },
+    });
+  const server = Bun.serve({
+    async fetch(req) {
+      const path = new URL(req.url).pathname;
+      const body = req.method === "POST" ? await req.text() : "";
+      heard.push({ body, path });
+      if (path.endsWith("/responses")) {
+        const item = {
+          content: [{ annotations: [], text: "ok", type: "output_text" }],
+          id: `msg_${heard.length}`,
+          role: "assistant",
+          status: "completed",
+          type: "message",
+        };
+        const response = {
+          id: `resp_${heard.length}`,
+          output: [item],
+          status: "completed",
+        };
+        return new Response(
+          sse([
+            [
+              "response.created",
+              {
+                response: { ...response, output: [], status: "in_progress" },
+                type: "response.created",
+              },
+            ],
+            [
+              "response.output_item.added",
+              {
+                item: { ...item, content: [], status: "in_progress" },
+                output_index: 0,
+                type: "response.output_item.added",
+              },
+            ],
+            [
+              "response.output_text.delta",
+              {
+                content_index: 0,
+                delta: "ok",
+                item_id: item.id,
+                output_index: 0,
+                type: "response.output_text.delta",
+              },
+            ],
+            [
+              "response.output_item.done",
+              { item, output_index: 0, type: "response.output_item.done" },
+            ],
+            [
+              "response.completed",
+              {
+                response: {
+                  ...response,
+                  usage: {
+                    input_tokens: 10,
+                    input_tokens_details: { cached_tokens: 0 },
+                    output_tokens: 1,
+                    output_tokens_details: { reasoning_tokens: 0 },
+                    total_tokens: 11,
+                  },
+                },
+                type: "response.completed",
+              },
+            ],
+          ]),
+          { headers: { "content-type": "text/event-stream" } }
+        );
+      }
+      if (path.endsWith("/messages")) {
+        const parsed: unknown = JSON.parse(body || "{}");
+        const isObject = typeof parsed === "object" && parsed !== null;
+        const model =
+          isObject && "model" in parsed && typeof parsed.model === "string"
+            ? parsed.model
+            : "m";
+        const message = {
+          content: [],
+          id: `msg_${heard.length}`,
+          model,
+          role: "assistant",
+          stop_reason: null,
+          stop_sequence: null,
+          type: "message",
+          usage: { input_tokens: 10, output_tokens: 0 },
+        };
+        if (!(isObject && "stream" in parsed && parsed.stream === true)) {
+          return Response.json({
+            ...message,
+            content: [{ text: "ok", type: "text" }],
+            stop_reason: "end_turn",
+          });
+        }
+        return new Response(
+          sse([
+            ["message_start", { message, type: "message_start" }],
+            [
+              "content_block_start",
+              {
+                content_block: { text: "", type: "text" },
+                index: 0,
+                type: "content_block_start",
+              },
+            ],
+            [
+              "content_block_delta",
+              {
+                delta: { text: "ok", type: "text_delta" },
+                index: 0,
+                type: "content_block_delta",
+              },
+            ],
+            ["content_block_stop", { index: 0, type: "content_block_stop" }],
+            [
+              "message_delta",
+              {
+                delta: { stop_reason: "end_turn", stop_sequence: null },
+                type: "message_delta",
+                usage: { output_tokens: 1 },
+              },
+            ],
+            ["message_stop", { type: "message_stop" }],
+          ]),
+          { headers: { "content-type": "text/event-stream" } }
+        );
+      }
+      return Response.json({ data: [], models: [] });
+    },
+    idleTimeout: 255,
+    port: 0,
+  });
+  return { heard, server, url: `http://127.0.0.1:${server.port}` };
+}
+
+/** A loopback port free now. */
+function freePort() {
+  const s = Bun.serve({ fetch: () => new Response(), port: 0 });
+  const port = s.port ?? 0;
+  s.stop(true);
+  return port;
+}
+
+const sentinel = (k: string) => `SENTINEL-${k}-7Q`;
+const agentOf = (k: string, over: Partial<Agent> = {}): Agent => ({
+  // A permanent key arms no tool bridge: this test is about instructions alone.
+  agentToolConnection: { key: `permanent-${k}`, url: "http://127.0.0.1:1/mcp" },
+  effort: null,
+  folder: join(dir, "work"),
+  id: `agt_${k}`,
+  inForce: `Standing instruction for ${sentinel(k)}.`,
+  isMainSession: false,
+  model: null,
+  power: "full",
+  // A long multilingual brief with a tail marker, past Codex's 4,000-byte context entry.
+  rules: `You are ${sentinel(k)}.\n${`${["Règle:", "規則は", "守る", "—", "правило", "соблюдать."].join(" ")} `.repeat(120)}\nTAIL-${k}-END`,
+  title: `Agent ${k}`,
+  ...over,
+});
+
+/** Every request a provider sent that carries agent `k`'s own message marker. */
+const requestsOf = (heard: Heard[], k: string) =>
+  heard.filter(
+    (h) =>
+      h.body.includes(`MSG-${k}-`) && /\/(responses|messages)$/.test(h.path)
+  );
+
+/** Every string inside a parsed request body, depth first. */
+const stringsOf = (value: unknown): string[] => {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).flatMap(stringsOf);
+  }
+  return [];
+};
+
+/** What a request gave the model with authority: Codex's developer items, Claude's system prompt. */
+const developerTextOf = (body: string): string => {
+  const parsed: unknown = JSON.parse(body);
+  if (typeof parsed !== "object" || parsed === null) {
+    return "";
+  }
+  if ("system" in parsed) {
+    return stringsOf(parsed.system).join("\n");
+  }
+  const input =
+    "input" in parsed && Array.isArray(parsed.input) ? parsed.input : [];
+  return input
+    .filter(
+      (item: unknown) =>
+        typeof item === "object" &&
+        item !== null &&
+        "role" in item &&
+        item.role === "developer"
+    )
+    .flatMap(stringsOf)
+    .join("\n");
+};
+
+const CODEX_REPLACES = "They replace all earlier host instructions.";
+const CLAUDE_REPLACES = "They replace any earlier host instructions";
+
+for (const provider of ["codex", "claude"] as const) {
+  const program = provider === "codex" ? CODEX : CLAUDE;
+  test.skipIf(!(isBuilt && program !== null))(
+    `instructions-per-thread on real ${provider}: overlapping agents' provider inputs carry only their own instructions, through follow-up, restart and a changed priority`,
+    async () => {
+      const models = fakeModels(1500);
+      const base = join(dir, `t3-${provider}`);
+      const work = join(dir, "work");
+      mkdirSync(work, { recursive: true });
+      const codexHome = join(dir, `codex-home-${provider}`);
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(
+        join(codexHome, "config.toml"),
+        `model = "gpt-fake"\nmodel_provider = "fake"\n[model_providers.fake]\nname = "fake"\nbase_url = "${models.url}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n`
+      );
+      // The shared file every thread reads holds none of either agent's instructions.
+      writeFileSync(join(codexHome, "AGENTS.md"), "");
+      const claudeHome = join(dir, `claude-home-${provider}`);
+      const claudeLogin = join(dir, `claude-login-${provider}`);
+      mkdirSync(claudeLogin, { recursive: true });
+      writeFileSync(
+        join(claudeLogin, ".claude.json"),
+        JSON.stringify({ hasCompletedOnboarding: true })
+      );
+      writeClaudeHome(claudeHome, claudeLogin, false);
+      const env = {
+        FAKE_KEY: "made-up",
+        PATH: process.env.PATH ?? "/usr/bin:/bin",
+      };
+      const port = freePort();
+      let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
+      const runtimes = t3RuntimesOf({
+        ...REAL_T3_RUNTIME_DEPS,
+        clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
+        defaultModel: (r) => (r === "codex" ? "gpt-fake" : "claude-sonnet-4-5"),
+        holdTurnSession: () => true,
+        noteNativeSessions: () => [],
+        prepare: () =>
+          Promise.resolve({
+            blocked: {},
+            mcpServers: {},
+            providerInstances:
+              provider === "codex"
+                ? {
+                    codex: codexInstanceOf({
+                      binary: CODEX ?? "codex",
+                      env,
+                      home: codexHome,
+                      hookArgs: "",
+                    }),
+                  }
+                : {
+                    claudeAgent: claudeInstanceOf({
+                      binary: CLAUDE ?? "claude",
+                      env: {
+                        ...env,
+                        ANTHROPIC_API_KEY: "sk-made-up",
+                        ANTHROPIC_BASE_URL: models.url,
+                      },
+                      launchArgs: claudeLaunchArgsOf(claudeHome),
+                      loginDir: claudeLogin,
+                    }),
+                  },
+          }),
+        start: async (settings) => {
+          server = await startT3Server(REAL_T3_SERVER_DEPS, {
+            base,
+            files: embeddedT3FilesOf(BUILT ?? ""),
+            port,
+            settings,
+          });
+          return server;
+        },
+        unnotedSessions: () => [],
+      });
+      const rt = runtimes.runtime(provider);
+      try {
+        // Both start orders, overlapping: B's instructions are set while A's turn runs, and the other way round.
+        const [a, b] = await Promise.all([
+          rt.start(agentOf("A"), "MSG-A-1 first brief"),
+          Bun.sleep(200).then(() =>
+            rt.start(agentOf("B"), "MSG-B-1 first brief")
+          ),
+        ]);
+        const [c, d] = await Promise.all([
+          rt.start(agentOf("D"), "MSG-D-1 first brief"),
+          rt.start(agentOf("C"), "MSG-C-1 first brief"),
+        ]);
+        const ended = await Promise.all([a, b, c, d].map((r) => r.ended));
+        expect(ended.map((e) => e.ok)).toEqual([true, true, true, true]);
+        // A follow-up on each of A and B while the other's turn runs.
+        const [a2, b2] = await Promise.all([
+          rt.send(agentOf("A"), a.ref, "MSG-A-2 follow-up"),
+          rt.send(agentOf("B"), b.ref, "MSG-B-2 follow-up"),
+        ]);
+        await Promise.all([a2.ended, b2.ended]);
+        // A changed priority reaches A's next turn, after the server restarts (T3 holds nothing across it).
+        await server?.stop();
+        await server?.exited;
+        await Bun.sleep(500);
+        const a3 = await rt.send(
+          agentOf("A", {
+            inForce: `Changed priority for ${sentinel("A")}: PRIORITY-FLIGHT-FIRST.`,
+          }),
+          a.ref,
+          "MSG-A-3 after a change"
+        );
+        await a3.ended;
+      } finally {
+        await server?.stop();
+        models.server.stop(true);
+      }
+      for (const [k, others] of [
+        ["A", ["B", "C", "D"]],
+        ["B", ["A", "C", "D"]],
+        ["C", ["A", "B", "D"]],
+        ["D", ["A", "B", "C"]],
+      ] as const) {
+        const own = requestsOf(models.heard, k);
+        expect(own.length).toBeGreaterThan(0);
+        for (const r of own) {
+          expect(r.body).toContain(sentinel(k));
+          expect(r.body).toContain(`TAIL-${k}-END`);
+          // Its instructions come with authority: developer items on Codex, the system prompt on Claude.
+          expect(developerTextOf(r.body)).toContain(sentinel(k));
+          for (const o of others) {
+            expect(r.body).not.toContain(sentinel(o));
+          }
+        }
+      }
+      const lastA = requestsOf(models.heard, "A").filter((r) =>
+        r.body.includes("MSG-A-3")
+      );
+      expect(lastA.length).toBeGreaterThan(0);
+      const changed = lastA.at(-1)?.body ?? "";
+      expect(changed).toContain("PRIORITY-FLIGHT-FIRST");
+      // Codex: the newest set, as developer context, says it replaces older ones still in the history.
+      // Claude: the resumed session keeps its first system prompt, so the change goes with the prompt.
+      expect(changed).toContain(
+        provider === "codex" ? CODEX_REPLACES : CLAUDE_REPLACES
+      );
+      expect(developerTextOf(changed).includes("PRIORITY-FLIGHT-FIRST")).toBe(
+        provider === "codex"
+      );
+      // An unchanged follow-up on a resumed Claude session repeats nothing.
+      const followUps = requestsOf(models.heard, "B").filter((h) =>
+        h.body.includes("MSG-B-2")
+      );
+      expect(followUps.length).toBeGreaterThan(0);
+      expect(followUps.some((r) => r.body.includes(CLAUDE_REPLACES))).toBe(
+        false
+      );
+    },
+    240_000
+  );
+}

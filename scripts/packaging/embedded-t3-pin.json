@@ -44,6 +44,11 @@
       "file": "0002-claude-setting-sources.patch",
       "purpose": "Make T3's Claude capability probe and its reads of Claude's settings env follow the instance's --setting-sources launch argument.",
       "sha256": "529166eadc8b489d565898245bf3c17c55379ac1b61dcbf23b694faf7f658353"
+    },
+    {
+      "file": "0003-host-thread-instructions.patch",
+      "purpose": "Give each thread its own instructions from the host session alone (host.setThreadInstructions): Codex as per-turn developer context that replaces earlier sets, Claude in its system prompt and then once with the next prompt after a change (Claude Code keeps a resumed session's first system prompt). Remove when upstream T3 offers a host-authenticated per-thread instruction channel.",
+      "sha256": "7a5653e20e384b27620e8791cc513734828470665870d341a2a766a753cefa8c"
     }
   ],
   "production": {

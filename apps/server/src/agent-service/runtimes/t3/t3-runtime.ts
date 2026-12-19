@@ -25,7 +25,7 @@ import {
   recordNativeSessions,
 } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
-import type { Run, RunEnd, Runtime, Update } from "../contract";
+import type { Agent, Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { readGuardEnv } from "../send-guard-env";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
@@ -39,7 +39,6 @@ import {
   claudeInstanceOf,
   claudeLaunchArgsOf,
   writeClaudeHome,
-  writeClaudeRules,
 } from "./t3-claude-home";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
@@ -47,7 +46,6 @@ import {
   codexHookArgsOf,
   readCodexHooksTrust,
   writeCodexHome,
-  writeCodexInstructions,
 } from "./t3-codex-home";
 import { piBillOf, piInstanceOf, piTurnOf } from "./t3-pi";
 import { runFollowerOf } from "./t3-run-events";
@@ -83,12 +81,10 @@ const INSTANCE: Record<T3RuntimeName, { effort: string; id: string }> = {
   pi: { effort: "thinking", id: "pi" },
 };
 
-/** What a server start prepared: the settings it runs with, each runtime's home, and why a runtime can't run there. */
+/** What a server start prepared: the settings it runs with, and why a runtime can't run there. */
 export type T3Prepared = T3LifeSettings & {
   /** Why a runtime has no instance on this server (its program missing): its `block`. */
   blocked: Partial<Record<T3RuntimeName, string>>;
-  /** Where each runtime's standing rules go (`writeRules`). */
-  homes: Partial<Record<T3RuntimeName, string>>;
 };
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
@@ -125,8 +121,6 @@ export interface T3RuntimeDeps {
     model: string,
     usage: Parameters<typeof runningUsdOf>[2]
   ) => number;
-  /** Writes the agent's standing rules in `home`, where `runtime` reads them as each turn loads its thread. */
-  writeRules: (runtime: T3RuntimeName, home: string, rules: string) => void;
 }
 
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
@@ -257,7 +251,6 @@ export async function prepareT3Providers(
     const why = "Life’s agents aren’t available on Windows yet.";
     return {
       blocked: { claude: why, codex: why, pi: why },
-      homes: {},
       mcpServers: {},
       providerInstances: {},
     };
@@ -270,17 +263,13 @@ export async function prepareT3Providers(
   const guardEnv = readGuardEnv();
   const prepared: T3Prepared = {
     blocked: {},
-    homes: {},
     mcpServers: toolBridgesOf(
       SHIM,
       `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_PATH}`
     ),
     providerInstances: {},
   };
-  const sides: [
-    T3RuntimeName,
-    () => Promise<{ home?: string; instance: unknown }>,
-  ][] = [
+  const sides: [T3RuntimeName, () => Promise<{ instance: unknown }>][] = [
     ["codex", () => prepareCodex(guardEnv)],
     ["claude", () => Promise.resolve().then(() => prepareClaude(guardEnv))],
     ["pi", () => Promise.resolve().then(preparePi)],
@@ -289,9 +278,6 @@ export async function prepareT3Providers(
     sides.map(async ([runtime, prepare]) => {
       try {
         const side = await prepare();
-        if (side.home !== undefined) {
-          prepared.homes[runtime] = side.home;
-        }
         prepared.providerInstances[INSTANCE[runtime].id] = side.instance;
       } catch (error) {
         prepared.blocked[runtime] = whyOf(error);
@@ -370,10 +356,6 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   },
   start: (settings) => startT3Server(REAL_T3_SERVER_DEPS, { settings }),
   usdOf: (runtime, model, usage) => runningUsdOf(runtime, model, usage),
-  writeRules: (runtime, home, rules) =>
-    runtime === "codex"
-      ? writeCodexInstructions(home, rules, undefined, isOwnLife())
-      : writeClaudeRules(home, rules, readClaudeLoginDir(), isOwnLife()),
 };
 
 /** A turn under way on a thread. */
@@ -394,6 +376,22 @@ interface Running {
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
+
+/**
+ * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
+ * voice, his standing instructions). Both go at instruction priority, never into the message as quoted text. Pure.
+ */
+export const instructionsOf = (agent: Pick<Agent, "inForce" | "rules">) =>
+  [agent.rules?.trim(), agent.inForce?.trim()]
+    .filter((part): part is string => Boolean(part))
+    .join("\n\n");
+
+/** The last instructions revision this process gave T3: each turn's is later than any before, across restarts too. */
+let lastRevision = 0;
+const nextRevision = () => {
+  lastRevision = Math.max(lastRevision + 1, clock().getTime());
+  return lastRevision;
+};
 
 /** A thread's or project's title in the owner's T3 app, tagged as Life's ("Life · …"); a title already tagged, or Life's own name, kept. */
 export const lifeTitleOf = (title: string) => {
@@ -655,12 +653,30 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       if (active.has(threadId)) {
         throw new SessionLive(`session ${threadId} runs a turn`);
       }
-      // Pi takes its rules and route in the turn's grant; Codex and Claude Code read a file in their home.
-      const pi = isPi ? piTurnOf(agent.rules ?? "") : undefined;
+      // The agent's own instructions reach its thread alone, never a file another thread reads (§1 of
+      // `plan/2026-12-18-finish-t3.md`): Pi's in the turn's grant its extension claims once, Codex's and Claude Code's
+      // through T3's host channel, set before the prompt goes; a turn whose instructions T3 did not take never starts.
+      const instructions = instructionsOf(agent);
+      const pi = isPi ? piTurnOf(instructions) : undefined;
       const bill = isPi ? piBillOf(threadId) : undefined;
-      const home = r.prepared.homes[name];
-      if (home !== undefined) {
-        deps.writeRules(name, home, agent.rules ?? "");
+      if (!isPi) {
+        try {
+          await r.client.setInstructions({
+            revision: nextRevision(),
+            subject: agent.id,
+            text: instructions,
+            threadId,
+          });
+        } catch (error) {
+          bill?.();
+          throw new PrePromptCancelled(
+            `the embedded T3 server did not take the turn's instructions: ${whyOf(error)}`
+          );
+        }
+      }
+      // Another turn may have taken the thread while the instructions were set.
+      if (active.has(threadId)) {
+        throw new SessionLive(`session ${threadId} runs a turn`);
       }
       // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
       const isManaged = agent.agentToolConnection.key.startsWith(
@@ -688,9 +704,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       const model = pi ? pi.model : (agent.model ?? deps.defaultModel(name));
       const messageId = deps.newId();
-      const text = agent.inForce
-        ? `${agent.inForce.trim()}\n\n${message}`
-        : message;
+      const text = message;
       const effort = isPi ? (agent.effort ?? "low") : agent.effort;
       const modelSelection = {
         instanceId: INSTANCE[name].id,
@@ -890,8 +904,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       const r = await up();
       try {
-        await r.client.projection(ref);
-        return "idle";
+        // A deleted thread keeps a tombstone T3 still answers for: never resumed.
+        return (await r.client.projection(ref)).thread?.deletedAt
+          ? "gone"
+          : "idle";
       } catch (error) {
         if (error instanceof T3CallFailed && error.kind === "refused") {
           return "gone";

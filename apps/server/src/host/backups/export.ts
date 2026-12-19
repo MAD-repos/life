@@ -25,6 +25,7 @@ import {
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
+  EMBEDDED_T3_BASE,
   IMESSAGE_CLI_DIR,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -54,8 +55,8 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own) and the
- * secrets.
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own), the
+ * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
 const KEPT_OUT = [
   WATCH,
@@ -67,9 +68,12 @@ const KEPT_OUT = [
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
+  EMBEDDED_T3_BASE,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
+/** The embedded T3 server's base folder as an export names it: never copied, never restored from any export. */
+export const EMBEDDED_T3_IN_EXPORT = `state/${pathIn(LIFE_STATE_DIR, EMBEDDED_T3_BASE)}`;
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
 const isKeptOut = (p: string) =>
   KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`));
@@ -329,6 +333,7 @@ function givenByHand() {
   return {
     codex:
       "Codex's login, on another Mac (`codex login`, for the codex engine)",
+    embeddedT3: `the embedded T3 server's base folder (${EMBEDDED_T3_IN_EXPORT}: its settings, sign-ins, provider homes, journals), never copied: Life rewrites its settings at launch and its providers sign in again`,
     env: existsSync(env)
       ? readFileSync(env, "utf8")
           .split("\n")

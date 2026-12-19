@@ -21,7 +21,7 @@ import { T3_OWN_SERVERS } from "./t3-codex-home";
 // `apiKeyHelper` or endpoint (`--setting-sources=`, the old main session's rule since 6 Dec 2026: his plugins' hooks cost
 // ~18 s a fresh session and rewrote Life's results). On his own Life it carries, as Life's Codex does (the owner's
 // ruling of 18 Dec 2026, "Yes, like Codex"; `t3-codex-home.ts`): his instruction file (his `CLAUDE.md`, its `@` imports
-// read in, after the agent's standing rules, `--append-system-prompt-file`), his skills (his `skills` folder, linked
+// read in, `--append-system-prompt-file`; never an agent's brief), his skills (his `skills` folder, linked
 // into a plugin folder of Life's own holding nothing else, `--plugin-dir`, so they show as `personal:<skill>`), and his
 // user-scope MCP servers (his `.claude.json`'s `mcpServers`, not a settings file: written to a private file of Life's,
 // `--mcp-config`, never a server named as one of Life's or T3's, nor his personal `life` entry or one at its address;
@@ -69,7 +69,7 @@ const quoted = (value: string) => {
   return `'${value}'`;
 };
 
-/** Where the agent's standing rules are written in Life's Claude folder `home`. */
+/** Life's rules file in its Claude folder `home`: his own instructions alone (`claudeInstructionsOf`). */
 export const claudeRulesFileOf = (home: string) => join(home, "rules.md");
 /** Life's plugin folder in `home` holding his skills, and nothing else. */
 const personalPluginOf = (home: string) => join(home, "personal");
@@ -151,8 +151,9 @@ const linkOnce = (target: string, at: string) => {
 };
 
 /**
- * Prepares Life's Claude folder `home`: on his own Life (`isHis`) his skills linked into Life's plugin folder and his
- * servers written to Life's file; a second Life's agents get neither (`SECURITY.md`).
+ * Prepares Life's Claude folder `home`: its rules file (his instructions on his own Life, else empty); on his own Life
+ * (`isHis`) his skills linked into Life's plugin folder and his servers written to Life's file; a second Life's agents
+ * get none of them (`SECURITY.md`).
  */
 export function writeClaudeHome(
   home: string,
@@ -160,6 +161,12 @@ export function writeClaudeHome(
   isHis = true
 ) {
   mkdirSync(home, { mode: 0o700, recursive: true });
+  writePrivate(
+    claudeRulesFileOf(home),
+    claudeInstructionsOf(
+      isHis ? readOwnerClaudeInstructions(loginDir) : undefined
+    )
+  );
   if (!isHis) {
     return;
   }
@@ -230,15 +237,14 @@ export function readOwnerClaudeInstructions(
   }
 }
 
-/** The agent's standing rules, then his own instructions, as Life's rules file. Pure. */
-export const claudeInstructionsOf = (rules: string, his: string | undefined) =>
-  [
-    rules.trim(),
-    his?.trim() ? `# Personal Claude instructions\n\n${his.trim()}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n---\n\n")
-    .concat("\n");
+/**
+ * Life's rules file (`--append-system-prompt-file`): his own instructions alone, the one thing every agent on the
+ * instance shares, read again as each session loads. Never an agent's brief: each agent's own instructions go to its
+ * thread alone through the embedded T3's host channel (`T3Client.setInstructions`), which T3 puts before this file's
+ * text (`plan/2026-12-18-finish-t3.md` §1). Pure.
+ */
+export const claudeInstructionsOf = (his: string | undefined) =>
+  his?.trim() ? `# Personal Claude instructions\n\n${his.trim()}\n` : "";
 
 /** T3's Claude instance (`ProviderInstanceConfig`): his Claude Code, its login folder, Life's launch arguments, and the environment its tools and hooks run in, the agents' mark always (`UNDER_AGENT`). Pure. */
 export function claudeInstanceOf(o: {
@@ -265,21 +271,4 @@ export function claudeInstanceOf(o: {
       value,
     })),
   };
-}
-
-/** Writes the agent's standing rules, and on his own Life (`isHis`) his instructions, into Life's Claude folder `home`, read as each turn loads its thread. */
-export function writeClaudeRules(
-  home: string,
-  rules: string,
-  loginDir?: string,
-  isHis = false
-) {
-  mkdirSync(home, { mode: 0o700, recursive: true });
-  writePrivate(
-    claudeRulesFileOf(home),
-    claudeInstructionsOf(
-      rules,
-      isHis ? readOwnerClaudeInstructions(loginDir) : undefined
-    )
-  );
 }

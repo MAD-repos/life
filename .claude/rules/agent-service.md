@@ -16,6 +16,8 @@ paths:
 
 Follow [the owner decision](../../docs/architecture.md#who-runs-an-agent) and [cutover plan](../../plan/2026-12-18-t3-cutover.md). Use `unhobble` for every change. The agent in T3 chooses what to do. Life supplies [context and effects](../../plan/2026-12-18-t3-cutover/agent-experience.md). Preserve current protections through the switch. No parallel legacy executor or silent execution fallback. A runtime feature grants no authority to start a turn, expand access or send. Keep provider execution out of prompts and routing heuristics.
 
+An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`) or Pi's turn grant, never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
+
 ## Improving agent behavior
 
 Use [eval design and hillclimbing](https://claude.dev/blog/automating-eval-design-and-hillclimbing/) for repeated tuning. Baseline representative synthetic tasks, including when to do nothing. Change one thing, score verified outcomes and time to useful progress, then check unseen cases. Keep personal traces private.

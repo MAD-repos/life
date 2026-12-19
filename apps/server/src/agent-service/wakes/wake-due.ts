@@ -15,6 +15,7 @@ import {
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import {
   assignmentForTurn,
   canResumeWork,
@@ -251,7 +252,8 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
 
 /**
  * The session turn `turn` resumes, or null when it starts a fresh one: a `reads` turn always does, and a full one never
- * resumes a session a `reads` turn started, even once its work is full (`isReadsSession`).
+ * resumes a session a `reads` turn started, even once its work is full (`isReadsSession`), nor one that may hold words he
+ * deleted (`isSessionClearOfDeletions`): the fresh one is told its work from the store.
  */
 const resumedSessionOf = (
   db: AgentService["db"],
@@ -264,7 +266,8 @@ const resumedSessionOf = (
     state !== "gone" &&
     power === "full" &&
     canResumeWork(db, s, session, turn) &&
-    !isReadsSession(db, s.agent_id, session)
+    !isReadsSession(db, s.agent_id, session) &&
+    isSessionClearOfDeletions(db, s.agent_id, session)
     ? session
     : null;
 };

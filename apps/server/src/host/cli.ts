@@ -478,7 +478,7 @@ export function buildProgram(
         }
         const r = await restore(dir);
         console.log(
-          `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
+          `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""}${r.notRestored ? ` Never restored: ${r.notRestored.files} files of ${r.notRestored.folder} (the embedded T3 server's folder).` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
         );
         return 0;
       }

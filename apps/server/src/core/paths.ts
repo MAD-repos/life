@@ -95,6 +95,8 @@ const agentServicePath = (name: string): string =>
   join(LIFE_STATE_DIR, "agent-service", name);
 /** The agent service's store (`apps/server/src/agent-service/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const AGENT_SERVICE_STORE = agentServicePath("agent-service.sqlite");
+/** The embedded T3 server's private base folder (`--base-dir`, `agent-service/runtimes/t3/t3-server.ts`): its settings, auth state, provider homes, journals and transient secrets. Never exported or restored. */
+export const EMBEDDED_T3_BASE = agentServicePath("t3");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 /** Chat changes (`host/messaging/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */

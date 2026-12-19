@@ -21,7 +21,7 @@ import { SEND_GUARD_HOOK } from "../send-guard";
 // his one token) and his skills folder (a skill installed in a full ask persists as his), and Life writes its own
 // `config.toml` and `AGENTS.md` (`writeCodexHome`): his MCP servers and skill switches, with their restrictions and
 // credentials, but never a server named as one of Life's two (`agent_service`, `life_connector`) or his personal `life`
-// entry, nor one at that entry's address; his instructions after the agent's standing rules; and none of his hooks,
+// entry, nor one at that entry's address; his own instructions, never an agent's brief; and none of his hooks,
 // plugins, account apps or Codex memories. SECURITY.md, "Agents", says what such a server can see.
 
 /**
@@ -130,15 +130,14 @@ export function codexConfigOf(tools: ReturnType<typeof readOwnerCodexTools>) {
   ].join("\n");
 }
 
-/** The agent's standing rules, then his own instructions (his `AGENTS.md`), as the home's `AGENTS.md`. Pure. */
-export const codexInstructionsOf = (rules: string, his: string | undefined) =>
-  [
-    rules.trim(),
-    his?.trim() ? `# Personal Codex instructions\n\n${his.trim()}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n---\n\n")
-    .concat("\n");
+/**
+ * The home's `AGENTS.md`: his own instructions (his `AGENTS.md`) alone, the one thing every agent on the instance shares.
+ * Never an agent's brief: Codex reads this file again as each turn loads its thread, so a brief written here by one turn
+ * reached another agent's running thread (`plan/2026-12-18-finish-t3.md` §1). Each agent's own instructions go to its
+ * thread alone, through the embedded T3's host channel (`T3Client.setInstructions`). Pure.
+ */
+export const codexInstructionsOf = (his: string | undefined) =>
+  his?.trim() ? `# Personal Codex instructions\n\n${his.trim()}\n` : "";
 
 const linkOnce = (target: string, at: string) => {
   if (!existsSync(target)) {
@@ -170,22 +169,13 @@ export function writeCodexHome(
     join(home, "config.toml"),
     codexConfigOf(isHis ? readOwnerCodexTools(source) : { servers: {} })
   );
-}
-
-/** Writes the agent's standing rules and his instructions into `home`'s `AGENTS.md`, read by Codex as each turn loads its thread. */
-export function writeCodexInstructions(
-  home: string,
-  rules: string,
-  source = join(HOME, ".codex"),
-  isHis = true
-) {
   let his: string | undefined;
   try {
     his = isHis ? readFileSync(join(source, "AGENTS.md"), "utf8") : undefined;
   } catch {
     his = undefined;
   }
-  writePrivate(join(home, "AGENTS.md"), codexInstructionsOf(rules, his));
+  writePrivate(join(home, "AGENTS.md"), codexInstructionsOf(his));
 }
 
 /** Where Codex's `hooks/list` keys the hooks of the session's flags (`-c hooks=...`). */

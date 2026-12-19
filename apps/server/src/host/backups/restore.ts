@@ -26,6 +26,7 @@ import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 import type { Manifest } from "./export";
 import {
+  EMBEDDED_T3_IN_EXPORT,
   FORMAT,
   isInProject,
   linesIn,
@@ -441,15 +442,33 @@ const putState = async (
   }
 };
 
+/** Whether a manifest path is in the embedded T3 server's base folder: an older export may hold it, it is never restored. */
+const isNeverRestored = (p: string) =>
+  p === EMBEDDED_T3_IN_EXPORT || p.startsWith(`${EMBEDDED_T3_IN_EXPORT}/`);
+
+/** `m` without what is never restored: its files are neither checked, copied nor counted. */
+const restorableOf = (m: Manifest): Manifest => ({
+  ...m,
+  counts: {
+    ...m.counts,
+    rows: Object.fromEntries(
+      Object.entries(m.counts.rows).filter(([p]) => !isNeverRestored(p))
+    ),
+  },
+  files: m.files.filter((f) => !isNeverRestored(f.path)),
+});
+
 /**
  * Puts the export in `dir` into this install, all or nothing (see above). Returns the manifest's `leftOut`: the
  * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
- * named at export and not returned here).
+ * named at export and not returned here), and the embedded T3 server's folder an older export held, skipped (`notRestored`).
  */
 export async function restore(dir: string, to: Install = HERE) {
-  const m = JSON.parse(
+  const read = JSON.parse(
     readFileSync(join(dir, "manifest.json"), "utf8")
   ) as Manifest;
+  const m = restorableOf(read);
+  const skipped = read.files.length - m.files.length;
   const kept = await refusal(dir, m, to);
   const side: Install = {
     archive: `${to.archive}.importing`,
@@ -499,5 +518,8 @@ export async function restore(dir: string, to: Install = HERE) {
     /** A kept archive is never written to: what the export held beyond it (its media too) stayed out. */
     kept: kept ? to.archive : null,
     leftOut: m.leftOut,
+    /** The embedded T3 server's folder an older export held: never restored (its secrets stay behind). */
+    notRestored:
+      skipped > 0 ? { files: skipped, folder: EMBEDDED_T3_IN_EXPORT } : null,
   };
 }

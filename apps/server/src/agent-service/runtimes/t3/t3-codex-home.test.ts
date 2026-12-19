@@ -139,11 +139,22 @@ test("the home links his login and skills, never copies them", () => {
   expect(lstatSync(join(home, "auth.json")).isSymbolicLink()).toBe(true);
 });
 
-test("the agent's rules come first, his own instructions after them", () => {
-  expect(codexInstructionsOf("Rules.", "Mine.")).toBe(
-    "Rules.\n\n---\n\n# Personal Codex instructions\n\nMine.\n"
+test("instructions-per-thread: the shared home's AGENTS.md holds his own instructions alone, never an agent's brief", () => {
+  expect(codexInstructionsOf("Mine.")).toBe(
+    "# Personal Codex instructions\n\nMine.\n"
   );
-  expect(codexInstructionsOf("Rules.", undefined)).toBe("Rules.\n");
+  expect(codexInstructionsOf(undefined)).toBe("");
+  expect(codexInstructionsOf("  ")).toBe("");
+  const source = mkdtempSync(join(tmpdir(), "life-codex-src-"));
+  writeFileSync(join(source, "AGENTS.md"), "Mine.\n");
+  const home = join(mkdtempSync(join(tmpdir(), "life-codex-")), "codex");
+  writeCodexHome(home, source, true);
+  expect(readFileSync(join(home, "AGENTS.md"), "utf8")).toBe(
+    "# Personal Codex instructions\n\nMine.\n"
+  );
+  // A second Life's home carries none of his instructions.
+  writeCodexHome(home, source, false);
+  expect(readFileSync(join(home, "AGENTS.md"), "utf8")).toBe("");
 });
 
 test("the hooks travel as one launch argument, single-quoted, with their trust", () => {

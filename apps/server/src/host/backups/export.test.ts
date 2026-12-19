@@ -3,8 +3,10 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 import { once } from "node:events";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -21,6 +23,7 @@ import {
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
+  EMBEDDED_T3_BASE,
   IMESSAGE_CLI_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -570,4 +573,61 @@ describe("backup-inventory-non-store-sqlite", () => {
       ]);
     }
   });
+});
+
+/** Every entry under `dir`: no link, and none of `canary`'s bytes in any file or path. */
+const holdsCanary = (dir: string, canary: string): string[] =>
+  readdirSync(dir, { encoding: "utf8", recursive: true }).filter((p) => {
+    const at = join(dir, p);
+    const f = lstatSync(at);
+    return (
+      f.isSymbolicLink() ||
+      p.includes(canary) ||
+      (f.isFile() && readFileSync(at).includes(canary))
+    );
+  });
+
+test("an export never holds the embedded T3 server's folder, nor what a link in Life's state points to", async () => {
+  const canary = "CANARY-made-up-t3-secret-7f3a";
+  const outside = mkdtempSync(join(tmpdir(), "life-canary-"));
+  const secret = join(outside, `auth-${canary}.json`);
+  writeFileSync(secret, `{"token":"${canary}"}`);
+  const linked = join(LIFE_STATE_DIR, "agent-service", "agents", "agt_madeup");
+  try {
+    mkdirSync(join(EMBEDDED_T3_BASE, "userdata"), { recursive: true });
+    writeFileSync(
+      join(EMBEDDED_T3_BASE, "userdata", "settings.json"),
+      `{"key":"${canary}"}`
+    );
+    mkdirSync(join(EMBEDDED_T3_BASE, "codex"), { recursive: true });
+    symlinkSync(secret, join(EMBEDDED_T3_BASE, "codex", "auth.json"));
+    mkdirSync(join(EMBEDDED_T3_BASE, "userdata", "journal"), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(EMBEDDED_T3_BASE, "userdata", "journal", "turn.jsonl"),
+      `{"said":"${canary}"}\n`
+    );
+    // A link elsewhere in Life's state is never followed either.
+    mkdirSync(linked, { recursive: true });
+    symlinkSync(secret, join(linked, "auth.json"));
+    symlinkSync(outside, join(linked, "linked-folder"));
+
+    const dir = join(mkdtempSync(join(tmpdir(), "life-export-")), "out");
+    const m = await stage(dir, mkdtempSync(join(tmpdir(), "life-archive-")));
+    expect(holdsCanary(dir, canary)).toEqual([]);
+    expect(m.files.filter((f) => f.path.includes("agent-service/t3"))).toEqual(
+      []
+    );
+    expect(existsSync(join(dir, "state", "agent-service", "t3"))).toBe(false);
+    const manifest = readFileSync(join(dir, "manifest.json"), "utf8");
+    expect(manifest).not.toContain(outside);
+    expect(manifest).not.toContain("auth.json");
+    // Named, never copied.
+    expect(m.leftOut.embeddedT3).toContain("state/agent-service/t3");
+  } finally {
+    rmSync(EMBEDDED_T3_BASE, { force: true, recursive: true });
+    rmSync(linked, { force: true, recursive: true });
+    rmSync(outside, { force: true, recursive: true });
+  }
 });

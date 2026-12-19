@@ -79,7 +79,8 @@ export interface Agent {
   id: string;
   /**
    * What holds on every request (Life's voice, his standing instructions), added after compaction and never part of it:
-   * a runtime re-reads it on each request of the run, or gets it ahead of each message. None: nothing added.
+   * a runtime gives it with the turn's own instructions, at instruction priority, never as quoted message text. None:
+   * nothing added.
    */
   inForce?: string;
   /**
