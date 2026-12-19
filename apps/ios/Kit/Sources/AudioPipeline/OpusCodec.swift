@@ -44,8 +44,6 @@ public enum AudioPipelineError: Error, Equatable {
     case encodeFailed(String)
     /// A stored page no longer yields the packet count it was scanned with.
     case pageChanged(UInt64)
-    /// An audio file is not 16 kHz mono, so it can't be placed sample-exactly.
-    case notSixteenKilohertzMono
     /// The microphone's audio can't be turned into 16 kHz mono.
     case unsupportedInput
     /// The microphone gave more than the recording could take in time: some of it was lost.

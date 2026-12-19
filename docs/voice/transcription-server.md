@@ -18,8 +18,8 @@ runs.
   store** is a folder (`AUDIO_DIR`); the keys are relative paths under it. The server does not boot without it; only tests keep the audio
   in memory. If the store fails, nothing is kept and the answer is 503 `audio_store_unavailable`.
 - Every send to MAI reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
-  audio store have no audio there until the phone backfills it
-  (`PUT /jobs/{jobId}/audio`); nothing sends them again.
+  audio store got theirs from the phone's one-time backfill
+  (`PUT /jobs/{jobId}/audio`, finished Dec 2026); one it could not render again has none, and nothing sends it again.
 - Cloud requests require Azure via OpenRouter with zero retention and data collection denied.
 
 ## What the server keeps

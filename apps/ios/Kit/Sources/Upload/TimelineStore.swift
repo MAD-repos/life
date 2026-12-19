@@ -4,33 +4,8 @@ import Foundation
 import SourceStore
 import Timeline
 
-/// An upload part of the old phone pipeline, as its `parts` table kept it, read once more by the backup of its job's
-/// audio (`Uploader.backUp`): the job it became, the kept capture
-/// intervals its audio was rendered from, that audio's hash and the job's last known state.
-public struct PartRecord: Sendable, Equatable, Codable {
-    public var conversation: ConversationID
-    public var segments: [Range<CaptureInstant>]
-    public var jobID: UUID?
-    /// The prepared Ogg Opus's SHA-256 (hex), the job's `audioSha256`.
-    public var sha256: String?
-    /// The old pipeline's `PartState` (`completed`, `failed`, …).
-    public var state: String?
-
-    public init(
-        conversation: ConversationID, segments: [Range<CaptureInstant>], jobID: UUID?, sha256: String? = nil,
-        state: String? = nil
-    ) {
-        self.conversation = conversation
-        self.segments = segments
-        self.jobID = jobID
-        self.sha256 = sha256
-        self.state = state
-    }
-}
-
 /// `timeline.sqlite`: `TimelineScanner`'s scanned-pages cache (`pages`, `scans`), the spans, clock and sidecar index it
-/// builds from it, and its state (`scan_state`). The old pipeline's `parts` are read once more by the backup of old
-/// jobs' audio.
+/// builds from it, and its state (`scan_state`).
 final class TimelineStore {
     private let db: SQLite
     private let encoder = JSONEncoder()
@@ -299,13 +274,6 @@ final class TimelineStore {
         try db.query(
             "SELECT MAX(audio_end_ms) FROM sidecars WHERE device_id = ?1", [.text(deviceID)]
         ) { $0.isNull(0) ? nil : CaptureInstant(millis: $0.int(0)) }.first ?? nil
-    }
-
-    // MARK: Old jobs' audio
-
-    /// Every part the old pipeline planned, read-only.
-    func parts() throws -> [PartRecord] {
-        try decode("SELECT json FROM parts ORDER BY conversation_ms, part_index")
     }
 
     // MARK: Private

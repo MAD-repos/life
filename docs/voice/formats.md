@@ -118,7 +118,7 @@ A round goes until nothing is owed, the server can't take more, or the connectio
 next. In order:
 
 1. **Today's snapshot**, once per UTC date: `VACUUM INTO` from a connection of its own, as the full private backup does.
-2. **Imported old-app jobs**, then 3. **sealed packs**, then 4. **old Pendant jobs**, each oldest first.
+2. **Sealed packs**, oldest first.
 
 A pack is sealed once the store has rolled to a newer one (any but the highest-numbered `source/packs/<n>.pack`); the
 open one waits. Its name is `<n>`. The phone memory-maps each pending pack and compares its hash with
@@ -127,13 +127,8 @@ the phone also reopens receipts whose hash the server no longer holds. For inven
 reuses a verified hash in memory while the file identity, size, change time and modification time match.
 Uploads and archive transfers verify the bytes independently.
 
-An old job's audio is rendered again exactly as the old pipeline rendered it: `PreparedAudio` (fixed Ogg serial, 0.4 s
-separators, 24 kbps) over the part's time map, from the imported file or from the packs through the current timeline.
-Only completed parts with a job and a hash count, one per job. If the render does not hash to the part's `sha256` (the
-clock model moved, a file is gone), it is skipped and logged (`backup.skipped`), never tried again.
-
-Progress is the `backup` table of `upload.sqlite`: one row per pack, snapshot date or job, with its outcome (`sent`,
-`held` when `GET /backup/{sourceId}` already had it, or `skipped: <why>` after a 4xx or a mismatch). A 5xx or 429 stops
+Progress is the `backup` table of `upload.sqlite`: one row per pack or snapshot date, with its outcome (`sent`,
+`held` when `GET /backup/{sourceId}` already had it, or `skipped: <why>` after a 4xx). A 5xx or 429 stops
 the round and the item goes next run; no connection stops the driver's run. The server's page in Settings shows what is left.
 The backup reads the store's files only: nothing it does writes `source.sqlite` or a pack, or reaches
 `PageSink.ackableIndex`.

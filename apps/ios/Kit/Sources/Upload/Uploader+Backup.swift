@@ -1,7 +1,6 @@
 import BackgroundWork
 import AudioPipeline
 import Foundation
-import Library
 import ServerAPI
 import SourceStore
 import Timeline
@@ -10,8 +9,7 @@ import Wire
 /// The raw backup (docs/formats.md "Backup"): what the bucket needs so the archive survives losing the phone. The app
 /// runs one round at a time in a lane of its own, beside the driver's runs, on Wi-Fi or power only: an item can take
 /// minutes, and fragments never wait for it. Its network waits leave the actor free, so a run goes on meanwhile. In order:
-/// today's `source.sqlite` snapshot, the audio of imported old-app jobs, the sealed packs, then the audio of the old
-/// Pendant jobs, each oldest first, until done or the server can't take more.
+/// today's `source.sqlite` snapshot, then the sealed packs, oldest first, until done or the server can't take more.
 ///
 /// ponytail: a pack's hash and the day's `VACUUM INTO` run on the actor (a fraction of a second, once a day), and in the
 /// background the backup and fragments each rest as long as they rendered, so together they can near a core; move the
@@ -20,14 +18,13 @@ import Wire
 /// It reads the source store's files and never writes them: no `SourceStore` call here writes, nothing feeds
 /// `PageSink.ackableIndex`, and the open pack waits until the store rolls to the next. Raw packs hold dictation audio:
 /// they go only to `PUT /backup/packs`, never into a fragment. Each item ends as a row of `backup` in `upload.sqlite`:
-/// `sent`, `held` (the server had it, after a reinstall) or `skipped: <why>` (refused, or a job whose audio can't be
-/// rendered as it was), never tried again. A pack that can't be read now is tried again next round; one whose size
-/// changed since it was sent is sent again under its new hash.
+/// `sent`, `held` (the server had it, after a reinstall) or `skipped: <why>` (refused), never tried again. A pack that
+/// can't be read now is tried again next round; one whose size changed since it was sent is sent again under its new
+/// hash.
 extension Uploader {
     /// What the backup still has to send.
     public struct BackupStatus: Sendable, Equatable {
         public var packs: Int
-        public var jobs: Int
         /// The newest day's snapshot the server holds (sent now, or already held), nil before the first.
         public var snapshot: Snapshot?
 
@@ -41,9 +38,8 @@ extension Uploader {
             }
         }
 
-        public init(packs: Int, jobs: Int, snapshot: Snapshot? = nil) {
+        public init(packs: Int, snapshot: Snapshot? = nil) {
             self.packs = packs
-            self.jobs = jobs
             self.snapshot = snapshot
         }
     }
@@ -52,13 +48,12 @@ extension Uploader {
         let newest = try db.query(
             "SELECT bytes, at_ms FROM backup WHERE kind = 'snapshot' AND outcome IN ('sent', 'held') ORDER BY at_ms DESC LIMIT 1"
         ) { BackupStatus.Snapshot(bytes: $0.int(0), recordedAt: CaptureInstant(millis: $0.int(1)).date) }
-        return BackupStatus(
-            packs: try unsentPacks { _, _ in true }.count, jobs: try await oldJobs().count, snapshot: newest.first)
+        return BackupStatus(packs: try unsentPacks { _, _ in true }.count, snapshot: newest.first)
     }
 
     /// One round of the backup. Returns the items skipped in it, for the event log.
     @discardableResult
-    public func backUp(library: LibraryStore) async throws -> [String] {
+    public func backUp() async throws -> [String] {
         guard canRunHeavyWork(), !backupInFlight else { return [] }
         backupInFlight = true
         var meter = BackgroundBudgetMeter(.backup)
@@ -86,30 +81,12 @@ extension Uploader {
                 return skipped
             }
         }
-        var imported: [OldJob] = []
-        var pendant: [OldJob] = []
-        for var job in try await oldJobs() {
-            if let audio = try await library.importedAudio(of: job.conversation.serverID) {
-                job.imported = FileAudio(url: library.importedAudio.appending(path: audio.file), runs: audio.runs)
-                imported.append(job)
-            } else {
-                pendant.append(job)
-            }
-        }
-        for job in imported {
-            guard canRunHeavyWork(), meter.admit() else { return skipped }
-            guard try await attempt("job", job.name, &skipped, { try await sendAudio(job) }) else { return skipped }
-        }
         for pack in packs {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
             guard
                 try await attempt(
                     "pack", pack.name, &skipped, { try await sendPack(pack, held: hashes[pack.name] ?? []) })
             else { return skipped }
-        }
-        for job in pendant {
-            guard canRunHeavyWork(), meter.admit() else { return skipped }
-            guard try await attempt("job", job.name, &skipped, { try await sendAudio(job) }) else { return skipped }
         }
         return skipped
     }
@@ -179,50 +156,6 @@ extension Uploader {
         try record("snapshot", date, bytes: bytes, sha256: sha, "sent")
     }
 
-    /// An old completed part's job, with what its audio was rendered from.
-    struct OldJob: Sendable {
-        var id: UUID
-        var sha256: String
-        var map: TimeMap
-        var conversation: ConversationID
-        var imported: FileAudio?
-
-        var name: String { id.uuidString.lowercased() }
-    }
-
-    /// The old ledger's completed parts whose audio isn't sent, oldest first, one per job. The parts are read once:
-    /// nothing writes them any more.
-    func oldJobs() async throws -> [OldJob] {
-        if completedParts == nil {
-            var seen = Set<UUID>()
-            completedParts = try await scanner.oldParts().compactMap { part in
-                guard part.state == "completed", let id = part.jobID, let sha = part.sha256, !sha.isEmpty,
-                    let map = TimeMap(segments: part.segments), seen.insert(id).inserted
-                else { return nil }
-                return OldJob(id: id, sha256: sha, map: map, conversation: part.conversation)
-            }
-        }
-        let done = Set(try sent("job"))
-        return (completedParts ?? []).filter { !done.contains($0.name) }
-    }
-
-    /// Renders the job's audio as the old pipeline did (`PreparedAudio`, the part's time map, from the imported file
-    /// or the packs), and sends it if it hashes to the job's.
-    private func sendAudio(_ job: OldJob) async throws {
-        let file = prepared.appending(path: "job-\(job.name).ogg")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let rendered = try await paced {
-            if let imported = job.imported { return try await PreparedAudio.render(job.map, from: imported, to: file) }
-            let range = job.map.segments[0].lowerBound..<job.map.segments[job.map.segments.count - 1].upperBound
-            let spans = try await scanner.timeline().spans(overlapping: range)
-            let audio = SourceAudio(store: source, deviceID: deviceID, spans: spans)
-            return try await PreparedAudio.render(job.map, from: audio, to: file)
-        }
-        guard rendered.sha256 == job.sha256 else { throw BackupError.audioChanged(rendered.sha256) }
-        try await client.putJobAudio(job: job.id, file: file)
-        try record("job", job.name, bytes: Int64(rendered.byteCount), sha256: rendered.sha256, "sent")
-    }
-
     // MARK: Pacing and outcomes
 
     /// In the background, CPU work is followed by a rest as long as it took (as for fragments: iOS kills a background
@@ -236,8 +169,8 @@ extension Uploader {
 
     /// Runs one item. Returns `false` to stop the round: the server is down or busy, or the token refused (all but
     /// `ServerClient.refuses`), it goes next round.
-    /// No connection throws. A refusal, or a job that can't be rendered as it was, is skipped for good; a pack that
-    /// can't be read (a passing file error) is left for the next round.
+    /// No connection throws. A refusal, or a day's snapshot that can't be made, is skipped for good; a pack that can't
+    /// be read (a passing file error) is left for the next round.
     private func attempt(
         _ kind: String, _ name: String, _ skipped: inout [String], _ send: () async throws -> Void
     ) async throws -> Bool {
@@ -277,16 +210,5 @@ extension Uploader {
     /// Names of the items of `kind` done for good.
     func sent(_ kind: String) throws -> [String] {
         try db.query("SELECT name FROM backup WHERE kind = ?1", [.text(kind)]) { $0.text(0) }
-    }
-}
-
-enum BackupError: Error, CustomStringConvertible {
-    /// The audio rendered again no longer hashes to the job's: the clock model or the source moved since.
-    case audioChanged(String)
-
-    var description: String {
-        switch self {
-        case .audioChanged(let sha): "audio_hash_mismatch: rendered \(sha)"
-        }
     }
 }

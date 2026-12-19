@@ -42,11 +42,6 @@ extension ServerClient {
         try await send(try request("transcripts/\(lower(job))/audio"))
     }
 
-    /// The prepared Ogg Opus of a completed job, rendered again; refused (409) unless it hashes to the job's.
-    public func putJobAudio(job: UUID, file: URL) async throws {
-        try await sendRaw(try request("jobs/\(lower(job))/audio", method: "PUT"), file: file, sha256: nil)
-    }
-
     /// The body is read from `file` as it goes, never held in memory.
     private func sendRaw(_ request: URLRequest, file: URL, sha256: String?) async throws {
         guard isCurrent() else { throw CancellationError() }

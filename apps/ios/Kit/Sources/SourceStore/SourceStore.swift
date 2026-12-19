@@ -517,9 +517,14 @@ public actor SourceStore: PageSink {
                 pack: row.int(5), offset: UInt64(row.int(6)), length: Int(row.int(7)), sha256: row.blob(8)
             )
         }
+        // One open per pack in the batch, not one per page.
+        var handles: [Int64: FileHandle] = [:]
+        defer { for handle in handles.values { try? handle.close() } }
         return try receipts.map { receipt in
             var page = receipt.page
-            page.payload = try read(pack: receipt.pack, offset: receipt.offset, length: receipt.length)
+            let handle = try handles[receipt.pack] ?? FileHandle(forReadingFrom: packURL(receipt.pack))
+            handles[receipt.pack] = handle
+            page.payload = try read(handle, offset: receipt.offset, length: receipt.length)
             guard Data(SHA256.hash(data: page.payload)) == receipt.sha256 else {
                 try recordIncident(.checksumMismatch, try Self.values(page.key), detail: "pack \(receipt.pack)")
                 throw SourceStoreError.checksumMismatch(page.key)
@@ -641,6 +646,10 @@ public actor SourceStore: PageSink {
     private func read(pack: Int64, offset: UInt64, length: Int) throws -> Data {
         let handle = try FileHandle(forReadingFrom: packURL(pack))
         defer { try? handle.close() }
+        return try read(handle, offset: offset, length: length)
+    }
+
+    private func read(_ handle: FileHandle, offset: UInt64, length: Int) throws -> Data {
         try handle.seek(toOffset: offset)
         return try handle.read(upToCount: length) ?? Data()
     }

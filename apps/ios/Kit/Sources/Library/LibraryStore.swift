@@ -41,14 +41,6 @@ public actor LibraryStore {
         try? db.execute("PRAGMA optimize = 0x10002")
     }
 
-    // MARK: Imported recordings
-
-    /// The audio file of a conversation imported from the old app, by its server id; `nil` for any other.
-    public func importedAudio(of conversation: UUID) throws -> ImportedAudio? {
-        guard let id = ConversationID(serverID: conversation) else { return nil }
-        return try decode("SELECT json FROM imported_audio WHERE id = ?1", [.int(id.anchor.millis)]).first
-    }
-
     // MARK: Quiet ranges
 
     /// What a quiet range of this phone's own is: a recording it played out loud, or the owner dictating to it.

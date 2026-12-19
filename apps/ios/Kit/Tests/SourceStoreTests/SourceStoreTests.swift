@@ -321,3 +321,16 @@ extension SourceStore {
         try await store.pages(deviceID: device, from: 0, limit: 10).map(\.payload) == [0, 1].map { page($0).payload })
     #expect(try await SourceStore(directory: directory).page(key(0))?.payload == page(0).payload)
 }
+
+@Test func aBatchReadAcrossPacksReturnsEachPagesOwnBytes() async throws {
+    let directory = temporaryDirectory()
+    var store = try SourceStore(directory: directory)
+    for index: UInt64 in [0, 1] { _ = try await store.persist(page(index)) }
+    // The store reopens on the newest pack: an empty second one takes the next pages.
+    try Data().write(to: directory.appending(path: "packs/2.pack"))
+    store = try SourceStore(directory: directory)
+    for index: UInt64 in [2, 3] { _ = try await store.persist(page(index)) }
+    #expect(try fileSize(directory.appending(path: "packs/2.pack")) > 0)
+    let read = try await store.pages(deviceID: device, afterSeq: 0, limit: .max)
+    #expect(read.map(\.payload) == (0...3).map { page($0).payload })
+}

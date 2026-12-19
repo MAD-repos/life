@@ -5,7 +5,7 @@ import SourceStore
 ///
 /// The backup holds, under `stores/`, the same layout as the app's `Application Support/lifelog` folder: the source
 /// store (`source/source.sqlite` receipts and `source/packs/*.pack` raw pages), `library/library.sqlite`,
-/// `timeline.sqlite` (the scanned timeline, and the old pipeline's parts the backup of old jobs' audio reads), the derived sidecars
+/// `timeline.sqlite` (the scanned timeline), the derived sidecars
 /// `derived/<device>/*.json` and the audio of recordings imported from the old app, `library/imported/*.m4a`, which nothing could rebuild. Derived audio is left out: it is rebuilt from the packs.
 /// `upload/upload.sqlite` is left out too: a restore starts the uploads over around the server's pages, as a reinstall
 /// does. Every file is listed in the manifest with its size and SHA-256.

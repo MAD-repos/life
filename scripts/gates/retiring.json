@@ -273,7 +273,7 @@
     "args": ["\\bOldJob\\b", "apps/ios/Kit/Sources/Upload"],
     "due": "2026-12-24",
     "issue": 2872,
-    "max": 7,
+    "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
@@ -455,7 +455,7 @@
     "args": ["\\b(oldJobs|oldParts)\\b", "apps/ios/Kit/Sources/Upload"],
     "due": "2026-12-24",
     "issue": 2872,
-    "max": 6,
+    "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {

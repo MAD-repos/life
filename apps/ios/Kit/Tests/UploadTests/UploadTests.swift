@@ -366,41 +366,6 @@ func makeUploader(
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 3)
 }
 
-/// 23 Oct: a new iPhone, migrated from the old one. Its timeline came along; its derived files and upload state are kept
-/// out of backups and did not, and an older build had handed over at page 0. Every run read a lost sidecar and threw.
-@Test func aMigratedPhoneResumesFromTheServersSentThroughAndNeverReadsTheHistoryItLost() async throws {
-    let host = "migrated-\(UUID().uuidString).test"
-    let fixture = try ScannerFixture()
-    try await fixture.store(5..<65, shift: 100)
-    _ = try await fixture.scanner().scan()
-    // Pages stored below ones already scanned leave the scanner's marker, which would rewind the cursor to them.
-    try await fixture.store(0..<5)
-    for name in try fixture.derived.sidecarFiles(deviceID: "pendant-1").map(\.name)
-    where Int(name.prefix { $0.isNumber }) ?? 0 < 5 {
-        try FileManager.default.removeItem(at: fixture.derived.directory("pendant-1").appending(path: name))
-    }
-    // The upload state an older build's handover left: the cursor at page 0.
-    let upload = fixture.directory.appending(path: "upload")
-    try FileManager.default.createDirectory(at: upload, withIntermediateDirectories: true)
-    let old = try SQLite(path: upload.appending(path: "upload.sqlite").path)
-    try old.migrate(
-        Array(Uploader.migrations.prefix { !$0.contains("DELETE FROM sources WHERE next_page = 0") }),
-        tooNew: { _ in CancellationError() }, flushes: false)
-    try old.execute("INSERT INTO sources VALUES ('pendant-1', 0, NULL)")
-    // The old phone sent or decided everything before page 5.
-    RebuildServer.hosts.withLock {
-        $0[host, default: .init()].held =
-            #"{"handedOver":true,"blocks":[],"sentThrough":"\#(at(105).date.ISO8601Format())"}"#
-    }
-
-    let uploader = try makeUploader(fixture, host: host)
-    try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").map(\.path)
-    #expect(sent.first == "/sources/pendant-1/speech/5")
-    #expect(sent.allSatisfy { Int($0.split(separator: "/").last ?? "") ?? 0 >= 5 })
-    #expect(try await uploader.status()?.lastError == nil)
-}
-
 /// A span begun before the server's `sentThrough` keeps the facts the last install sent: its lost files are never read.
 @Test func aSpanBegunBeforeTheServersSentThroughIsNotReadAgain() async throws {
     let host = "straddle-\(UUID().uuidString).test"
@@ -554,28 +519,6 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     for (name, data) in zip(names, kept) { try data.write(to: directory.appending(path: name)) }
     try await uploader.run(savedThrough: at(400).date)
     #expect(try await uploader.status()?.lastError == nil)
-}
-
-@Test func theBlocksBuildsStateBecomesOneCursorAtTheFirstBlockNeverSent() async throws {
-    let fixture = try ScannerFixture()
-    let directory = fixture.directory.appending(path: "upload")
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    // The blocks build's database: a covered block, a block with its job, one never sent, and the cursor past them.
-    let old = try SQLite(path: directory.appending(path: "upload.sqlite").path)
-    try old.migrate(Array(Uploader.migrations.prefix(1)), tooNew: UploadError.unknownSchemaVersion, flushes: false)
-    _ = try old.run("INSERT INTO sources VALUES ('pendant-1', 90, NULL)")
-    let job = UUID()
-    for (page, json) in [
-        (5, #"{"covered":true}"#), (10, #"{"jobID":"\#(job)","covered":false}"#), (50, #"{"covered":false}"#),
-    ] {
-        _ = try old.run(
-            "INSERT INTO blocks VALUES ('pendant-1', ?1, 0, 0, 1, ?2)", [.int(Int64(page)), .blob(Data(json.utf8))])
-    }
-    let uploader = try makeUploader(fixture, host: "migrated-\(UUID().uuidString).test")
-    #expect(try await uploader.state()?.nextPage == 50, "the unsent block's pages go up as fragments")
-    for table in ["blocks", "fragments"] {
-        #expect(throws: (any Error).self) { try old.run("SELECT * FROM \(table)") }
-    }
 }
 
 @Test func afterTheHandoverSpeechNoOldPartHoldsGoesUpAroundTheirPages() async throws {
@@ -827,4 +770,13 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let sent: [(path: String, body: Data)] = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
     #expect(sent.count == 1, "press survived unanalyzed pass and cut speech through page 6")
     #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 6]])
+}
+
+@Test func aFreshUploadDatabaseHasTheCurrentTablesAtTheShippedVersion() throws {
+    let path = FileManager.default.temporaryDirectory.appending(path: "upload-\(UUID().uuidString).sqlite").path
+    let db = try SQLite(path: path)
+    try db.migrate(Uploader.migrations, tooNew: UploadError.unknownSchemaVersion, flushes: false)
+    #expect(try db.userVersion() == 5, "a file already at 5 runs nothing")
+    let tables = try db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
+    #expect(tables == ["backup", "pending_presses", "sources"])
 }
