@@ -51,13 +51,10 @@ struct ItemRow: View {
             } label: {
                 Text(UICopy.later)
                 Text(laterEffect)
-                Image(systemName: "clock")
             }
         }
-        Button {
+        Button(PhoneCopy.copyTitle) {
             UIPasteboard.general.string = title
-        } label: {
-            Label(PhoneCopy.copyTitle, systemImage: "doc.on.doc")
         }
     }
 
