@@ -36,10 +36,12 @@ const UNIX_GUARD =
 /**
  * The guard in PowerShell. PowerShell hands no stdin to a native command, so it reads the call's raw bytes and passes
  * them to the guard itself (no re-encoding); the guard's stdout and stderr stay the hook's. Anything but the guard's own
- * 0 refuses, with a reason (Codex blocks on exit 2 only with stderr).
+ * 0 refuses, with a reason (Codex blocks on exit 2 only with stderr); `trap` refuses whatever fails, even the reason.
  */
 const WINDOWS_GUARD_SCRIPT = [
+  "trap { exit 2 }",
   "$ErrorActionPreference = 'Stop'",
+  "function Refuse($why) { try { [Console]::Error.WriteLine($why) } catch {} ; exit 2 }",
   "try {",
   "  if (-not (Test-Path -LiteralPath $env:LIFE_SEND_GUARD -PathType Leaf)) { throw 'its script is missing' }",
   "  $call = New-Object System.IO.MemoryStream",
@@ -56,31 +58,57 @@ const WINDOWS_GUARD_SCRIPT = [
   "  $guard.WaitForExit()",
   "  $code = $guard.ExitCode",
   "} catch {",
-  '  [Console]::Error.WriteLine("Life\'s send guard could not run, so this call is refused: $_")',
-  "  exit 2",
+  '  Refuse "Life\'s send guard could not run, so this call is refused: $_"',
   "}",
   "if ($code -eq 0) { exit 0 }",
-  'if ($code -ne 2) { [Console]::Error.WriteLine("Life\'s send guard failed ($code), so this call is refused.") }',
+  'if ($code -ne 2) { Refuse "Life\'s send guard failed ($code), so this call is refused." }',
   "exit 2",
 ].join("\n");
 
-/** Windows' guard as a program and its arguments: Claude Code starts it with no shell between (`args`). Pure. */
-export const windowsGuardArgsOf = (script = WINDOWS_GUARD_SCRIPT) => [
-  "-NoProfile",
-  "-NonInteractive",
-  "-ExecutionPolicy",
-  "Bypass",
-  "-EncodedCommand",
-  Buffer.from(script, "utf16le").toString("base64"),
-];
+/** Windows PowerShell by its full path: a hook's environment may carry no PATH. Forward slashes read alike in every shell. */
+const POWERSHELL = `${(process.env.SystemRoot ?? "C:\\Windows").replaceAll("\\", "/")}/System32/WindowsPowerShell/v1.0/powershell.exe`;
+
+/** Windows' guard as a program and its arguments: Claude Code starts it with no shell between (`args`). */
+export const WINDOWS_GUARD = {
+  args: [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-EncodedCommand",
+    Buffer.from(WINDOWS_GUARD_SCRIPT, "utf16le").toString("base64"),
+  ],
+  program: POWERSHELL,
+};
 
 /**
  * Windows' guard command. A hook there runs in Git Bash, PowerShell or cmd depending on the runtime and the PC, and any
  * exit but 2 lets the call through: so one command every shell reads the same way, nothing in it a shell interprets
- * (letters, digits, spaces and base64). Pure.
+ * (letters, digits, spaces, slashes and base64).
  */
-export const windowsGuardCommandOf = (script = WINDOWS_GUARD_SCRIPT) =>
-  ["powershell.exe", ...windowsGuardArgsOf(script)].join(" ");
+export const WINDOWS_GUARD_COMMAND = [
+  WINDOWS_GUARD.program,
+  ...WINDOWS_GUARD.args,
+].join(" ");
+
+/**
+ * The oldest runtimes whose Windows hooks hold the guard: Claude Code's `args` and `onFailure` (2.1.295) and its settled
+ * Windows hook shell (2.1.310); Codex's `onFailure` (0.173.0). An older one would let a call through when the guard
+ * can't start, so Life refuses it on Windows.
+ */
+export const WINDOWS_HOOK_FLOORS = { claude: "2.1.310", codex: "0.173.0" };
+
+/** Whether the first `x.y.z` in `text` (a `--version` line) is at least `floor`; no version, false. Pure. */
+export const isVersionAtLeast = (text: string, floor: string) => {
+  const found = text.match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!found) {
+    return false;
+  }
+  const have = found.slice(1).map(Number);
+  const need = floor.split(".").map(Number);
+  const at = have.findIndex((part, i) => part !== need[i]);
+  return at === -1 || (have[at] ?? 0) > (need[at] ?? 0);
+};
 
 /**
  * The guard as a `PreToolUse` command hook: one text per platform (a runtime may trust it by its hash), any failure a
@@ -91,7 +119,7 @@ export const SEND_GUARD_HOOK: {
   matcher: string;
   onFailure?: "block";
 } = WINDOWS
-  ? { command: windowsGuardCommandOf(), matcher: ".*", onFailure: "block" }
+  ? { command: WINDOWS_GUARD_COMMAND, matcher: ".*", onFailure: "block" }
   : { command: UNIX_GUARD, matcher: ".*" };
 
 const MESSAGING_SITES =

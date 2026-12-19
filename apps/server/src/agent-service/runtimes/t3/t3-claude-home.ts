@@ -6,7 +6,7 @@ import { writePrivate } from "../../../core/secret";
 import { isObject } from "../../../core/settings";
 import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { READS_SERVER } from "../contract";
-import { SEND_GUARD_HOOK, windowsGuardArgsOf } from "../send-guard";
+import { SEND_GUARD_HOOK, WINDOWS_GUARD } from "../send-guard";
 import { linkOnce, T3_OWN_SERVERS } from "./t3-codex-home";
 
 // Life's Claude Code instance on the embedded T3 (T3's `claudeAgent` driver, `ClaudeSettings` at the pin): his Claude
@@ -42,8 +42,8 @@ export const claudeFlagSettingsOf = () => {
         // On Windows, powershell.exe started directly: no shell between to misread it or lose its exit code.
         WINDOWS
           ? {
-              args: windowsGuardArgsOf(),
-              command: "powershell.exe",
+              args: WINDOWS_GUARD.args,
+              command: WINDOWS_GUARD.program,
               onFailure: "block",
               type: "command",
             }
