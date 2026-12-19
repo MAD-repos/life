@@ -15,6 +15,7 @@ import {
 import {
   isActRunningOf,
   rateSubmittedRequest,
+  recordPartsDeleted,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
 import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
@@ -49,6 +50,13 @@ const isTakenOf = (d: SubmittedRequestForOwner) => {
   return r.state === "ok" && r.value;
 };
 
+/** When `d`'s send began, its first message's time at the latest (`send-started`): a chat's delete window counts from it, never from the outcome after its last part. */
+export const firstSentAtOf = (
+  d: Pick<SubmittedRequestForOwner, "sendStarted"> & {
+    send: { at: string };
+  }
+) => d.sendStarted?.at ?? d.send.at;
+
 /** Whether `d`'s answer added an event Life can remove: written, in a calendar its `added` line names. */
 const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
   Boolean(added?.eventId && added.calendar && added.account && !added.error);
@@ -79,7 +87,9 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   if (send) {
     // Only its message (or the parts of it that went), deleted.
     const line =
-      send.eventId && draft ? unsendLineOf(draft, send.at, now) : undefined;
+      send.eventId && draft
+        ? unsendLineOf(draft, firstSentAtOf({ ...d, send }), now)
+        : undefined;
     return line && !isTakenOf(d) ? { line } : null;
   }
   // His sign-in started nothing outside Life: its Undo closes the browser whenever, even once the worker took the answer.
@@ -194,7 +204,12 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
   let unsent: string | undefined;
   const { added, draft, send } = d;
   if (send?.eventId && draft) {
-    await unsendDraft(draft, eventIdsOf(send), send.at);
+    await unsendDraft(draft, {
+      deleted: d.partsDeleted?.deleted,
+      eventIds: eventIdsOf(send),
+      onDeleted: (deleted) => recordPartsDeleted(ref, deleted),
+      sentAt: firstSentAtOf({ ...d, send }),
+    });
     unsent = send.eventId;
   }
   // Its calendar event removed first: the card opens only once it is gone.

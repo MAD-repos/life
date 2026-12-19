@@ -9,13 +9,16 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { requestAnswerEventIdOf } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
+import {
+  recordPartsDeleted,
+  withdrawAnswer,
+} from "../../memory/owner-requests/owner-request-after-answer";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { laterPartFailed } from "../../sources/shared/chat-takes";
-import { undoAnswer, undoOf } from "./answer-undo";
+import { firstSentAtOf, undoAnswer, undoOf } from "./answer-undo";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.
 
@@ -148,6 +151,26 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
   await withdrawAnswer(known, { unsent: "whatsapp:155/1" });
   expect(read(known).state).toBe("open");
   await expect(withdrawAnswer(unknown)).rejects.toThrow("only deleting");
+});
+
+// Regression case (19 Dec 2026 audit): an Undo of a several-message send that failed partway recorded nothing, so a
+// retry tried the deleted parts again, and the delete window counted from the outcome after the last part.
+test("a partway Undo's deleted parts are kept until the answer is voided, and the window counts from the send's start", async () => {
+  const { id } = await card();
+  await answerSubmittedRequest(id, ["send"], undefined, {
+    deliver: () => Promise.resolve(["whatsapp:155/1", "whatsapp:155/2"]),
+    via: "connector",
+  });
+  const sent = read(id);
+  expect(sent.sendStarted?.at).toBeDefined();
+  expect(
+    firstSentAtOf({ ...sent, send: { at: "2099-01-01T00:00:00.000Z" } })
+  ).toBe(sent.sendStarted?.at as string);
+  await recordPartsDeleted(id, ["whatsapp:155/2"]);
+  expect(read(id).partsDeleted?.deleted).toEqual(["whatsapp:155/2"]);
+  expect(read(id).state).toBe("answered");
+  await withdrawAnswer(id, { unsent: "whatsapp:155/1" });
+  expect(read(id).partsDeleted).toBeUndefined();
 });
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {

@@ -42,11 +42,26 @@ export function unsendLineOf(
     : undefined;
 }
 
-/** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
+/**
+ * Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows
+ * it now counted from `sentAt`, its first part's send (`unsendLineOf`); the last part first, so a failure leaves the
+ * first one, the card's message. Parts in `deleted` (an earlier Undo's) are skipped. Resolves once its network confirmed
+ * each; whenever any part went, `onDeleted` gets every part deleted so far (`deleted` included), on a failure before
+ * it throws `not deleted: …`, so a retry deletes only the rest.
+ */
 export async function unsendDraft(
   draft: StoredDraft,
-  eventIds: readonly string[],
-  sentAt: string,
+  {
+    deleted = [],
+    eventIds,
+    onDeleted,
+    sentAt,
+  }: {
+    deleted?: readonly string[];
+    eventIds: readonly string[];
+    onDeleted?: (deleted: string[]) => Promise<unknown>;
+    sentAt: string;
+  },
   sources = enabledSources()
 ) {
   refuseOutwardInCopy("a delete of a sent message");
@@ -59,15 +74,33 @@ export async function unsendDraft(
   if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
     throw notDeleted("this chat allows no delete now");
   }
-  for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
+  const gone = eventIds.filter((id) => deleted.includes(id));
+  // A record that fails costs only a retry of parts already gone: never the network's own words.
+  const record = async () => {
+    if (gone.length > deleted.length) {
+      await onDeleted?.(gone).catch((e: Error) =>
+        log("draft.send", {
+          channel: draft.channel,
+          error: e.message,
+          ok: false,
+          outcome: "deleted-unrecorded",
+        })
+      );
+    }
+  };
+  for (const eventId of eventIds.toReversed()) {
+    if (gone.includes(eventId)) {
+      continue;
+    }
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
-    await path.unsend(chat, eventId).catch((e: Error) => {
+    await path.unsend(chat, eventId).catch(async (e: Error) => {
       const why = refusalWordsOf(e, "not_deleted");
-      const done = eventIds.length - 1 - i;
+      await record();
       throw notDeleted(
-        `${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
+        `${why}${gone.length > 0 ? ` (${gone.length} of its ${eventIds.length} parts were deleted)` : ""}`
       );
     });
+    gone.push(eventId);
     log("draft.send", {
       channel: draft.channel,
       id: eventId,
@@ -75,4 +108,5 @@ export async function unsendDraft(
       outcome: "deleted",
     });
   }
+  await record();
 }
