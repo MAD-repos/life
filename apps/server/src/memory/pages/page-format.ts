@@ -605,15 +605,14 @@ export function assemble(
     earlier: [...again.earlier],
   };
   for (const { key, ...s } of opts.layout.live) {
-    if (s.ages === undefined) {
-      continue;
+    if (s.ages !== undefined) {
+      const edge = daysBefore(opts.today, s.ages);
+      const all = again[key];
+      aged[key] = all.filter((l) => newestDate(l, k) >= edge);
+      aged.earlier.push(
+        ...all.filter((l) => newestDate(l, k) < edge).map((l) => dated(l, k))
+      );
     }
-    const edge = daysBefore(opts.today, s.ages);
-    const all = again[key];
-    aged[key] = all.filter((l) => newestDate(l, k) >= edge);
-    aged.earlier.push(
-      ...all.filter((l) => newestDate(l, k) < edge).map((l) => dated(l, k))
-    );
   }
   return fit(aged, k, opts.fixed, opts.layout);
 }

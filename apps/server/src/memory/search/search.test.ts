@@ -330,7 +330,7 @@ test("a summaries read that fails says so in the answer, never an answer silentl
 
 test("a search opens with his situation when it names no one, then others' lines on the episodes it shows", async () => {
   const [ep, other] = ["ep_00000000000a", "ep_00000000000b"];
-  const Ana = "person:test-ana";
+  const ANA = "person:test-ana";
   const write = (
     subject: string,
     parts: { cites: string[]; markdown: string }[]
@@ -352,11 +352,11 @@ test("a search opens with his situation when it names no one, then others' lines
   write(OWNER, [
     { cites: [ep], markdown: "He argues with his father about the house." },
   ]);
-  write(Ana, [
+  write(ANA, [
     { cites: [ep], markdown: "Ana helps with the house." },
     { cites: [other], markdown: "Ana moved flats." },
   ]);
-  const live = [ep, other].map((id) => ({ id, people: [{ ref: Ana }] }));
+  const live = [ep, other].map((id) => ({ id, people: [{ ref: ANA }] }));
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
@@ -403,7 +403,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
   } finally {
     rmSync(situationPath(OWNER), { force: true });
-    rmSync(situationPath(Ana), { force: true });
+    rmSync(situationPath(ANA), { force: true });
   }
 });
 

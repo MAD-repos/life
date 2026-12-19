@@ -72,7 +72,7 @@ export interface EventChannel {
   name: string;
   /** The quantities its events hold, by name. */
   quantities: string[];
-  /** Its events over its look-back to `now`, given the open waits' filters that name it, who people are and what its reader must not be handed, asked as it hands (`hiddenFor`; his deletions now without one); throws when it cannot be read. */
+  /** Its events over its look-back to `now`, given the open waits' filters that name it, who people are and his deletions, read as it hands them (`deletionsNow` by default); throws when it cannot be read. */
   read: (
     now: number,
     filters?: EventFilter[],

@@ -146,7 +146,7 @@ export function withSpans(text: string, dateOf: (id: string) => string[]) {
   return body;
 }
 
-/** The ids among `ids` whose observation he deleted: the id itself, or its words (`isDeleted` on its index row). */
+/** The ids among `ids` whose observation he deleted: the id itself, or its words (`isDeleted` on its index row and the unit version it was read from). */
 export function deletedObservationsOf(
   db: Database,
   ids: readonly string[],
@@ -154,15 +154,24 @@ export function deletedObservationsOf(
 ) {
   const rows = db
     .query<
-      { channel: string; id: string; ref: string; unit: string },
+      {
+        channel: string;
+        id: string;
+        ref: string;
+        unit: string;
+        unitHash: string | null;
+      },
       [string]
     >(
-      "select id, unit, channel, ref from observations where id in (select value from json_each(?))"
+      `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash from observations o
+        left join observation_lines l on l.id = o.id where o.id in (select value from json_each(?))`
     )
     .all(JSON.stringify([...new Set(ids)]));
   return new Set([
     ...ids.filter((id) => isGone(id, d)),
-    ...rows.filter((r) => isDeleted(r, d)).map((r) => r.id),
+    ...rows
+      .filter((r) => isDeleted({ ...r, unitHash: r.unitHash ?? undefined }, d))
+      .map((r) => r.id),
   ]);
 }
 
