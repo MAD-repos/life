@@ -144,9 +144,9 @@ private struct IncidentCard: View {
         case .replayConflict:
             "The Pendant sent this page again with different content (\(incident.detail)). Both copies are kept on this iPhone; choose which one your recordings use."
         case .encryptedAudio:
-            "Another app turned on audio encryption, so Life can’t play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap."
+            "Another app turned on audio encryption, so Life can’t play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .undecodablePage:
-            "Life couldn’t decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
+            "Life couldn’t decode \(these) (\(incident.detail)). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .unreadablePage:
             pages == 1
                 ? "Its audio can’t be recovered: \(incident.detail). It’s a marked gap in your recordings, its raw bytes are kept on this iPhone, and sync moved on."
@@ -167,8 +167,8 @@ extension IncidentKind {
         }
     }
 
-    /// Every open incident but a lost page keeps its pages on the Pendant until it's settled.
-    fileprivate var holdsPendant: Bool { self != .unreadablePage }
+    /// Only a conflict or damaged copy keeps its pages on the Pendant until it's settled; a held page's bytes are here.
+    fileprivate var holdsPendant: Bool { self == .replayConflict || self == .checksumMismatch }
 }
 
 extension IncidentResolution {
@@ -188,8 +188,8 @@ extension IncidentResolution {
         case .replayCopy: "Recordings use the Pendant’s new copy. The first copy stays on this iPhone as evidence."
         case .gap:
             pages == 1
-                ? "The page stays a marked gap in your recordings. Its bytes stay on this iPhone as evidence, and sync can move past it on the Pendant."
-                : "These \(pages) pages stay a marked gap in your recordings. Their bytes stay on this iPhone as evidence, and sync can move past them on the Pendant."
+                ? "The page stays a marked gap in your recordings. Its bytes stay on this iPhone as evidence."
+                : "These \(pages) pages stay a marked gap in your recordings. Their bytes stay on this iPhone as evidence."
         case .repaired: ""
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Every open incident but `unreadablePage` blocks ACK at its index. Only a matching replay (`repaired`) or the owner
-/// closes one.
+/// An open `replayConflict` or `checksumMismatch` blocks ACK at its index; a gap or a held page (its bytes are the
+/// evidence) doesn't. Only a matching replay (`repaired`) or the owner closes one.
 public enum IncidentKind: String, Sendable {
     /// The Pendant reported a page unreadable or corrupt. Its audio is lost; the page is already a recorded gap with
     /// the raw envelope as evidence, so it never blocks ACK. Open until the owner has seen it (`gap`), so a lost page
@@ -11,10 +11,11 @@ public enum IncidentKind: String, Sendable {
     case replayConflict
     /// Stored bytes no longer match their receipt, until a replay repairs them.
     case checksumMismatch
-    /// Audio we can't decrypt. Kept on the Pendant until the owner accepts it as a gap.
+    /// Audio we can't decrypt. Its bytes are kept as evidence, so ACK passes it; open until the owner accepts it as a
+    /// gap.
     case encryptedAudio
-    /// A page we can't decode. Kept on the Pendant until the owner accepts it as a gap, or the page arrives readable
-    /// (`repaired`).
+    /// A page we can't decode. Its bytes are kept as evidence, so ACK passes it; open until the owner accepts it as a
+    /// gap, or a re-send arrives readable (`repaired`).
     case undecodablePage
 }
 
@@ -26,7 +27,7 @@ public enum IncidentResolution: String, Sendable {
     case storedCopy
     /// Owner, replay conflict: the replay becomes the stored page; the old bytes become the incident's evidence.
     case replayCopy
-    /// Owner, held page (encrypted or undecodable): recorded as a gap with the page as evidence, so ACK may pass it.
+    /// Owner, held page (encrypted or undecodable): recorded as a gap with the page as evidence.
     /// Owner, unreadable page: seen; it stays a gap.
     case gap
 }

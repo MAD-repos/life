@@ -18,7 +18,7 @@ reverse it, change its entry here in the same commit.
   index seen, which can delete a page that never arrived; this app doesn't.
 - **Receipts belong to a flash life.** Page indices restart after a clear or reset and a second Pendant reuses them,
   so a receipt vouches only for its life (serial and flash generation), and each life gets its own band of store
-  indices. Conflicts and held pages wait for the owner.
+  indices. Conflicts wait for the owner; a held page's bytes stay on the phone and the ACK passes it.
 - **Plain CoreBluetooth with state restoration, not AccessorySetupKit.** AccessorySetupKit would relaunch the app
   after a force-quit, but declaring it puts all of CoreBluetooth in its mode, so plain scanning stops working.
 - **An Omi drains through the same pipeline**, with a known risk: released Omi firmware frees a record once it is

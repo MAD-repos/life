@@ -176,7 +176,8 @@ conversation, people and voice-naming screens are cut and come back as Life's sc
 3. **Stored.** `SourceStore` appends the bytes to a pack, fsyncs, then commits a receipt. Unreadable pages become
    gaps; pages the app can't decode are held. Clock syncs and pauses are stored too.
 4. **ACK.** The drain asks `PageSink.ackableIndex` for the unbroken run of durable or gapped pages, caps it at what
-   this drain itself saw, and ACKs that. The Pendant deletes those pages. A held page or a conflict stops the run.
+   this drain itself saw, and ACKs that. The Pendant deletes those pages. A held page (its bytes kept on the phone)
+   is part of the run; a conflict stops it.
 5. **Derived audio.** `DerivedAudioWorker` decodes new pages into playback files and labels each second (Silero,
    Apple's sound classifier). It never blocks capture or ACK.
 6. **Uploaded.** The driver's run: the owner's edits, the feed, then speech fragments of whole pages (cut at

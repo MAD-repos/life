@@ -57,8 +57,8 @@ final class CaptureStore {
         }
     }
     private(set) var hasKnownPendant = UserDefaults.standard.string(forKey: knownDeviceKey) != nil
-    /// Source-store incidents still open (replay conflicts, rotted bytes, encrypted pages). Each holds the ACK at
-    /// its index until resolved; refreshed when a sync settles.
+    /// Source-store incidents still open (replay conflicts, rotted bytes, held pages). A conflict or rotted
+    /// bytes hold the ACK at its index until resolved; refreshed when a sync settles.
     private(set) var openIncidents: [StorageIncident] = []
     /// Roughly when each open incident's audio was recorded, by the Pendant's clock, so the owner reads a time
     /// rather than a page number.

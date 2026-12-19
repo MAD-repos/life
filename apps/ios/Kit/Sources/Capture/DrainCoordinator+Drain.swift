@@ -10,7 +10,8 @@ extension DrainCoordinator {
         case kept(UInt64, stored: (audioSeconds: Double, bytes: Int)?)
         case gap(UInt64, GapReason)
         case conflict(UInt64)
-        /// Kept on the Pendant until the owner accepts it as a gap (`HeldReason`).
+        /// Kept on the phone as an incident's evidence until the owner accepts it as a gap (`HeldReason`); it settles,
+        /// so ACK passes it.
         case held(UInt64, HeldReason)
         /// The Pendant re-used this index with another device time: its flash restarted.
         case otherFlashLife(UInt64)
@@ -31,8 +32,8 @@ extension DrainCoordinator {
         var downloadFinished = false
         var finishing = false
         /// End of the unbroken run from `oldest` that this drain itself got back as stored, verified duplicate, or a
-        /// gap recorded from the device's own error envelope. Receipts from an earlier flash life can never
-        /// authorize more than this, and a conflict or held page ends the run.
+        /// gap recorded from the device's own error envelope, or held with its bytes kept. Receipts from an earlier
+        /// flash life can never authorize more than this, and a conflict ends the run.
         var settledThrough: UInt64?
         /// Settled indices above the run, waiting for the ones below them.
         var settledAhead: Set<UInt64> = []
@@ -272,7 +273,7 @@ extension DrainCoordinator {
         if finished == true { await finish(generation, id) }
     }
 
-    /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it on the Pendant.
+    /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it.
     func settle(_ page: StorageBuffer, base: UInt64, kind: DeviceKind) async throws -> Settled {
         let key = PageKey(deviceID: deviceIDs(kind), index: base + page.index)
         // The Pendant says the audio is gone. A page already stored stays kept: the Pendant re-sent one it had cleared
@@ -282,7 +283,7 @@ extension DrainCoordinator {
             return try await sink.recordGap(key, reason: reason, evidence: page.raw)
                 ? .gap(page.index, reason) : .kept(page.index, stored: nil)
         }
-        // Audio we can't use yet stays on the Pendant until the owner accepts it as a gap.
+        // Audio we can't use yet is kept as its incident's evidence until the owner accepts it as a gap.
         func hold(_ reason: HeldReason) async throws -> Settled {
             try await sink.recordHeld(key, reason: reason, evidence: page.raw)
                 ? .gap(page.index, reason.gap) : .held(page.index, reason)
@@ -333,7 +334,7 @@ extension DrainCoordinator {
 
     /// Only an Omi whose firmware frees records on delivery (`OmiFirmware`): there the ring can't send a clashing
     /// record again. On custody firmware the ring keeps every record not ADVANCEd, so a clash starts a fresh drain into
-    /// the new life, and a held or conflicting page earlier in the drain still stops the ACK.
+    /// the new life, and a conflicting page earlier in the drain still stops the ACK.
     func carriesDrainIntoNewLife(_ kind: DeviceKind) -> Bool {
         kind.carriesDrainIntoNewLife && OmiFirmware.freesOnDelivery(status.firmwareRevision)
     }
@@ -375,12 +376,13 @@ extension DrainCoordinator {
         case .conflict(let conflict):
             status.incidents.insert(.integrityConflict(index: conflict))
             return false
-        case .held(let held, .encrypted):
-            status.incidents.insert(.encryptedAudio(index: held))
-            return false
-        case .held(let held, .undecodable):
-            status.incidents.insert(.undecodablePage(index: held))
-            return false
+        case .held(let held, let reason):
+            // Its bytes are the incident's evidence on the phone, so the Pendant may delete it; the card stays open.
+            index = held
+            switch reason {
+            case .encrypted: status.incidents.insert(.encryptedAudio(index: held))
+            case .undecodable: status.incidents.insert(.undecodablePage(index: held))
+            }
         case .otherFlashLife:
             return false
         }

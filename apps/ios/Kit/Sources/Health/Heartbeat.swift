@@ -140,7 +140,8 @@ public struct Heartbeat: Codable, Sendable, Equatable {
             batteryPercent: status.batteryPercent?.value, charging: status.charging?.value.caseName,
             freePages: status.storage?.value.freePages, totalPages: status.storage?.value.totalPages)
         self.phone = phone
-        incidents = status.incidents.map(\.caseName).sorted()
+        // One name per kind: held pages no longer fill the Pendant, so their incidents can run to thousands.
+        incidents = Set(status.incidents.map(\.caseName)).sorted()
         droppedMessages = status.droppedMessages
         let recent = wakeLog.wakes.filter { now.timeIntervalSince($0.start) <= 24 * 3600 }
         wakes = Wakes(
@@ -308,7 +309,7 @@ extension CaptureIncident {
         if case .storageWriteFailed = self { true } else { false }
     }
 
-    /// Pages the store keeps on the Pendant until the owner decides.
+    /// An incident whose pages wait for the owner's choice: on the Pendant for a conflict, on the phone when held.
     var holdsPages: Bool {
         switch self {
         case .integrityConflict, .encryptedAudio, .undecodablePage: true
