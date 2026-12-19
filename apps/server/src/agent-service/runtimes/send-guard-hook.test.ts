@@ -1,12 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENT_ACTS_ENV } from "../../core/agent-acts";
+import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
 import { guardToolHooksOf } from "./send-guard-env";
-import { OUTSIDE_NOTICE } from "./tool-results";
+import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
 
 // The send guard's hook as T3's tool hooks run it (Life's T3 patch 0004): one neutral call on stdin, whatever the driver
 // (Codex's shell as `Bash`, Pi's lowercase tools, MCP tools as `mcp__<server>__<tool>`), its argv from
@@ -136,6 +136,26 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
     toolName: "mcp__made_up__create_issue",
   });
   expect(JSON.parse(outside.stdout)).toEqual(notice);
+  // A delegated task's result says what Life does at the turn's end, where T3's own words may say to end it.
+  const task = await after({
+    input: {},
+    kind: "mcp",
+    threadId: "thread-7",
+    toolName: "mcp__t3-code__delegate_task",
+  });
+  expect(JSON.parse(task.stdout)).toEqual({
+    additionalContext: `${OUTSIDE_NOTICE}\n\n${DELEGATED_NOTICE}`,
+  });
+  // Regression case: task-status-next-unanswered. T3's `next` on a task's status says to end the turn too.
+  const status = await after({
+    input: { taskId: "t1" },
+    kind: "mcp",
+    threadId: "thread-7",
+    toolName: "mcp__t3_code__task_status",
+  });
+  expect(JSON.parse(status.stdout)).toEqual({
+    additionalContext: `${OUTSIDE_NOTICE}\n\n${DELEGATED_NOTICE}`,
+  });
   const own = await after({
     input: {},
     kind: "mcp",
@@ -155,7 +175,33 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   ).toEqual([
     ["thread-7", "Bash", "rm"],
     ["thread-7", "mcp__made_up__create_issue", ""],
+    ["thread-7", "mcp__t3-code__delegate_task", ""],
+    ["thread-7", "mcp__t3_code__task_status", ""],
   ]);
+});
+
+// Regression case: delegated-child-acts-lost. A delegated task's thread is no turn's session, so its acts were kept
+// under it and the action log, which finds an act's turn by its session, dropped them.
+test("delegated-child-acts-lost: a child's act is kept under its root turn's session, the one the action log finds", async () => {
+  rmSync(acts, { force: true });
+  const roots = join(dir, "root-sessions.json");
+  writeFileSync(roots, JSON.stringify({ "thread-child": "thread-root" }));
+  for (const threadId of ["thread-child", "thread-unlinked"]) {
+    await run(
+      {
+        ...shell("Bash", { command: "rm a.txt" }),
+        event: "postToolUse",
+        threadId,
+      },
+      { [ROOT_SESSIONS_ENV]: roots }
+    );
+  }
+  expect(
+    readFileSync(acts, "utf8")
+      .trim()
+      .split("\n")
+      .map((l): string => JSON.parse(l).session)
+  ).toEqual(["thread-root", "thread-unlinked"]);
 });
 
 test("fails closed: malformed stdin, a call missing its thread, or missing facts refuse; after a call nothing fails it", async () => {

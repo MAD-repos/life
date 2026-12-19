@@ -108,10 +108,23 @@ servers' tool lists (those servers start for it), while his own plugins and hook
 T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life; Siri's `agent_service` lists no tool), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its reminder), never by a full one. If he
-forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. No agent uses T3's own tools:
-T3 gives every session its servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads,
-`delegate_task`, `t3_thread_wait`) and has no setting to withhold them, so the send guard refuses every T3 tool call
-(`mcp__t3-code__…`, `mcp__t3_code_direct__…`) on every driver, and work starts only through Life. A provider's own
+forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
+servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
+and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
+`mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest): an agent
+may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026), waited
+on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
+end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
+can't read: it would leave the Mac). The child thread
+is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only by a key of its own,
+issued once per door to a thread T3's own record (its `subagent` lineage and its parent's task row) shows was made by
+the live turn's own run, bound to that turn's power and revoked with it (`t3-tool-claims.ts`,
+`issueChildTurnCredential`); never the root's key, nothing under a later turn. Life's Stop reaches every descendant
+(T3's `stopDelegatedTasks`), and when a turn's run ends Life stops any task it left running, so nothing works on,
+spends or wakes the thread without a Life turn. While the turn runs, its acts count under the root turn's session in the
+action log (the runtime names the pair to the hook, `rootSessionOf`), and each child's usage, every run of it, at its own provider and
+model's list price, read from T3's task row (its instance or driver; an unknown one at the dearest runtime's, never free), and its tool calls count in the turn's
+spending stop (`t3-runtime.ts`); its priced total is stored on the turn (`turn.delegated_usd`) and counts like the turn's own in the day's spending and the assignment's spending stop (the month's hard limit reads billed dollars only, for a root as for a child). Other work starts only through Life. A provider's own
 subagents run under the same hooks (T3 marks their calls), and never reach the agent tool server. A `reads` turn's agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
@@ -182,6 +195,9 @@ other script. Life's two tool servers reach the thread through a stdio bridge T3
 load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the agent tool server once per door
 (`t3-tool-claims.ts`, a secret only Life and T3's settings hold), and Life unloads the thread after every run, so a bridge
 outliving its turn holds a revoked key (401), never the next turn's. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
+Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
+let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard
+before it ran; Stop on the root stopped the child; a task delegated without waiting and left running at the turn's end stopped, the root not woken; a task to OpenCode, a driver that can't run Life's hooks, refused by T3 (its instance held off) with no child run or claim.
 His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports. Each
 provider writes its session transcripts into its own home, as his own sessions do.
 

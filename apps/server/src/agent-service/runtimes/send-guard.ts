@@ -122,6 +122,56 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
     ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
     : undefined;
 
+/**
+ * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
+ * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
+ */
+const T3_TASK_TOOL =
+  /__(delegate_task|task_status|task_cancel|orchestrator_capabilities)$/;
+
+/** Field `key` of a tool's input, if it is an object. Pure. */
+const fieldOf = (input: unknown, key: string): unknown =>
+  typeof input === "object" && input !== null
+    ? new Map(Object.entries(input)).get(key)
+    : undefined;
+
+/** Whether `delegate_task`'s target names another environment, or can't be read to tell. Pure. */
+function isElsewhere(input: unknown) {
+  let target = fieldOf(input, "target");
+  if (typeof target === "string") {
+    try {
+      target = JSON.parse(target) as unknown;
+    } catch {
+      return true;
+    }
+  }
+  if (target === undefined || target === null) {
+    return false;
+  }
+  return (
+    typeof target !== "object" ||
+    ("environmentId" in target &&
+      target.environmentId !== undefined &&
+      target.environmentId !== null)
+  );
+}
+
+/** Why T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
+function t3RefusalOf(c: GuardedCall) {
+  if (!T3_TASK_TOOL.test(c.tool_name)) {
+    return "Agents don't start, steer or read T3 threads: work goes on only through Life (`forward_owner_ask_to_agent`, your assignment). Delegate a task of your turn with `delegate_task`.";
+  }
+  if (c.tool_name.endsWith("delegate_task")) {
+    return isElsewhere(c.tool_input)
+      ? "A delegated task runs on this Mac only: leave out `target.environmentId`."
+      : undefined;
+  }
+  return c.tool_name.endsWith("orchestrator_capabilities") &&
+    (fieldOf(c.tool_input, "environmentId") ?? null) !== null
+    ? "Delegated tasks run on this Mac only: leave out `environmentId`."
+    : undefined;
+}
+
 /** Each rule: why it refuses the call, or undefined when it doesn't. */
 const SEND_RULES: {
   name: string;
@@ -137,10 +187,7 @@ const SEND_RULES: {
   },
   {
     name: "T3's own tools",
-    why: (c) =>
-      T3_OWN_TOOL.test(c.tool_name)
-        ? "Agents don't start, steer or read T3 threads: work goes on only through Life (`forward_owner_ask_to_agent`, your assignment)."
-        : undefined,
+    why: (c) => (T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c) : undefined),
   },
   {
     name: "a messaging site",

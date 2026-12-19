@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_ACTS_ENV } from "../../core/agent-acts";
+import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
-import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
+import { AGENT_ACTS, LIFE_CODE_DIR, ROOT_SESSIONS } from "../../core/paths";
 import { UNDER_AGENT } from "../../core/write-allowlists";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
@@ -48,6 +48,7 @@ export function guardToolHooksOf(script = SEND_GUARD) {
 /** The environment the guard's hook reads, the facts as now. */
 export const readGuardEnv = (): Record<string, string> => ({
   [AGENT_ACTS_ENV]: AGENT_ACTS,
+  [ROOT_SESSIONS_ENV]: ROOT_SESSIONS,
   [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
 });
 

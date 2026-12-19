@@ -172,7 +172,11 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   (the owner's decision, 19 Dec 2026); it is told which tool servers it can call (`readsLimitOf`). Keep that
   check in the guard: no provider flag or prompt stands in for it. A turn's Life tools reach its T3 thread only through the bridge,
   which claims that turn's revocable key once per door (`t3-tool-claims.ts`); Life unloads the thread after each run, so
-  no bridge outlives its turn's key. `agent-service/moves/` is where an
+  no bridge outlives its turn's key. An agent delegates with T3's own task tools (`delegate_task`, `task_status`,
+  `task_cancel`, `orchestrator_capabilities`; any instance on this Mac, the owner's ruling of 18 Dec 2026): the child claims a key of its own of the
+  turn whose run made it, revoked with the turn; its usage (every run, at its own prices) and tool calls count in the
+  turn's spending stop, its acts under the root turn's session; Stop reaches it, and Life stops what a run leaves running. No Life
+  ledger, dispatcher or wake for a child: T3 runs it. `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
@@ -197,7 +201,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"):
   on every driver it carries what his own sessions do, from the instance's native home (instruction files, skills
-  and MCP servers; none of his own hooks or plugins), never T3's own servers (no agent starts or steers a thread but through Life; the send guard
+  and MCP servers; none of his own hooks or plugins), never T3's own servers but its task tools (no agent starts or steers a thread but through Life; the send guard
   refuses them) (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:

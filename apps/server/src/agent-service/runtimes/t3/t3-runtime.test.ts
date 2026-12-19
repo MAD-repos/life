@@ -22,7 +22,7 @@ import {
   toolBridgesOf,
 } from "./t3-runtime";
 import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
-import type { T3Run, T3StreamItem } from "./t3-wire";
+import type { T3Projection, T3Run, T3StreamItem } from "./t3-wire";
 import { T3TurnItem } from "./t3-wire";
 
 // The `codex` and `claude` runtimes over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
@@ -43,6 +43,8 @@ function fakeT3(
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
     /** T3 refuses the turn's instructions (a later revision held, or no host channel). */
     refuseInstructions?: boolean;
+    /** What a thread's projection adds (its lineage, the tasks it delegated). */
+    threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
@@ -140,6 +142,7 @@ function fakeT3(
             providerTurns: [],
             runs: [],
             turnItems: [],
+            ...o.threads?.[threadId],
           });
     },
   };
@@ -148,6 +151,8 @@ function fakeT3(
     clientOf: () => client,
     defaultModel: () => "test-model",
     holdTurnSession: () => true,
+    clearRootSessions: () => undefined,
+    linkRootSession: () => undefined,
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
@@ -304,7 +309,9 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     runtimeMode: "full-access",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run("id_1", "id_2", "running");
   f.item("id_1", {
     id: "i1",
@@ -349,7 +356,7 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     { kind: "words", text: "Jean Dupont." },
   ]);
   // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
-  expect(claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
   await rt.stop("id_1");
   expect(dispatched(f, "provider-session.detach")).toEqual([
     expect.objectContaining({
@@ -357,6 +364,47 @@ test("a new session launches a thread at his model and effort, arms the turn's c
       threadId: "id_1",
     }),
   ]);
+});
+
+test("a thread the turn delegated claims its own key of the turn through T3's lineage; tasks left at the run's end are stopped", async () => {
+  const task = { childThreadId: "child", runId: "run_1", status: "running" };
+  const f = fakeT3({
+    threads: {
+      child: {
+        thread: {
+          lineage: { parentThreadId: "id_1", relationshipToParent: "subagent" },
+        },
+      },
+      id_1: {
+        subagents: [task],
+        thread: {
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        },
+      },
+    },
+  });
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Split the work.", () => undefined);
+  // Before T3 names the turn's run, nothing binds the child to it.
+  expect(
+    await claimT3Tools("child", "mcp", t3BridgeSecret(), () => "trn_child")
+  ).toBeUndefined();
+  f.run("id_1", "id_2", "running");
+  expect(
+    await claimT3Tools("child", "mcp", t3BridgeSecret(), (k) =>
+      k === "trn_test_a" ? "trn_child" : undefined
+    )
+  ).toEqual({ agentId: "agt_test", door: "mcp", key: "trn_child" });
+  f.run("id_1", "id_2", "completed");
+  await r.ended;
+  await rt.stop("id_1");
+  expect(dispatched(f, "thread.stop")).toEqual([
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
+  ]);
+  // Its turn over, the child claims nothing more.
+  expect(
+    await claimT3Tools("child", "reads", t3BridgeSecret(), () => "trn_child")
+  ).toBeUndefined();
 });
 
 test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, so the acts T3's hooks name by that thread find the turn", async () => {
@@ -448,7 +496,9 @@ test("a follow-up on the kept session dispatches into its thread, after the last
     text: "two",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_b");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_b"
+  );
   // The first run's late update is not the second's end.
   f.run("id_1", "id_2", "completed");
   let isEnded = false;
@@ -470,7 +520,7 @@ test("a key no turn granted arms nothing: its bridge claims no turn", async () =
     "hi",
     () => undefined
   );
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {
@@ -586,6 +636,168 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   expect(dispatched(f, "thread.stop")).toHaveLength(1);
   f.run("id_1", "id_2", "cancelled");
   expect((await r.ended).ok).toBe(false);
+});
+
+test("delegated-task-spend-counts: a task's child usage, at its own provider's prices (an unknown driver's never free), adds to the turn's spending stop, and its tool calls past the line stop the turn", async () => {
+  const f = fakeT3();
+  const asked: number[] = [];
+  const priced: string[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) => {
+        asked.push(usd);
+        return Promise.resolve(
+          usd > 3 ? "Stop: this turn passed its spending limit." : undefined
+        );
+      }),
+    usdOf: (runtime, model, u) => {
+      priced.push(`${runtime}:${model}`);
+      return u.tokensIn / 1000;
+    },
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.usage("id_1", 1000);
+  const task = (childThreadId: string, driver: string, runId = "run_1") =>
+    f.play("id_1", {
+      event: {
+        payload: {
+          childThreadId,
+          driver,
+          model: "child-model",
+          runId,
+          status: "running",
+          threadId: "id_1",
+        },
+        type: "subagent.updated",
+      },
+      kind: "event",
+      sequence: 4,
+    });
+  task("child", "codex");
+  task("other", "made-up-driver");
+  // A task an earlier run made is not this turn's.
+  task("stale", "codex", "run_0");
+  f.run("child", "m_child", "running");
+  f.usage("child", 1500);
+  f.run("other", "m_other", "running");
+  f.usage("other", 100);
+  f.run("stale", "m_stale", "running");
+  f.usage("stale", 9000);
+  await Bun.sleep(1);
+  expect(priced).toContain("codex:child-model");
+  expect(priced).toEqual(
+    expect.arrayContaining(["claude:unknown", "pi:unknown"])
+  );
+  expect(Math.max(...asked)).toBeCloseTo(2.6);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+  f.usage("child", 2500);
+  await Bun.sleep(1);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+  // The root waits on its task; the child's own calls past the line stop the turn (and its tasks with it).
+  for (let i = 0; i <= CALLS_PAST_STOP; i += 1) {
+    expect(dispatched(f, "thread.stop")).toHaveLength(0);
+    f.item("child", {
+      id: `tool_${i}`,
+      status: "running",
+      type: "command_execution",
+    });
+  }
+  await Bun.sleep(1);
+  expect(dispatched(f, "thread.stop")).toEqual([
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
+  ]);
+  f.run("id_1", "id_2", "cancelled");
+  const end = await r.ended;
+  expect(end.ok).toBe(false);
+  // What its tasks cost goes with the turn's usage, to be recorded once at settlement (the stale task's excluded).
+  expect(end.usage?.delegatedUsd).toBeCloseTo(2.6);
+});
+
+// Regression case: delegated-task-later-runs-free. A child woken again (a grandchild's result) runs anew; Life followed
+// only its first run, so every later run of the child cost nothing.
+// Regression case: delegated-child-unlinked-before-stop. The run's end unlinked its tasks before Life's Stop of them
+// settled, so an act a child finished during the Stop, or after a failed one, fell out of the action log.
+test("delegated-task-later-runs-free: every run of a delegated child counts, summed; its acts count under the root until its Stop settled", async () => {
+  const f = fakeT3();
+  /** Each link change, with how many Stops Life had sent then. */
+  const links: [string, string | undefined, number][] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    linkRootSession: (child, root) =>
+      links.push([child, root, dispatched(f, "thread.stop").length]),
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.play("id_1", {
+    event: {
+      payload: {
+        childThreadId: "child",
+        driver: "codex",
+        runId: "run_1",
+        status: "running",
+        threadId: "id_1",
+      },
+      type: "subagent.updated",
+    },
+    kind: "event",
+    sequence: 4,
+  });
+  const childRunIs = (n: number, status: T3Run["status"]) =>
+    f.play("child", {
+      event: {
+        payload: {
+          activeAttemptId: `catt_${n}`,
+          id: `crun_${n}`,
+          ordinal: n,
+          startedAt: null,
+          status,
+          threadId: "child",
+          userMessageId: `cmsg_${n}`,
+        },
+        type: "run.updated",
+      },
+      kind: "event",
+      sequence: 5,
+    });
+  const childRun = (n: number, inputTokens: number) => {
+    childRunIs(n, "running");
+    f.play("child", {
+      event: {
+        payload: {
+          id: `cturn_${n}`,
+          providerThreadId: "pt_child",
+          runAttemptId: `catt_${n}`,
+          status: "completed",
+          turnTokenUsage: {
+            cachedInputTokens: 0,
+            inputTokens,
+            outputTokens: 0,
+          },
+        },
+        type: "provider-turn.updated",
+      },
+      kind: "event",
+      sequence: 6,
+    });
+    childRunIs(n, "completed");
+  };
+  childRun(1, 100);
+  childRun(2, 900);
+  f.run("id_1", "id_2", "completed");
+  // The fake prices a run at its input tokens / 1000.
+  expect((await r.ended).usage?.delegatedUsd).toBeCloseTo(1);
+  await Bun.sleep(1);
+  expect(links).toEqual([
+    ["child", "id_1", 0],
+    ["child", undefined, 1],
+  ]);
 });
 
 test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list price and crosses its spending stop", async () => {
@@ -884,6 +1096,14 @@ test("a read-only turn runs on a thread the send guard holds to Life's tools: a 
   });
   expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
   expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
+  // A read-only turn never delegates: T3's task tools are refused on its thread like every other tool.
+  for (const tool of [
+    "mcp__t3-code__delegate_task",
+    "mcp__t3_code__task_status",
+    "mcp__t3-code__orchestrator_capabilities",
+  ]) {
+    expect(readsRefusalOf(r.ref, tool)).toContain("a read-only turn");
+  }
   f.run(r.ref, "id_2", "completed");
   await r.ended;
   const again = await rt.talk(reader, r.ref, "remind", () => undefined);
@@ -898,7 +1118,9 @@ test("a read-only turn runs on a thread the send guard holds to Life's tools: a 
   );
   expect(full.ref).not.toBe(r.ref);
   expect(full.ref.startsWith(READS_THREAD)).toBe(false);
-  expect(f.instructionsSet.at(-1)?.text).toBe("Test rules.");
+  expect(f.instructionsSet.at(-1)?.text).toMatch(
+    /^Test rules\.\n\nTasks you delegate/
+  );
   expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
@@ -920,9 +1142,15 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
     runtimeMode: "full-access",
   });
   expect(f.instructionsSet).toMatchObject([
-    { subject: "agt_test", text: "Test rules.", threadId: r.ref },
+    {
+      subject: "agt_test",
+      text: expect.stringMatching(/^Test rules\.\n\nTasks you delegate/),
+      threadId: r.ref,
+    },
   ]);
-  expect(claimT3Tools(r.ref, "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
@@ -1078,20 +1306,25 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
   expect(
     f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
   ).toBe(false);
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
-test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {
+test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
+  const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
+  expect(tasks).toEqual([expect.stringContaining("delegate_task")]);
   expect(
     instructionsOf(
       { inForce: " Voice. ", power: "full", rules: " Rules. " },
       []
     )
-  ).toBe("Rules.\n\nVoice.");
-  expect(instructionsOf({ power: "full", rules: "Rules." }, [])).toBe("Rules.");
+  ).toBe(`Rules.\n\nVoice.\n\n${tasks[0]}`);
   expect(
     instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
-  ).toBe("Rules.");
+  ).toBe(`Rules.\n\n${tasks[0]}`);
+  // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
+  expect(
+    instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])
+  ).not.toContain("delegate_task");
 });
 
 test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own default model", () => {
