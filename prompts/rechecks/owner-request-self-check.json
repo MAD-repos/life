@@ -1,5 +1,5 @@
 {
-  "codeSha256": "3c328ce231cffa0a4e002e793c0d80d4689aa72ed7330c139b0dbab819b3b672",
+  "codeSha256": "fc2049da6a7d520f585a81fbb08af34aa5e2166687bd7e1cb20bbfdde18ea16d",
   "engine": "openrouter",
   "file": "owner-request-self-check.v1.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "19f85670015c21ab4cbd06bc938d9d2832da8e0624768d3daace22b4afda0e0b",
+  "outputsSha256": "3bdeebdcb50a9c385519dbd064e1d6972ac11a7289f8cd4fb27c95041ec6987f",
   "promptSha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
   "realCalls": 2
 }
