@@ -374,17 +374,6 @@ describe("release-ref-boundary", () => {
     expect(attest).toBeGreaterThanOrEqual(0);
     expect(attest).toBeLessThan(create);
   });
-  it("never publishes an unsigned Windows build from a tag", () => {
-    const sign = windows.steps.findIndex((s) =>
-      s.run?.includes("Get-AuthenticodeSignature")
-    );
-    const upload = windows.steps.findIndex(
-      (s) => s.with?.name === "windows-release"
-    );
-    expect(windows.steps[sign]?.if).toBe("github.event_name == 'push'");
-    expect(windows.steps[sign]?.run).toContain("-ne 'Valid'");
-    expect(sign).toBeLessThan(upload);
-  });
 });
 describe("release version inputs", () => {
   it.each([

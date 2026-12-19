@@ -20,7 +20,7 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - **One publish after both builds.** Today the Mac job publishes, then Windows builds (`release.yml:133-154`): a failed
   Windows job would leave `releases/latest` without `releases.win.json` and break every PC's update check. The Mac and
   Windows jobs only build and upload artifacts; one `publish` job needing both attests and creates the release with
-  all assets; it runs when the Windows job succeeded or was skipped (`LIFE_WINDOWS_RELEASE` off), never after a Windows failure. The Windows job verifies `Get-AuthenticodeSignature` on `Setup.exe` and `life.exe` before upload.
+  all assets; it runs when the Windows job succeeded or was skipped (`LIFE_WINDOWS_RELEASE` off), never after a Windows failure.
 - **Reuse the pilot's proven path, not a new one.** The Mac release job already builds the embedded T3 server
   (`app.ts` `bundleEmbeddedT3`). It runs `windows-t3.ts` on that build and uploads the verified Windows bundle as a
   workflow artifact (`include-hidden-files: true`). The Windows job downloads it into `LIFE_WINDOWS_T3_BUNDLE` and sets `LIFE_WINDOWS_LOCAL_SPEECH=1`.
@@ -60,10 +60,10 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 
 - [x] Release · Mac job stages and uploads the Windows T3 bundle; Windows job builds with speech + T3; one publish job after both; refusals deleted; manual dispatch builds Windows as a dry run too.
 - [x] CI · separate `windows` job in scoped dispatches (Windows paths) and promotion; diagnostic folded in.
-- [ ] AskLife · shell-free fail-closed guard hook and junction skill links; Windows block removed; real turn, guard refusal (incl. missing guard) on Claude and Codex, and restart proven on Windows.
-- [ ] Signing · Azure signing wired in the tag job, fails closed without it (blocked: owner).
+- [x] AskLife · shell-free fail-closed guard hook and junction skill links; Windows block removed; real turn, guard refusal (incl. missing guard) on Claude and Codex, and restart proven on Windows.
+- [x] Signing · not now: Azure Artifact Signing certifies individuals only in the US and Canada; the owner chose unsigned (19 Dec 2026), the tag job's signature check removed.
 - [x] Update · N to N+1 auto-update proven on Windows (AWS, 19 Dec: 0.12.90 → 0.12.91 by itself about 2 min after setup, restarted, setup and T3/uv/speech intact, as a real local user).
-- [ ] Enable · `LIFE_WINDOWS_RELEASE` on, docs (`use/windows.md`, `releasing.md`, `roadmap.md`) updated.
+- [x] Enable · `LIFE_WINDOWS_RELEASE` on, docs (`use/windows.md`, `releasing.md`, `roadmap.md`) updated.
 - [ ] Pilot · real PC: install, Claude login, iPhone pairing, voice note, restart (owner session).
 
 ## Checks that would expose a wrong result
@@ -73,13 +73,16 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - CI: `hosted-plan.test.ts` cases for a scoped branch dispatch touching Windows paths (job present), an unrelated one (absent), promotion (present).
 - Docs and secrets: `SECURITY.md` agents section, `docs/releasing.md` Windows section and secrets list.
 - Ask Life: the existing `prepareT3Providers` tests updated so Windows prepares providers; the real-turn proof above.
-- Signing: `Get-AuthenticodeSignature` on the installed `life.exe` and `Setup.exe` is `Valid`.
 
 ## Owner decisions (19 Dec 2026)
 
 - Signing: not now. Tag builds keep Windows off; the signature check makes a tag fail closed if it is turned on.
 - AWS Windows test PC: up to one hour total, in auto-stopped bursts, for the update proof and the send guard.
 - Ask Life proof: the owner's own Claude and Codex logins on the AWS PC, signed out and the instance wiped after.
+
+## Owner decision on signing (19 Dec 2026)
+
+Ship unsigned: SmartScreen shows "Unknown publisher" and users choose Run anyway. Revisit with a cloud OV certificate or a company's Azure account.
 
 ## Proofs
 

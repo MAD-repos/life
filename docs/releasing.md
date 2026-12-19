@@ -216,9 +216,9 @@ This signs and notarizes into `dist/`. Only the approved GitHub tag job publishe
 The release's Mac job stages the Windows copy of its embedded T3 server (`scripts/packaging/windows-t3.ts`) and hands
 it to the Windows job as an artifact. The Windows job builds with local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`) and that
 T3 bundle, installs the result silently and runs the setup and phone-link check. A manual run from `production` does
-all of this as a dry run. On a tag the Windows job runs only with `LIFE_WINDOWS_RELEASE` enabled, and refuses to
-upload unless `Setup.exe` and `life.exe` carry a valid Authenticode signature, which needs Windows signing (not set
-up yet). One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
+all of this as a dry run. On a tag the Windows job runs only with `LIFE_WINDOWS_RELEASE` enabled (it is). Windows
+builds are unsigned by the owner's choice (19 Dec 2026): Azure Artifact Signing certifies individuals only in the US
+and Canada, so SmartScreen shows "Unknown publisher" until a certificate exists. One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
 loses its Windows feed. With Windows off it publishes the Mac alone.
 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full

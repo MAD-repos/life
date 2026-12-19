@@ -32,7 +32,7 @@ You need an iPhone on iOS 27 or later.
 
 ## Update Life
 
-On Windows, follow the [manual update steps](windows.md#updates) for your pilot installer.
+On Windows, Life updates itself ([updates](windows.md#updates)).
 
 On your Mac, open **L** in the menu bar and choose **Check for Updates…**. The number beside it is your installed
 version. If you see **Update available…**, choose it to bring the update forward. Follow the prompt when you’re ready
