@@ -2713,5 +2713,17 @@
     ],
     "key": "const:PLAIN_NO_IDS",
     "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's card fix #3 (\"An option with the id cancel or stop counts as Drop\") is #3606: a plain no is the asker's drop icon or closesReply, never its id."
+  },
+  {
+    "after": null,
+    "before": ["15"],
+    "key": "const:DAY_FACTS",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"read_day silently cutting a day to 15 facts (the unhobble fix: say what was cut and let the agent fetch more)\". That is #3635 (audit 05 #6): key observations are cut per episode (EPISODE_FACTS, 10 each) with \"(+N more: search ...)\" instead of 15 for the whole day."
+  },
+  {
+    "after": ["sha256:4bf52d835dd14432"],
+    "before": ["sha256:566076198d2a39dc"],
+    "key": "tool:adapt_message_to_chat_language",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day."
   }
 ]
