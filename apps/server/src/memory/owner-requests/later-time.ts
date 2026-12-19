@@ -1,6 +1,6 @@
 import { clock, daysBefore } from "../../core/clock";
 import type { StoredDraft } from "../asks/draft";
-import { HOME_LATER_FOR, isHomeLaterOf } from "../intake/arrival-home";
+import { HOME_LATER_FOR } from "../intake/arrival-home";
 import { decidingOf } from "../ledger/instructions";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
 import { requestInstructionsOf } from "./owner-request-problems";
@@ -10,28 +10,17 @@ import { readSubmittedRequestById } from "./submitted-requests";
 // When his Later on a check ends (`laterOf`): the time his `later` instruction names, read on the same instructions the
 // gate reads (`requestInstructionsOf`), else Life's own time.
 
-/** The times of day a `later` instruction may name in words, as HH:MM. */
-const TIMES_OF_DAY: readonly [RegExp, string][] = [
-  [/\bmorning\b/i, "09:00"],
-  [/\b(?:noon|lunch)\b/i, "12:00"],
-  [/\bafternoon\b/i, "14:00"],
-  [/\bevening\b/i, "18:00"],
-  [/\b(?:tonight|night)\b/i, "20:00"],
-];
-const CLOCK_TIME = /\b(\d{1,2})(?::(\d\d))?\s*(am|pm)\b|\b(\d{1,2}):(\d\d)\b/i;
-
-/** The time of day a `later` instruction's words name ("this evening", "at 7pm", "19:30"), as HH:MM; none when they name none. Pure. */
-export function laterTimeOf(text: string) {
-  const m = CLOCK_TIME.exec(text);
-  if (m) {
-    const h = Number(m[1] ?? m[4]) % 12;
-    const hour = m[3]
-      ? h + (m[3].toLowerCase() === "pm" ? 12 : 0)
-      : Number(m[4]);
-    const minute = m[2] ?? m[5] ?? "00";
-    return hour < 24 ? `${String(hour).padStart(2, "0")}:${minute}` : undefined;
-  }
-  return TIMES_OF_DAY.find(([re]) => re.test(text))?.[1];
+/** The next of `times` (HH:MM, a `batch` or `later` line's) after `now`, today or tomorrow where he is; none named, none. Pure. */
+export function nextTimeOfDayAt(
+  times: readonly string[],
+  now: Date,
+  zone = zoneNow()
+) {
+  const today = wall(now.toISOString(), zone).day;
+  const at = [today, daysBefore(today, -1)]
+    .flatMap((day) => times.map((hm) => dayStart(day, zone, hm).getTime()))
+    .filter((t) => t > now.getTime());
+  return at.length > 0 ? Math.min(...at) : undefined;
 }
 
 /** What his Later's timing reads of a check: its persisted return time, deadline, matter, draft and asking agent's project. */
@@ -117,7 +106,7 @@ export function effectiveAskAgainAtOf(
 }
 
 /**
- * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
+ * His `later` instruction in force on check `c` (`decidingOf`), its code effect (its `times`, `home`), read as the gate reads his instructions
  * (`requestInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
  * narrower one when both it and an older or newer one on everything stand.
  */
@@ -130,7 +119,7 @@ export function laterInstructionOf(c: LaterOn, now = clock()) {
     ["later"]
   );
   return (lines.findLast((i) => i.effect.about !== "all") ?? lines.at(-1))
-    ?.text;
+    ?.effect;
 }
 
 /** Life's time for his Later before a deadline: 3 hours before it, never sooner than 30 minutes from now, and strictly before any known future deadline. */
@@ -180,8 +169,8 @@ const deadlineCapOf = (deadline: string | null | undefined, nowMs: number) => {
 
 /**
  * Until when his Later holds check `c` from `now`: its persisted `askAgainAt` when valid and before any future deadline;
- * else 24 hours when his newest `later` instruction on it names home (`isHomeLaterOf`: his arrival home ends it sooner),
- * else the next time of day it names (`laterTimeOf`), else tomorrow 9:00 where he is; strictly before any known future deadline.
+ * else 24 hours when his newest `later` instruction on it waits for home (`home`: his arrival home ends it sooner),
+ * else the next of its `times`, else tomorrow 9:00 where he is; strictly before any known future deadline.
  */
 export function laterOf(
   c: LaterOn,
@@ -189,19 +178,17 @@ export function laterOf(
   instruction = laterInstructionOf(c, now)
 ) {
   const persisted = effectiveAskAgainAtOf(c.askAgainAt, c.deadline, now);
-  if (persisted !== null && (instruction === undefined || instruction === "")) {
+  if (persisted !== null && instruction === undefined) {
     return persisted;
   }
   const nowMs = now.getTime();
   const zone = zoneNow();
-  const today = wall(now.toISOString(), zone).day;
-  const time = instruction && laterTimeOf(instruction);
-  const at = (day: string, hm: string) => dayStart(day, zone, hm).getTime();
-  const nextAt = time
-    ? [at(today, time), at(daysBefore(today, -1), time)].find((t) => t > nowMs)
-    : at(daysBefore(today, -1), "09:00");
-  const next =
-    instruction && isHomeLaterOf(instruction) ? nowMs + HOME_LATER_FOR : nextAt;
+  const tomorrow = daysBefore(wall(now.toISOString(), zone).day, -1);
+  const next = instruction?.home
+    ? nowMs + HOME_LATER_FOR
+    : instruction?.times
+      ? nextTimeOfDayAt(instruction.times, now, zone)
+      : dayStart(tomorrow, zone, "09:00").getTime();
   const cap = deadlineCapOf(c.deadline, nowMs);
   return new Date(Math.min(next ?? nowMs + SOONEST_MS, cap)).toISOString();
 }

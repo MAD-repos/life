@@ -405,6 +405,7 @@ test("S2b follow-up: overdue matter card with no askAgainAt snoozes until tomorr
 test("S2b follow-up: 'when I'm home' Later with askAgainAt returns at arrival or askAgainAt, whichever comes first", async () => {
   appendOwnerInstruction({
     effect: "later",
+    home: true,
     said: "Wait until I'm home",
     scope: "all",
     text: "when I'm home",

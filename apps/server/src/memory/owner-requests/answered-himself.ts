@@ -15,7 +15,7 @@ import { appendWithdrawals } from "./submit-owner-request";
 import { withdrawnOf } from "./submitted-request-events";
 import { readOpenSubmittedRequestsWithClosure } from "./submitted-requests";
 
-// His own send answers a card: in its draft's chat, or by mail to its recipients. Life withdraws it, by code, and the
+// His own send answers a card: in its draft's chat, or by mail on its thread. Life withdraws it, by code, and the
 // matter becomes his to move (plan step 6, "Who acts next").
 
 /** Why Life withdraws a card whose chat he answered himself, as its asker reads it. */
@@ -29,10 +29,11 @@ const subjectKeyOf = (subject: string) =>
   subject.replace(REPLY_PREFIXES, "").replace(SPACES, " ").trim().toLowerCase();
 
 /**
- * The mail of his (`mails`, from every inbox, `readHisMailTo`) that answers mail draft `d` asked at `since`: any to its
- * recipients after the ask (his send is his act), or one on its thread's subject sent before the ask but after the
- * thread's last line from someone else (`d.recent`): his reply from another inbox, which the draft would only repeat
- * (the shop report, 3 Dec 2026). None for a chat draft. Pure.
+ * The mail of his (`mails`, from every inbox, `readHisMailTo`) that answers mail draft `d` asked at `since`: one on its
+ * thread's subject after the thread's last line from someone else (`d.recent`), else after the ask: his reply from
+ * another inbox, which the draft would only repeat (the shop report, 3 Dec 2026). His other mail to the same people
+ * answers nothing here: whether it changes the card is its asker's to judge (owner-requests audit #2). None for a chat
+ * draft. Pure.
  */
 export function hisAnswerMailOf(
   d: Pick<StoredDraft, "recent" | "subject"> | undefined,
@@ -48,13 +49,10 @@ export function hisAnswerMailOf(
     .map((r) => Date.parse(r.at));
   const floor = theirs.length > 0 ? Math.max(...theirs) : asked;
   const key = subjectKeyOf(d.subject);
-  return mails.find((m) => {
-    const at = Date.parse(m.at);
-    return (
-      at > asked ||
-      (at > floor && key !== "" && subjectKeyOf(m.subject) === key)
-    );
-  });
+  return mails.find(
+    (m) =>
+      Date.parse(m.at) > floor && key !== "" && subjectKeyOf(m.subject) === key
+  );
 }
 
 /** Every mail of his to a draft's recipients from every inbox Life reads (`readHisMailTo`, no cap): the watcher's read. */
@@ -65,7 +63,7 @@ const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
  * Withdraws each open or delivery-held card he answered himself, by code: his message in its draft's chat since it was asked
  * (`sinceOf`; only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused; his sends
  * of cards and his reactions are no answer, `wroteSince`), or his
- * own mail from any inbox answering a mail draft (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
+ * own mail from any inbox on a mail draft's thread (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
  * card's matter becomes his (`take`), Life starting nothing on it until his hand-back. Its asker hears
  * `requestForOwner.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
  */

@@ -227,3 +227,45 @@ describe("alert edits", () => {
     expect(() => appendOwnerInstruction(args)).toThrow("filter");
   });
 });
+
+// Regression (owner-requests audit #8, #9): a `batch` or `later` line's timing is the structured fields its writer read
+// from his words, in any language, never a regex on them.
+test("a batch or later line keeps its times and home; a batch naming none is one daily bundle; timing on another effect is refused", () => {
+  const base = { said: "made up", scope: "all" };
+  expect(
+    appendOwnerInstruction({
+      ...base,
+      effect: "batch",
+      text: "Regroupe mes cartes à 9h et 18h",
+      times: ["09:00", "18:00"],
+    }).effect
+  ).toEqual({ about: "all", kind: "batch", times: ["09:00", "18:00"] });
+  expect(
+    appendOwnerInstruction({ ...base, effect: "batch", text: "Group into one" })
+      .effect?.times
+  ).toEqual(["09:00"]);
+  expect(
+    appendOwnerInstruction({
+      ...base,
+      effect: "later",
+      home: true,
+      text: "Quand je rentre",
+    }).effect
+  ).toEqual({ about: "all", home: true, kind: "later" });
+  expect(() =>
+    appendOwnerInstruction({
+      ...base,
+      effect: "quiet",
+      text: "quiet",
+      times: ["09:00"],
+    })
+  ).toThrow();
+  expect(() =>
+    appendOwnerInstruction({
+      ...base,
+      effect: "batch",
+      text: "at 9",
+      times: ["9:00"],
+    })
+  ).toThrow();
+});

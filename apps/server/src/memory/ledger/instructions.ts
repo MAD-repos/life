@@ -96,18 +96,40 @@ export const ExactAlertSpec = z
   );
 export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
 
-/** A stored line's code effect: its kind, the one subject it holds on, and an exact alert's spec. */
+/** The times of day a `batch` line holds cards until, or a `later` line's Later ends at, in his zone, as HH:MM. */
+export const ClockTimes = z
+  .array(
+    z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "a time of day as HH:MM")
+  )
+  .min(1)
+  .max(12);
+
+/**
+ * A stored line's code effect: its kind, the one subject it holds on, an exact alert's spec, and the structured
+ * timing the writer read from his words: a `batch` or `later` line's `times`, a `later` line's `home` (his next
+ * arrival home ends it).
+ */
 export const CodeEffect = z
   .object({
     about: About,
+    home: z.literal(true).optional(),
     kind: z.enum(EFFECTS),
     /** Structured local predicate for `kind: "alert"`, evaluated directly by the watcher without any model call. */
     spec: ExactAlertSpec.optional(),
+    times: ClockTimes.optional(),
   })
   .strict()
   .refine(
     (e) => e.spec === undefined || e.kind === "alert",
     '`spec` requires `kind: "alert"`'
+  )
+  .refine(
+    (e) => e.times === undefined || e.kind === "batch" || e.kind === "later",
+    '`times` requires `kind: "batch"` or `"later"`'
+  )
+  .refine(
+    (e) => e.home === undefined || e.kind === "later",
+    '`home` requires `kind: "later"`'
   );
 export type CodeEffect = z.infer<typeof CodeEffect>;
 
@@ -128,6 +150,8 @@ export const InstructionRequest = z
     about: About.optional(),
     alert: ExactAlertSpec.optional(),
     effect: z.enum([...EFFECTS, "none"]).optional(),
+    /** A `later` line that waits for his arrival home. */
+    home: z.literal(true).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
     alsoReplaces: z.array(InstructionId).min(1).optional(),
@@ -137,6 +161,8 @@ export const InstructionRequest = z
     scope: ScopeWords,
     /** The complete current wording. */
     text: z.string().min(1).max(MOST_TEXT),
+    /** A `batch` line's moments, or the time of day a `later` line's Later ends, as HH:MM in his zone. */
+    times: ClockTimes.optional(),
     until: z
       .union([isoDateTime, z.literal("now"), z.literal("never")])
       .optional(),
@@ -147,6 +173,15 @@ export const InstructionRequest = z
   .refine(
     (r) => r.alert === undefined || r.effect === "alert",
     '`alert` requires `effect: "alert"`'
+  )
+  .refine(
+    (r) =>
+      r.times === undefined || r.effect === "batch" || r.effect === "later",
+    '`times` requires `effect: "batch"` or `"later"`'
+  )
+  .refine(
+    (r) => r.home === undefined || r.effect === "later",
+    '`home` requires `effect: "later"`'
   )
   .refine(
     (r) =>

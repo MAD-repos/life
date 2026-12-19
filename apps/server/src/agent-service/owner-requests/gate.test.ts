@@ -10,6 +10,7 @@ import { clock, HOUR, iso } from "../../core/clock";
 import { SENT_BACK } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import {
   deliveryOf,
   recordDelivered,
@@ -32,7 +33,6 @@ import {
   effectsOf,
   GateReadings,
   gateVerdictOf,
-  nextBatchAtOf,
 } from "./gate";
 
 const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
@@ -211,16 +211,16 @@ test("his reply hour: a median of his answers' hours, only when he answers in ba
 test("a batch instruction's next moment, in his zone", () => {
   const zone = "Asia/Bangkok";
   // 12:00Z is 19:00 in Bangkok: the next of 9:00 and 18:00 is tomorrow's 9:00.
-  expect(nextBatchAtOf("at 9:00 and 18:00", now, zone)).toBe(
+  expect(nextTimeOfDayAt(["09:00", "18:00"], now, zone)).toBe(
     Date.parse("2026-11-26T02:00:00.000Z")
   );
-  expect(nextBatchAtOf("whenever", now, zone)).toBeUndefined();
+  expect(nextTimeOfDayAt([], now, zone)).toBeUndefined();
 });
 
 test("an earlier batch on a matter and a later one on everything both stand: the card waits for the later moment", () => {
   const line = (about: string, text: string, day: number) => ({
     at: `2026-11-0${day}T00:00:00.000Z`,
-    effect: { about, kind: "batch" as const },
+    effect: { about, kind: "batch" as const, times: [text.slice(3)] },
     id: `ins_00000000000${day}`,
     said: "made up",
     schemaVersion: 2 as const,
@@ -512,6 +512,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
     said: "made up",
     scope: "all",
     text: "9:00 and 18:00",
+    times: ["09:00", "18:00"],
   });
   const d = await submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",

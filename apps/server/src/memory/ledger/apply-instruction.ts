@@ -114,6 +114,9 @@ const revisionSourceOf: (
   return previous;
 };
 
+/** A `batch` line's moments when it names none: one bundle a day, at 9:00 where he is. */
+export const DAILY_BATCH = ["09:00"];
+
 type RevisedControl = (
   r: Request,
   source?: OwnerInstruction
@@ -135,7 +138,23 @@ const revisedControlOf: RevisedControl = (
   if (r.effect === "alert" && !spec && r.until !== "now") {
     throw notDone("An alert needs a matching filter. Ask Life to set it up.");
   }
-  return { about: r.about ?? r.scope, kind: r.effect, ...(spec && { spec }) };
+  // Its timing is the request's, a restore's the saved line's (`restoredSourceOf` checked it is the same effect); a
+  // `batch` naming none (Settings' "Group into one" tap) is one daily bundle (`DAILY_BATCH`).
+  const timing = r.restore === undefined ? r : source?.effect;
+  const times =
+    r.effect === "later"
+      ? timing?.times
+      : r.effect === "batch"
+        ? (timing?.times ?? DAILY_BATCH)
+        : undefined;
+  const home = r.effect === "later" ? timing?.home : undefined;
+  return {
+    about: r.about ?? r.scope,
+    kind: r.effect,
+    ...(spec && { spec }),
+    ...(times && { times }),
+    ...(home && { home }),
+  };
 };
 
 /** What an instruction does to matters: a rule's (`RuleMatterOps`). */

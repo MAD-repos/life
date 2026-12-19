@@ -375,7 +375,7 @@ describe("mail-draft-is-not-a-send", () => {
   });
 });
 
-test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
+test("his own mail on a mail draft's thread after the ask withdraws the card, and his send makes its matter his; his other mail to the same people does not (owner-requests audit #2)", async () => {
   const matterId = "matter_00000000a601";
   seedMatterEvents([
     {
@@ -389,20 +389,35 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   ]);
   const { id } = await mailCard({ subject: matterId });
   const none = () => [];
-  const mailAt = (min: number) => () => [
+  const mailAt = (min: number, subject: string) => () => [
     {
       at: later(min * MIN).toISOString(),
       id: "m1",
       source: "mail",
-      subject: "Friday",
+      subject,
     },
   ];
-  // His mail before the ask is no answer to it.
+  // His mail before Kit's last line, or on another subject after the ask, is no answer to it.
   expect(
-    await withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(-5))
+    await withdrawDraftsAnsweredInChat(
+      later(6 * MIN),
+      none,
+      mailAt(-30, "Re: Boiler quote")
+    )
   ).toEqual([]);
   expect(
-    await withdrawDraftsAnsweredInChat(later(6 * MIN), none, mailAt(5))
+    await withdrawDraftsAnsweredInChat(
+      later(6 * MIN),
+      none,
+      mailAt(5, "Friday")
+    )
+  ).toEqual([]);
+  expect(
+    await withdrawDraftsAnsweredInChat(
+      later(6 * MIN),
+      none,
+      mailAt(5, "Re: Boiler quote")
+    )
   ).toEqual([id]);
   expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),

@@ -351,6 +351,7 @@ describe("urgent-actionable-card-visible-during-bad-moment: policy boundaries", 
         said: "Batch at 18:00",
         scope: "all",
         text: "Batch at 18:00",
+        times: ["18:00"],
       });
       const batchId = await submitAndGate(
         store,

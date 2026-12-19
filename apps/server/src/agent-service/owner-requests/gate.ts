@@ -19,6 +19,7 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
+import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
@@ -214,20 +215,6 @@ function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
   ];
 }
 
-const HM = /\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g;
-
-/** The next of the moments a `batch` instruction names ("9:00 and 18:00") after `now`, in his zone; none named, none. */
-export function nextBatchAtOf(text: string, now: Date, zone = zoneNow()) {
-  const moments = [...text.matchAll(HM)].map(
-    ([, h = "0", m = "0"]) => `${h.padStart(2, "0")}:${m}`
-  );
-  const today = dayNow(now);
-  const at = [today, daysBefore(today, -1)]
-    .flatMap((day) => moments.map((hm) => dayStart(day, zone, hm).getTime()))
-    .filter((t) => t > now.getTime());
-  return at.length > 0 ? Math.min(...at) : undefined;
-}
-
 /** What of his instructions in force on a card the gate's code enforces, by the one precedence (`decidingOf`): `interrupt` or `quiet`, and the next `batch` moment. */
 export function effectsOf(
   list: readonly Instruction[],
@@ -236,7 +223,7 @@ export function effectsOf(
   const interrupt = effectOf(list, "interrupt", "quiet");
   // Of the batch lines the precedence leaves, the most restrained: the latest next moment.
   const batches = decidingOf(list, ["batch"]).flatMap(
-    (b) => nextBatchAtOf(b.text, now) ?? []
+    (b) => nextTimeOfDayAt(b.effect?.times ?? [], now) ?? []
   );
   return {
     batchAt: batches.length > 0 ? Math.max(...batches) : undefined,
