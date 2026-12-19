@@ -470,11 +470,11 @@ extension Array {
 @MainActor @Test func aBufferThatCantBeTakenEndsTheRecordingAndNothingAfterItIsTaken() async throws {
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
     let other = try #require(AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1))
-    func buffer(_ format: AVAudioFormat) throws -> AVReadOnlyAudioPCMBuffer {
+    func buffer(_ format: AVAudioFormat) throws -> TapBuffer {
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800))
         buffer.frameLength = 4_800
         for index in 0..<4_800 { buffer.floatChannelData![0][index] = Float(sin(Double(index) * 0.03)) * 0.3 }
-        return AVReadOnlyAudioPCMBuffer(copying: buffer)
+        return try #require(TapBuffer(copying: buffer))
     }
     let recording = try DictationRecording()
     let (buffers, sink) = MicCapture.Buffers.makeStream()

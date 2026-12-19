@@ -251,7 +251,7 @@ final class SyncStore {
     }
 
     static func scheduleBackgroundRun() async {
-        try? await BGTaskScheduler.shared.submitTaskRequest(BGProcessingTaskRequest(identifier: backgroundTaskID))
+        try? BGTaskScheduler.shared.submit(BGProcessingTaskRequest(identifier: backgroundTaskID))
     }
 
     private func requestBackgroundRun() {

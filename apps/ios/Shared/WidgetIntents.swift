@@ -9,6 +9,7 @@ struct SetRecordingIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Pendant recording"
     // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription("Pauses or resumes recording on your Pendant.")
+    @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
     /// Never brings the app forward: that is what lets watchOS offer this control on the Watch (Control Center,
     /// Smart Stack, Action button), where a tap runs it here on the iPhone.
