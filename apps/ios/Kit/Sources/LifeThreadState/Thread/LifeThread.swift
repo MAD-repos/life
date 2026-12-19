@@ -496,6 +496,28 @@ public final class LifeThread {
         Task { await deliver(id, screen: screen, in: pairing) }
     }
 
+    /// Only the paired connector's exact push match can supply the key. Never stop whichever ask is newest.
+    public func actOnNotification(
+        _ action: ThreadNotification.Action, route: NotificationRoute, paired: PairedLife?
+    ) async -> Bool {
+        let pairing = currentPairing
+        guard case .thread(let push?, let shown, let origin, let client) = route,
+            let paired, PairingStamp(life: origin, client: client).matches(paired),
+            let read = try? await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10),
+            pairing == currentPairing, let id = read.matchedEntryId, shown == nil || shown == id,
+            let entry = read.entries.first(where: { $0.id == id })
+        else { return false }
+        switch action {
+        case .reply(let words):
+            return ask(words, screen: ThreadNotification.replyScreen(for: entry)) != nil
+        case .stop:
+            guard let key = entry.askKey, key.hasPrefix("entry_"),
+                entry.answeredAt == nil, entry.answer == nil, entry.error == nil
+            else { return false }
+            return (try? await api.stopNotifiedAsk(key: key, for: paired.target)) == true
+        }
+    }
+
     /// Stop the first active ask, including during backoff.
     public func stop() async {
         let pairing = currentPairing

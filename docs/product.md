@@ -80,6 +80,9 @@ that safe.
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
     once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
+    On the notification, Reply opens Life with his typed follow-up about that exchange. Stop is offered while
+    the request is running. Both require unlock and a fresh match from the same paired Life. If Life cannot
+    confirm the action, the notification says so. A tap still opens the exchange.
     A quiet line says “Sending…”, “Life has it” or “Waiting for your last ask”. As work starts the whole
     line shimmers gently (still with Reduce Motion). Show one working line even as another ask connects.
     Show the current tool activity or the short opening line of a public Codex summary. Summaries appear

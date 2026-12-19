@@ -63,6 +63,7 @@ public protocol LifeAPI: Sendable {
     func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
+    func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -278,6 +279,12 @@ public struct MCPLifeAPI: LifeAPI {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
         return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
+    }
+
+    public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
+        struct Result: Decodable { let done: Bool }
+        let text = try await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target)
+        return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 
     @preconcurrency

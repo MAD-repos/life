@@ -5,6 +5,25 @@ import Foundation
 public struct ThreadNotification: Sendable, Equatable {
     /// The APNs category every thread push carries (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.thread"
+    public static let endedCategory = "life.thread.ended"
+    public static let reply = "life.thread.reply"
+    public static let stop = "life.thread.stop"
+    public enum Action: Sendable, Equatable {
+        case reply(String)
+        case stop
+    }
+
+    public static func replyScreen(for entry: ThreadWireEntry) -> MainSessionScreen {
+        // The screen title is context, separate from his words. Leave room for both sides in 500 UTF-16 units.
+        func excerpt(_ text: String) -> String {
+            String(decoding: text.utf16.prefix(220), as: UTF16.self)
+        }
+        let question = entry.words?.wordsOrNil.map { "Ask: " + excerpt($0) }
+        let result = entry.answer?.wordsOrNil ?? entry.error?.wordsOrNil ?? entry.handed.first?.title
+        let context = [question, result.map { "Life: " + excerpt($0) }].compactMap { $0 }.joined(separator: " · ")
+        return MainSessionScreen(tab: "thread", title: "Reply to #\(entry.id) · \(context)")
+    }
+
     /// Where the service extension stores the matched `thread_entry.id` for immediate reveal on tap.
     public static let entryIdKey: String = "threadEntryId"
     private static let previewLimit: Int = 180

@@ -277,9 +277,17 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }
     /// A push's read falls back to the ordinary thread read.
+    var notifiedRead: ThreadRead?
+    let notifiedStops = Mutex<[String]>([])
+    func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
+        notifiedStops.withLock { $0.append(key) }
+        return true
+    }
+
     func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
         -> ThreadRead
     {
+        if let notifiedRead { return notifiedRead }
         switch try await readLifeConversation(before: nil, ifNot: nil) {
         case .value(let read, _): return read
         case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
