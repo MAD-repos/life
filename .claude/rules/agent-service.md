@@ -259,6 +259,10 @@ not. One already received never runs again; however old, it runs, told when it w
 Before device delivery, `nightly-qa.ts release-check` runs `spoken-and-told-asks.test.ts` (feed to outcome)
 and `host/watcher/watch.test.ts` (outage recovery) in separate Bun processes. A failure stops delivery.
 
+The health snapshot checks each recent wake by ask and entry id. It alerts after 5 minutes without an
+entry or Apple acceptance, 15 minutes without a transcript or an hour without an outcome. These are
+alert thresholds only. A refusal goes straight to its outcome. Apple acceptance never proves display.
+
 ## Hearing a conversation
 
 The watcher and the agent service take a conversation's or call's words only once the voice server's own signals say they are complete

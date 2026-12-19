@@ -25,6 +25,8 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
       reason: "BadDeviceToken",
       since: since ?? "",
     });
+    write.mockResolvedValue({ stored: true });
+    expect(await notifyPhone({ ...push, kind: "thread.heard" })).toBe(false);
     write.mockResolvedValue({ sent: true, stored: true });
     expect(await notifyPhone(push)).toBe(true);
     expect(readPhonePushFailing()).toBeUndefined();

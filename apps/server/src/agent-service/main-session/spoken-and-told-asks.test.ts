@@ -12,6 +12,7 @@ import {
   agentInRole,
   agentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { askTimingOf } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -19,6 +20,7 @@ import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
+import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
 import type { Pending } from "../../host/watcher/hearing-queue";
 import { fold } from "../../host/watcher/hearing-queue";
@@ -874,6 +876,43 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       },
     };
   }
+
+  test("health sees the watcher's id and Apple's two acceptances separately", async () => {
+    using c = chain();
+    await c.feed();
+    const id = c.ledger()?.id;
+    const problems = async (drop?: string) => {
+      const log = await lifeLog.recentEvents(8, "");
+      // Each test has its own agent database. Earlier fixtures can reuse this entry number.
+      const start = log.findLastIndex(
+        (e) => e.kind === "spoken.wake" && e.askId === id
+      );
+      expect(start).toBeGreaterThanOrEqual(0);
+      const events = log
+        .slice(start)
+        .filter(
+          (e) =>
+            (e.kind === "spoken.wake" && e.askId === id) ||
+            (e.kind === "thread.accepted" &&
+              e.entryId === c.entry()?.id &&
+              e.stage !== drop &&
+              Date.parse(e.at) <= Date.now())
+        );
+      expect(JSON.stringify(events)).not.toContain(c.words);
+      return spokenProblemsOf(
+        events,
+        Date.now() + HOUR,
+        (key) => askTimingOf(c.s.agentService.db, key),
+        Number.POSITIVE_INFINITY
+      );
+    };
+    expect(await problems()).toEqual(["entry"]);
+    await c.run();
+    await c.finish();
+    expect(await problems()).toEqual([]);
+    expect(await problems("thread.heard")).toEqual(["receipt"]);
+    expect(await problems("thread.answered")).toEqual(["outcome"]);
+  });
 
   test("replaying an owner wake after a transcript outage and a pause gives one receipt and one answer", async () => {
     using c = chain();

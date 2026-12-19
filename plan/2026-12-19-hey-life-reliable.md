@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/hey-life-gate
+Branch: t3/hey-life-health
 Thread: T3 Runtime Integration for Life
-PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720)
+PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720), [R04](https://github.com/eric-edouard/life/pull/3721)
 
 Step 0 of three. [Instant Hey Life](2026-12-19-instant-hey-life.md) and
 [realtime voice](2026-12-19-realtime-voice.md) build on it.
@@ -61,12 +61,12 @@ The chain test comes first and must fail on main for each bug below before its f
 - [x] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
 - [x] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
-  anything reaches his devices, runs the chain test by its explicit path in its own Bun process, so no other
+  anything reaches his devices, runs the chain and watcher recovery tests by explicit path in separate Bun processes, so no other
   suite's mocks reach it. `nightly-qa.test.ts` pins that it is there. Proof: with the outcome push dropped,
   release-check fails. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he sees", names it.
-- [ ] Live health · R05. Each ask is reconciled by its id against a deadline: wake seen, entry opened, receipt
+- [x] Live health · R05. Each ask is reconciled by its id against a deadline: wake seen, entry opened, receipt
   accepted by Apple, outcome accepted, and shown on the phone where the phone can say so. An ask past its deadline
-  at any stage raises Life's existing alert. Accepted is never read as shown. Ids and times only, no words.
+  at any stage raises Life's existing alert. Accepted is never read as shown. Ids and times only, no words. The phone has no display acknowledgement today.
 - [ ] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
   exchange. Stop is the existing stop on the answer key.
 - [ ] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
@@ -95,4 +95,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Add overdue per-ask and transcript health checks in R05.
+Add Reply and Stop to the thread notification in R06.

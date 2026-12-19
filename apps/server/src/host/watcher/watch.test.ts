@@ -48,7 +48,7 @@ import {
   recordTranscriptUnavailablePress,
 } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
-import { hearings, holdFor, resumed } from "./hearing-queue";
+import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
 import {
   afterPoll,
   drainPendingPresses,
@@ -167,8 +167,10 @@ test("the watcher recovers one wake after six failed fetches and a restart beyon
     setSystemTime(now);
     const restarted = resumed(store, now);
     expect(restarted.get("c1")?.tries).toBe(6);
+    expect(readHearingOutage(store)).toBe(start + HOUR);
     expect(await pollOnce(restarted)).toEqual(new Date(from));
     expect(attempts).toBe(7);
+    expect(readHearingOutage(store)).toBe(Number.POSITIVE_INFINITY);
     expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
       "Hey Life, check the plants",
     ]);

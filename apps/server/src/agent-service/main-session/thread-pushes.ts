@@ -27,15 +27,26 @@ import {
 export const threadPushIdOf = (entryId: number): string =>
   pushIdOf(`thread:${entryId}`);
 
+type ThreadPush = "thread.answered" | "thread.failed" | "thread.heard";
+
+// Apple accepting the push says nothing about whether the phone displayed it.
+async function pushThread(stage: ThreadPush, entryId: number) {
+  const accepted = await notifyPhone({
+    kind: stage,
+    pushId: threadPushIdOf(entryId),
+  });
+  if (accepted) {
+    log("thread.accepted", { entryId, stage });
+  }
+  return accepted;
+}
+
 /** Sends one due push again: off the list once delivered, else its next try further out. */
 const retryOneThreadPush = async (
   db: AgentService["db"],
   item: UnsentThreadPush
 ): Promise<void> => {
-  const isDelivered: boolean = await notifyPhone({
-    kind: item.kind,
-    pushId: threadPushIdOf(item.entryId),
-  });
+  const isDelivered = await pushThread(item.kind, item.entryId);
   const attempts: number = item.attempts + 1;
   const nextAt: string = new Date(
     clock().getTime() + retryBackoffMs(attempts)
@@ -86,20 +97,17 @@ export const startThreadPushRetries = (db: AgentService["db"]): void => {
 /** Sends a thread notification push for `entryId`; failed outcome pushes (`answered`/`failed`) queue for bounded retry. */
 export const sendThreadPush = async (
   db: AgentService["db"],
-  kind: "thread.answered" | "thread.failed" | "thread.heard",
+  kind: ThreadPush,
   entryId: number | undefined
 ): Promise<void> => {
   if (entryId === undefined) {
     return;
   }
-  const isSent: boolean = await notifyPhone({
-    kind,
-    pushId: threadPushIdOf(entryId),
-  });
+  const isSent = await pushThread(kind, entryId);
   if (kind === "thread.heard") {
     // At most one more attempt, in order before the outcome. Never queue a stale receipt.
     if (!isSent && isEntryOpen(db, entryId)) {
-      await notifyPhone({ kind, pushId: threadPushIdOf(entryId) });
+      await pushThread(kind, entryId);
     }
   } else {
     noteOutcomePushResult(db, kind, entryId, isSent, clock());

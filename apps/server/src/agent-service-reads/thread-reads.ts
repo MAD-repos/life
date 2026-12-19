@@ -374,3 +374,14 @@ export const quietLinesOf = (db: Database) =>
         )
         .all()
     : [];
+
+/** Delivery health needs only the entry id and timing, including whether he deleted it. */
+export const askTimingOf = (db: Database, key: string) =>
+  db
+    .query<
+      { id: number; answered: string | null; deleted: string | null },
+      [string]
+    >(
+      "select id, answered_at as answered, deleted_at as deleted from thread_entry where ask_key = ?"
+    )
+    .get(key);
