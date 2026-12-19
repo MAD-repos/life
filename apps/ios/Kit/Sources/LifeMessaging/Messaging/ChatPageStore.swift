@@ -206,7 +206,7 @@ public final class ChatPageStore {
         guard message.fromMe else { return nil }
         // A chat's bounds are its own messages, so their places in the whole page order them as in the chat.
         guard let i = positions[message.id] else { return message.delivery }
-        let isBy = { (bound: MessageRef?) in
+        let isBy = { [self] (bound: MessageRef?) in
             bound.flatMap { positions[$0] }.map { i <= $0 && messages[$0].chat == message.chat } ?? false
         }
         if isBy(theirs[message.chat]) { return .read }
