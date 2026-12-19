@@ -193,6 +193,12 @@
       "issue": 1411
     },
     {
+      "kind": "request line: parts-deleted",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "a server-side record of the messages his Undo deleted, read only so a retry skips them, never shown as a line; same as revision-asked (the card's look is the iOS UI thread's)",
+      "issue": 1411
+    },
+    {
       "kind": "main-session act: agent",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
