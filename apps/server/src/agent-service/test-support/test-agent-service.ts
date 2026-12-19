@@ -45,6 +45,7 @@ import { askLife } from "../main-session/main-session";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
+import type { AgentPower } from "../runtimes/contract";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,
@@ -513,9 +514,10 @@ export async function agentToolRpcOf(
   agentService: AgentService,
   path: "mcp" | "reads",
   id: string,
-  rpc: { method: string; params?: object }
+  rpc: { method: string; params?: object },
+  power: AgentPower = "full"
 ) {
-  const existing = openTurn(agentService.db, id);
+  const existing = power === "full" ? openTurn(agentService.db, id) : undefined;
   let token = existing
     ? activeTurnCredentialOf(agentService.db, existing.id)?.key
     : undefined;
@@ -544,7 +546,7 @@ export async function agentToolRpcOf(
     token = issueTurnCredential(agentService.db, {
       agentId: id,
       assignmentId: s?.id ?? "",
-      power: "full",
+      power,
       subjectId: s?.matter_id ?? null,
       turnId,
     }).key;
@@ -602,19 +604,36 @@ export const callAgentToolOf = (
 export const fetchAtReadsOf = async (
   agentService: AgentService,
   id: string,
-  ref: string
+  ref: string,
+  power: AgentPower = "full"
 ) =>
   resultOf(
-    await agentToolRpcOf(agentService, "reads", id, {
-      method: "tools/call",
-      params: { arguments: { id: ref }, name: "fetch" },
-    })
+    await agentToolRpcOf(
+      agentService,
+      "reads",
+      id,
+      {
+        method: "tools/call",
+        params: { arguments: { id: ref }, name: "fetch" },
+      },
+      power
+    )
   ).content[0].text as string;
 
 /** What agent `id`'s agent tool server lists (`tools/list`): the tools of its role, each as a client reads it. */
-export const listAgentTools = async (agentService: AgentService, id: string) =>
+export const listAgentTools = async (
+  agentService: AgentService,
+  id: string,
+  power: AgentPower = "full"
+) =>
   resultOf(
-    await agentToolRpcOf(agentService, "mcp", id, { method: "tools/list" })
+    await agentToolRpcOf(
+      agentService,
+      "mcp",
+      id,
+      { method: "tools/list" },
+      power
+    )
   ).tools as {
     annotations: { readOnlyHint: boolean };
     description: string;

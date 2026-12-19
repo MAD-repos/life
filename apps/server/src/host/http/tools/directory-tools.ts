@@ -30,7 +30,7 @@ export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
     return done;
   },
   says: [
-    "Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep, who he is): one entry, `add` or `edit`, a goal or a project `remove`d, or goals `reorder`ed; refused, changing nothing, when his directory would not stay consistent.",
+    "Change his directory, the facts only he sets (`truth/`: people, organizations, projects, areas, goals, what Life may keep, who he is), on his word: one entry `add` or `edit`, a goal or project `remove`d, goals `reorder`ed; refused, changing nothing, if it would turn inconsistent. A remembered fact that is wrong: `correct_memory`.",
     [
       "Change his directory (truth/: his people, organizations, projects, areas and goals, and what Life may keep), one change: `kind` person, organization, project, area, goal, may_keep or me; `action` add or edit (a goal also `remove` and `reorder`). A person: `name`, `relation`, `aliases`, `handles` (added to the ones there), `languages` (the languages they read, BCP 47 codes in order, replacing the list there: on his own entry `me`, what is never translated for him),",
       "`pictureFrom` (whose picture shows: `contacts`, a source's name, or `none`). An organization: the same but `languages`, and `domains` and `projects` (added), `people` (each `{id, role,",

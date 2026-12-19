@@ -409,7 +409,7 @@ export function messagingToolsOf(
           isHisPhone: caller.isHisPhone === true,
         }),
       says: [
-        "His chat acts, from his phone's app only.",
+        "His own chat acts from his phone's Life app, on his tap: unreact, unsend, mark read, typing. Never a send.",
         "His phone's Life app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
       ],
       surfaces: ["connector"],

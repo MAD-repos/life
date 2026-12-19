@@ -121,9 +121,9 @@ export async function createMatter(
   }
   const truth = await loadTruth();
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
-  const projects = [...new Set(o.projects ?? [])].filter((id) =>
-    knownProjects.has(id)
-  );
+  const asked = [...new Set(o.projects ?? [])];
+  const projects = asked.filter((id) => knownProjects.has(id));
+  const unknownProjects = asked.filter((id) => !knownProjects.has(id));
   const people = [...new Set(o.people ?? [])];
   const matterId = newId("matter");
   const now = clock().toISOString();
@@ -149,5 +149,10 @@ export async function createMatter(
     origin,
     what: "create_matter",
   });
-  return { id: matterId, state: "opened" as const };
+  return {
+    id: matterId,
+    state: "opened" as const,
+    // Tags it could not file under: no project of his has that id (`read_area_page_by_area_or_project` lists them).
+    ...(unknownProjects.length > 0 ? { unknownProjects } : {}),
+  };
 }

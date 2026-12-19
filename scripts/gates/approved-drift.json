@@ -255,19 +255,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -404,7 +404,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -619,7 +619,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[’'`-]/g\""],
+    "before": ["\"/[\u2019'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -633,7 +633,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
+    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -676,13 +676,15 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
+    "after": [
+      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
+    ],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[฀-๿]/\""],
+    "after": ["\"/[\u0e00-\u0e7f]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -756,13 +758,13 @@
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:215c77f208418aa7"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17"
   },
   {
     "after": [
@@ -772,13 +774,13 @@
       "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
     ],
     "key": "const:INTERNAL",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:af435e2b835bf0d3"],
     "before": ["sha256:eb12b3e813f95250"],
     "key": "const:RECIPIENT_RULE",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -788,7 +790,7 @@
       "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
     ],
     "key": "const:REMINDER",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -805,7 +807,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:4c15a2a78e11e695"],
@@ -817,25 +819,25 @@
     "after": ["sha256:46b57c6e1673f803"],
     "before": ["sha256:b17db9279e136f7d"],
     "key": "prompt:prompts/spending-stop.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
-    "after": ["sha256:85c92b5338809baa"],
+    "after": ["sha256:e8a024a76496b46e"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30; and the owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 1, PR B): his hand edit stays on the same card, so `edit` answers the same `ref` and its new `cardVersion`."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
     "before": ["sha256:d9e811998921de10"],
     "key": "tool:answer_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
-    "after": ["sha256:a909b1a2328553b8"],
+    "after": ["sha256:dcebf7a23018f427"],
     "before": ["sha256:ea5da7dc0a50872c"],
     "key": "tool:change_setting",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short line later trimmed for the description budget, meaning unchanged (#3389, independent strict review clear)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -844,16 +846,16 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:0f5dbb06c1594a74"],
+    "after": ["sha256:06f8bcf304f8e273"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:9582ccd177025fe9"],
+    "after": ["sha256:e9b6951b2f42c4bc"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -862,64 +864,64 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:94dd258c04cfa8e6"],
+    "after": ["sha256:e640847ba725fe38"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls. Short line later trimmed for the description budget, meaning unchanged (#3389, independent strict review clear). Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:31f345ce44056f02"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": ["sha256:e480a75cb682155b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
-    "after": ["sha256:94623f4d49f9f43a"],
+    "after": ["sha256:12a803469192b874"],
     "before": ["sha256:3aa2c835ab21b216"],
     "key": "tool:read_events_since_cursor",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:55e5075c79dd9bed"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
-    "after": ["sha256:d1eb1b2d60523c0c"],
+    "after": ["sha256:d099d472f4936117"],
     "before": ["sha256:c1f8f8b0b179a8d1"],
     "key": "tool:read_people_and_organizations",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:3314b0ce7cf957f9"],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
-    "after": ["sha256:8359f8292758415b"],
+    "after": ["sha256:e63bdaf69f0a95fa"],
     "before": ["sha256:7f15bafada14a556"],
     "key": "tool:read_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:c27f2a091f41af30"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
-    "after": ["sha256:c076ca2e952cd228"],
+    "after": ["sha256:0e97c6cddf816329"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description). Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: the result of handed work arrives in the conversation that asked for it. Owner, 19 Dec 2026: anti-nag removal (\"shouldn't that be left to the intelligence?\": his silence and a withdrawal are facts the agent weighs) and handoff to an existing Matter (`matter`)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["Unsend for everyone"],
@@ -962,10 +964,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): manual off-turn sessions removed; only managed trn_ turns arm tools."
   },
   {
-    "after": ["sha256:bcf596a261eab0e6"],
+    "after": ["sha256:556f25c9b1f5251d"],
     "before": ["sha256:8c3c2ce42044775d"],
     "key": "tool:change_registered_agent",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14); owner ruling 18 Dec 2026: continue_on_mac retired, back through T3 later (#3502). Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the tool text says a move's new holder is told where it came from"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["sha256:472b737b006b20cc"],
@@ -974,16 +976,16 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:a759b78003763324"],
+    "after": ["sha256:e6d87aa3f9449210"],
     "before": ["sha256:76576be0497a90dc"],
     "key": "tool:read_contested_request",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:62445b36361b31d0"],
+    "after": ["sha256:393233b8b6e9b306"],
     "before": ["sha256:9c7d9410809f5ecf"],
     "key": "tool:read_agent_turn_context",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14). Owner, 19 Dec 2026: anti-nag removal (\"shouldn't that be left to the intelligence?\": his silence and a withdrawal are facts the agent weighs) and handoff to an existing Matter (`matter`)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "key": "tool:read_model_spending",
@@ -992,10 +994,10 @@
     "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
   },
   {
-    "after": ["sha256:5c872a22715c6564"],
+    "after": ["sha256:748646d1db4e17ee"],
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14) + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": [
@@ -1089,14 +1091,12 @@
     "ruling": "Clean v8 canonical waits (2026-12-15): places triggers are now first-class MatterWatch triggers."
   },
   {
-    "after": [
-      "Replace the working document on this turn's matter (what you did, wait on, why; optional expectedRevision/opId). ${QUIET_LINE}"
-    ],
+    "after": ["sha256:ed9960c07454ee23"],
     "before": [
       "Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}"
     ],
     "key": "tool:replace_matter_work_notes",
-    "ruling": "Clean v8 working document (2026-12-15): replace_matter_work_notes writes revision-checked working Markdown directly to matter-log.jsonl with optional expectedRevision/opId."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": ["\"agent-service.tick.\""],
@@ -1227,13 +1227,13 @@
     "after": [
       "[\"requestForOwner\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:ACCOUNT_REFUSED",
@@ -1534,7 +1534,7 @@
   {
     "after": null,
     "before": [
-      "\"— Posted by an AI agent for this account, not reviewed before posting.\""
+      "\"\u2014 Posted by an AI agent for this account, not reviewed before posting.\""
     ],
     "key": "const:AGENT_POST_SIGNATURE",
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
@@ -1685,10 +1685,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:ff840767ab66ceea"],
+    "after": ["sha256:b750c585744e1d9f"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule from read_settings description (after 15 Dec 2026 agentPostRepos removal)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -1783,16 +1783,16 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:a69f6b67a148dcac"],
+    "after": ["sha256:d83aec51f8f7b8b0"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "17 Dec 2026, owner approved the Siri trial (go, build the trial). Describe `siri`, a question answered read-only. 17 Dec 2026, owner requested one activity and answer for a steered turn. Describe steering and reply identity. 16 Dec 2026, owner requested safe warm reuse for Ask Life. Describe presence as warming the runtime without starting a turn. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:87fcec78cd19f5f0"],
+    "after": ["sha256:63ec722a961fe10a"],
     "before": ["sha256:553ddeba6a96924f"],
     "key": "tool:correct_memory",
-    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -1801,22 +1801,22 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:5a0b06ca2b715348"],
+    "after": ["sha256:c7a465183b36cd22"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:2e979edde73d00e3"],
+    "after": ["sha256:9d9a0173e908aa59"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:5626f8be85d7702f"],
+    "after": ["sha256:631862fa3f889f49"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (submit cards in one call, replace mandatory preview digest with targeted recent-owner-mail warning, drop styleDigest echo) + owner 17 Dec 2026, \"yes please fix the slow notification\" (its line lists a new card's required fields)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -1877,10 +1877,10 @@
     "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
   },
   {
-    "after": ["sha256:a71569401036237e"],
+    "after": ["sha256:6ad7258811b383c0"],
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
-    "ruling": "Owner request to fix Matter naming (16 Dec 2026, #3256). Describe the contextual title and goal separately from the original confirmation."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -1912,7 +1912,9 @@
   },
   {
     "after": null,
-    "before": ["\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""],
+    "before": [
+      "\"/[?\uff1f\u061f\u037e]|\u0e44\u0e2b\u0e21|\u0e21\u0e31\u0e49\u0e22|\u0e2b\u0e23\u0e37\u0e2d\u0e40\u0e1b\u0e25\u0e48\u0e32|\u0e43\u0e0a\u0e48\u0e44\u0e2b\u0e21|est-ce|qu['\u2019]est-ce/i\""
+    ],
     "key": "const:QUESTION",
     "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
   },
@@ -1947,10 +1949,10 @@
     "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
   },
   {
-    "after": ["sha256:f535002c16474187"],
+    "after": ["sha256:d6f45b1551980df8"],
     "before": ["sha256:8716fbdf0e910031"],
     "key": "tool:read_day",
-    "ruling": "Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -2017,7 +2019,7 @@
   {
     "after": null,
     "before": ["1"],
-    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
+    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings \u2192 Messaging.",
     "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
   },
   {
@@ -2027,10 +2029,10 @@
     "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
   },
   {
-    "after": ["sha256:91c8bbc4acd5fad3"],
+    "after": ["sha256:748fe26987a813f7"],
     "before": ["sha256:6ffbcb425c659bfa"],
     "key": "tool:change_directory_entry",
-    "ruling": "Owner 17 Dec 2026, \"go\" on plan/2026-12-17-write-receipts.md: the directory writer removes a project nothing names and no open matter is filed under, so an unwanted project has a proper way out."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -2527,16 +2529,16 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, \"still in building phase -> no legacy\"): agent-service/runtimes/web-fetch.ts had no callers and was removed."
   },
   {
-    "after": ["Waiting for your computer…"],
-    "before": ["Goes when you’re back"],
+    "after": ["Waiting for your computer\u2026"],
+    "before": ["Goes when you\u2019re back"],
     "key": "copy:UICopy.queued",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a75 & \u00a712, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer\u2026\" with Cancel instead of \"Goes when you\u2019re back\"."
   },
   {
     "after": null,
-    "before": ["Pick a time…"],
+    "before": ["Pick a time\u2026"],
     "key": "copy:UICopy.pickTime",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a711, #3557): Later is one tap with no menu or time picker; superseded Pick a time\u2026 copy removed."
   },
   {
     "after": null,
@@ -2624,7 +2626,7 @@
     "after": null,
     "before": ["\"Agent: \""],
     "key": "const:AGENT_TITLE",
-    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life · \" via lifeTitleOf without the old \"Agent: \" prefix."
+    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life \u00b7 \" via lifeTitleOf without the old \"Agent: \" prefix."
   },
   {
     "after": ["\"/^Command exited with code (-?\\\\d+)\\\\b/m\""],
@@ -2667,10 +2669,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the tool text says agents' processes are grouped under the one embedded T3 server"
   },
   {
-    "after": ["sha256:303927a728d5937f"],
+    "after": ["sha256:a14392c424b63a73"],
     "before": ["sha256:5228b54a9de82fa4"],
     "key": "tool:change_todo_item",
-    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
     "after": null,
@@ -2725,5 +2727,47 @@
     "before": ["sha256:566076198d2a39dc"],
     "key": "tool:adapt_message_to_chat_language",
     "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day."
+  },
+  {
+    "after": ["sha256:34da37dab82097c0"],
+    "before": ["sha256:c47bcaaac9f5c155"],
+    "key": "tool:act_in_chat",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:ed3663a4b72ee1b4"],
+    "before": ["sha256:c2298b91ee8ae013"],
+    "key": "tool:open_mac_setup_step",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:4dd7282174df7f21"],
+    "before": ["sha256:8f1c23d19aef9fbd"],
+    "key": "tool:read_area_page_by_area_or_project",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:43c197b654ef79e7"],
+    "before": ["sha256:3f6f56b8c84ff706"],
+    "key": "tool:read_chat_history",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:0030d6d599c15fec"],
+    "before": ["sha256:98fd18bf5ae17236"],
+    "key": "tool:read_forwarded_owner_ask",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:c87e86126688578b"],
+    "before": ["sha256:d60ebc56be4b606b"],
+    "key": "tool:read_life_calendar_appointment",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:3011cd05fc91e26d"],
+    "before": ["sha256:8612b3a8fe8d9576"],
+    "key": "tool:read_payments",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   }
 ]

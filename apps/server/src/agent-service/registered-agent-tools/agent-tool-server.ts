@@ -267,7 +267,7 @@ function authenticateAgentRequest(
 /**
  * The agent tool server's requests, each carrying its live turn's revocable bearer token (`trn_…`; else 401, the same
  * for an unknown agent, wrong key, or revoked turn):
- * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
+ * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and the tool pages of every tool its role holds
  * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`);
  * `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
  * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the

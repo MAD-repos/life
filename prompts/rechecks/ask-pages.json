@@ -1,9 +1,9 @@
 {
-  "codeSha256": "a20b0fb064c09f87b31ed7de54689ef08b1b6f8e27cad90c6743d96cf2747682",
-  "engine": "claude",
-  "file": "ask-pages.v6.md",
+  "codeSha256": "bdf148eec3da50172ccb4c47fd2edc8f82fbd3a907b7e986f5c1c693e9c36c9b",
+  "engine": "openrouter",
+  "file": "ask-pages.v7.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "q4-ask-pages-exact-outgoing-only",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "d15263d6e67ccbaea205f75f9e079a55cf71527f030e93bddc22b5a570c4855c",
-  "promptSha256": "8806e75a7f05a8eef62ef9ecd2be7f83aded4d56a2cc00a813d313d625bfe294",
+  "outputsSha256": "5dacd87f3c3883913309afc761b33c5c5660d24f787faa3590b56d1fa2c50fb2",
+  "promptSha256": "fabab30e57363befcc6cf7f90f1ebc7d4b8677dc20f9423f22ec889be5781f93",
   "realCalls": 2
 }

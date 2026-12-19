@@ -58,17 +58,35 @@ const optWaitText = (max: number) =>
 
 /** An agent's `set_assignment_wake_conditions`: its new wait, optional independent Matter wait key/anchors/fallback reason, and whether he lifted his standing watch (`end_standing`, never stored). */
 export const AgentWaitAsk = AgentWait.extend({
-  afterRef: optWaitText(400),
-  cancel: z.literal(true).optional(),
-  effectiveAt: z.iso.datetime().optional(),
+  afterRef: optWaitText(400).describe(
+    "The last message or event already read: only newer ones count toward this wait"
+  ),
+  cancel: z
+    .literal(true)
+    .optional()
+    .describe(
+      "End this wait (`waitId` or `stepId`; none: the default one), keeping the others"
+    ),
+  effectiveAt: z.iso
+    .datetime()
+    .optional()
+    .describe("Count events from this time instead of from now (ISO)"),
   end_standing: z
     .literal(true)
     .optional()
     .describe(
       "Drop every standing filter not named again in `events`: he lifted a standing watch"
     ),
-  expectedRevision: z.int().min(1).optional(),
-  fallbackReason: optWaitText(200),
+  expectedRevision: z
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      "Refuse the change if the Matter's watch changed since you read this revision"
+    ),
+  fallbackReason: optWaitText(200).describe(
+    "Why `until` wakes you if nothing matches first, shown on the Matter"
+  ),
   results: z
     .array(z.string().min(1).max(200))
     .max(10)
@@ -76,8 +94,12 @@ export const AgentWaitAsk = AgentWait.extend({
     .describe(
       "Assignments whose result you wait for, of work that reports to you"
     ),
-  stepId: optWaitText(120),
-  waitId: optWaitText(120),
+  stepId: optWaitText(120).describe(
+    "The Matter step (`mev_…`) this wait is for: its own wait beside the Matter's others"
+  ),
+  waitId: optWaitText(120).describe(
+    "Your name for one of several independent waits: setting or cancelling it leaves the others (default: `stepId`, else the Matter's one wait)"
+  ),
 }).strict();
 export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 

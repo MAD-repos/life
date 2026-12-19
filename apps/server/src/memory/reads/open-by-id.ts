@@ -69,7 +69,7 @@ export async function openById(
   }
   const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
   if (page) {
-    return asData([page]);
+    return `Life's help on \`${id.slice(4)}\`, how to use it:\n\n${page.replaceAll("{{owner}}", readOwnerName())}`;
   }
   const found = await findRef(ref, reads);
   if (!found.found) {

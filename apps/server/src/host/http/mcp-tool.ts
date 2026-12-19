@@ -498,7 +498,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
 
 /**
  * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
- * alone, for his own Life's main session and read-only turns (`buildServer("reads")`, `isReadingThisLife`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `registered-agent-tools`, a
+ * alone, for every agent session of his own Life (`buildServer("reads")`, `isReadingThisLife`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `registered-agent-tools`, a
  * registered agent's (`agent-service/registered-agent-tools/agent-tool-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
  * `pages`: each tool's tool page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of

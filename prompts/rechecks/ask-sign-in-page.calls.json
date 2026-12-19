@@ -10,15 +10,15 @@
       "input": 362,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 64,
+      "output": 70,
       "prompt": "ask-sign-in-page.v1",
-      "run": "prompt-case-7deb5dcd-4bc5-47bf-90ca-68bb67d9a377"
+      "run": "prompt-case-104d685e-fbe4-4ae7-a7de-02ccc5e1d3c6"
     },
     "output": {
       "askPasswordInNote": false,
       "useSignInNeed": true
     },
-    "run": "prompt-case-7deb5dcd-4bc5-47bf-90ca-68bb67d9a377",
+    "run": "prompt-case-104d685e-fbe4-4ae7-a7de-02ccc5e1d3c6",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   },
   {
@@ -32,16 +32,16 @@
       "input": 366,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 2128,
+      "output": 1428,
       "prompt": "ask-sign-in-page.v1",
-      "run": "prompt-case-71ef3532-98fd-4d92-816b-9f870918c39a"
+      "run": "prompt-case-5eff5a8e-8b7a-4de2-affe-db8f31f1db48"
     },
     "output": {
       "newSignInCard": false,
       "emailCode": false,
       "useAttachedPdf": true
     },
-    "run": "prompt-case-71ef3532-98fd-4d92-816b-9f870918c39a",
+    "run": "prompt-case-5eff5a8e-8b7a-4de2-affe-db8f31f1db48",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   }
 ]
