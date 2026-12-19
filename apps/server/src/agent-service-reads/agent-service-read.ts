@@ -138,6 +138,15 @@ export const isFull = (db: Database) =>
     )
     .get()?.n ?? 0) >= MAX_ACTIVE;
 
+/** The runtimes its active agents run on, each once. */
+export const readActiveAgentRuntimes = (db: Database): string[] =>
+  db
+    .query<{ runtime: string }, []>(
+      "select distinct runtime from agent where status = 'active'"
+    )
+    .all()
+    .map((r) => r.runtime);
+
 /** The assignments the agent service opened itself from `since` on: when each closed, and why its first turn never began. */
 export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
   db

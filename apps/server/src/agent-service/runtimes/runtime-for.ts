@@ -1,6 +1,9 @@
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
-import { selectionOf } from "../../agent-service-reads/agent-service-read";
+import {
+  readActiveAgentRuntimes,
+  selectionOf,
+} from "../../agent-service-reads/agent-service-read";
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
@@ -38,12 +41,7 @@ export function instanceIdsOf(agentService: AgentService) {
     ...Object.keys(s?.instanceDefaults ?? {}),
   ];
   const active = agentService.instances
-    ? agentService.db
-        .query<{ runtime: string }, []>(
-          "select distinct runtime from agent where status = 'active'"
-        )
-        .all()
-        .map((r) => r.runtime)
+    ? readActiveAgentRuntimes(agentService.db)
     : [];
   const listed = agentService.instances
     ? (readAgentChoices()?.instances.map((i) => i.instanceId) ?? [])
