@@ -3,7 +3,7 @@
 Created: 2026-12-19
 Updated: 2026-12-19
 Branch: t3/windows-first-class
-PRs:
+PRs: #3640 (merged), #3643
 
 ## Objective
 
@@ -50,8 +50,7 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
   - Skill links (`t3-claude-home.ts:149`, `t3-codex-home.ts:149`) use `symlinkSync`, which throws EPERM on Windows
     without Developer Mode. Use a `"junction"` link on Windows. Prove with a skills folder present.
   Then prove a real turn on Windows (one ask answered, one simulated send refused, a restart) before a tag. Pi on
-  Windows is checked explicitly or recorded as blocked. The Windows update loop's idle test (`update.ts` `updateLoopOf`)
-  must count running agent turns, or an update quits Life mid-turn. Rewrite `t3-runtime.test.ts`'s Windows case and update
+  Windows is checked explicitly or recorded as blocked.(No update-loop change: turns cut by a restart are due again, `endTurnsCutByRestart`.) Rewrite `t3-runtime.test.ts`'s Windows case and update
   `SECURITY.md` ("The Windows launcher supplies no provider instances or tool bridges"). No flag.
 - **Auto-update proof on the AWS Windows PC**: install N built with the feed pointed at a private bucket, publish N+1
   there, confirm Velopack applies it on restart and that speech's environment and T3 survive. Needs spend approval.
@@ -59,11 +58,11 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 
 ## Milestones
 
-- [ ] Release · Mac job stages and uploads the Windows T3 bundle; Windows job builds with speech + T3; one publish job after both; refusals deleted; manual dispatch builds Windows as a dry run too.
-- [ ] CI · separate `windows` job in scoped dispatches (Windows paths) and promotion; diagnostic folded in.
+- [x] Release · Mac job stages and uploads the Windows T3 bundle; Windows job builds with speech + T3; one publish job after both; refusals deleted; manual dispatch builds Windows as a dry run too.
+- [x] CI · separate `windows` job in scoped dispatches (Windows paths) and promotion; diagnostic folded in.
 - [ ] AskLife · shell-free fail-closed guard hook and junction skill links; Windows block removed; real turn, guard refusal (incl. missing guard) on Claude and Codex, and restart proven on Windows.
 - [ ] Signing · Azure signing wired in the tag job, fails closed without it (blocked: owner).
-- [ ] Update · N to N+1 auto-update proven on Windows (blocked: AWS approval).
+- [x] Update · N to N+1 auto-update proven on Windows (AWS, 19 Dec: 0.12.90 → 0.12.91 by itself about 2 min after setup, restarted, setup and T3/uv/speech intact, as a real local user).
 - [ ] Enable · `LIFE_WINDOWS_RELEASE` on, docs (`use/windows.md`, `releasing.md`, `roadmap.md`) updated.
 - [ ] Pilot · real PC: install, Claude login, iPhone pairing, voice note, restart (owner session).
 
@@ -81,6 +80,12 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - Signing: not now. Tag builds keep Windows off; the signature check makes a tag fail closed if it is turned on.
 - AWS Windows test PC: up to one hour total, in auto-stopped bursts, for the update proof and the send guard.
 - Ask Life proof: the owner's own Claude and Codex logins on the AWS PC, signed out and the instance wiped after.
+
+## Proofs
+
+- Life CI with the Windows job: run 50479185743 (packaging with speech, silent install, phone link, Codex).
+- Send guard on Windows (cmd, PowerShell with Codex's wrapper, Git Bash, direct, PowerShell without PATH; send refused, read allowed, missing guard refused): runs 50480806386, 50481551509.
+- Auto-update: AWS, above. Velopack's `Update.exe` cannot run from the SYSTEM profile (it resolves `System32\config\systemprofile` through 32-bit redirection and does not find itself); a test of updates runs as a real user, as on any PC.
 
 ## Review
 
