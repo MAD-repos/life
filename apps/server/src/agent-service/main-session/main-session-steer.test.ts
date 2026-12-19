@@ -110,7 +110,11 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
   t.fake.hear(ref, { kind: "words", text: "Booked." });
   t.fake.exit(ref);
   expect(await first).toMatchObject({ kind: "reply", text: "Booked." });
-  for (const steered of await Promise.all([opening, spoken, third])) {
+  expect(await spoken).toMatchObject({
+    kind: "reply",
+    text: "No separate reply. See the answer in this conversation.",
+  });
+  for (const steered of await Promise.all([opening, third])) {
     expect(steered).toMatchObject({ kind: "reply", text: "" });
   }
 });

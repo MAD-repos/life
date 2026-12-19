@@ -9,6 +9,9 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
 import { voiceServerMissing, writeVoiceServer } from "./voice-server-call";
 
+// An outcome follows its receipt in order. Bound both receipt attempts to four seconds total of HTTP waiting.
+const RECEIPT_TIMEOUT_S = 2;
+
 /** Since when his phone gets none of Life's pushes, and why (the voice server's `reason`): none while one reaches it. */
 export interface PhonePushFailing {
   reason: string;
@@ -45,6 +48,7 @@ export async function notifyPhone(push: Push) {
     body: push,
     method: "POST",
     path: "/notifications",
+    ...(push.kind === "thread.heard" ? { timeoutS: RECEIPT_TIMEOUT_S } : {}),
   })
     .then((answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };

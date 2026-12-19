@@ -63,7 +63,12 @@ export async function settleMainSessionAnswer(
     });
     return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
   }
-  const text = await heard.text();
+  const words = await heard.text();
+  // A reaction has no text of its own. A spoken notification needs a settled preview.
+  const text =
+    state.words[0]?.isSpoken && heard.reaction && !words.trim()
+      ? `Life replied with ${heard.reaction}.`
+      : words;
   if (!(text || heard.reaction)) {
     return failed("Life gave no answer.");
   }

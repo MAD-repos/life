@@ -276,17 +276,25 @@ async function answer(
 /** What he sees on words that may never have reached the model: only he sends them again. */
 const UNSURE = "Life may not have got this. Send it again if it still matters.";
 
-/** How an ask steered into a running turn ends with that turn (`ran`): its words answered there (nothing here), or the same failure. */
+/** How an ask steered into a running turn ends with that turn (`ran`): its words answered there (a spoken notification points there), or the same failure. */
 const steeredEnd = (
   entry: number,
   ran: MainSessionAnswer,
-  { isUnsure }: FollowUp
+  { isUnsure, isSpoken }: FollowUp
 ): MainSessionAnswer => {
   if (ran.kind === "reply" && isUnsure) {
     return errorAnswerOf(entry, UNSURE);
   }
   return ran.kind === "reply"
-    ? { acts: [], entry, kind: "reply", refs: [], text: "" }
+    ? {
+        acts: [],
+        entry,
+        kind: "reply",
+        refs: [],
+        text: isSpoken
+          ? "No separate reply. See the answer in this conversation."
+          : "",
+      }
     : errorAnswerOf(entry, ran.what);
 };
 
@@ -352,6 +360,7 @@ const steerOf =
     const followUp: FollowUp = {
       answered: Promise.withResolvers<MainSessionAnswer>(),
       isUnsure: false,
+      isSpoken: words.isSpoken,
     };
     state.followUps.set(nextEntry, followUp);
     const steered = steeredOf(db, next, nextEntry);
