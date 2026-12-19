@@ -1,5 +1,5 @@
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
-import { modelOf } from "../../agent-service-reads/agent-service-read";
+import { runSelectionOf } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { sliceWellFormedOf } from "../../core/clip-words";
@@ -96,9 +96,6 @@ export function readAssignmentMatterTitle(
   }
 }
 
-/** The main and Siri sessions' effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
-const MAIN_EFFORT = "low";
-
 /** Turn `start.turnId`'s credential, refused unless it is this agent's on this assignment; none outside a turn. */
 const turnGrantOf = (
   db: AgentService["db"],
@@ -146,7 +143,7 @@ function powerOfSession(
 }
 
 /**
- * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
+ * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, selection, standing rules (`rulesOf`, including `main`), `readInForce`, read fresh, and the power its
  * turn's credential carries (`AgentPower`).
  */
 export function sessionAgentFor(
@@ -154,7 +151,7 @@ export function sessionAgentFor(
   a: AgentRow,
   start: SessionStart = { session: a.session }
 ): SessionAgent {
-  const model = modelOf(a);
+  const selection = runSelectionOf(a);
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&
@@ -164,10 +161,9 @@ export function sessionAgentFor(
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
   return {
-    ...model,
+    selection,
     ...(a.role === "main"
       ? {
-          effort: model.effort ?? MAIN_EFFORT,
           isMainSession: true,
           ...(grant
             ? {
@@ -177,7 +173,6 @@ export function sessionAgentFor(
             : {}),
         }
       : {}),
-    ...(a.role === "siri" ? { effort: model.effort ?? MAIN_EFFORT } : {}),
     agentToolConnection: agentToolConnectionOf(
       a.id,
       grant?.key,

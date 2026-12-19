@@ -171,7 +171,7 @@ const demo = join(root, "demo");
 // The demo's services and its agent get no secret of his: the variables a CLI needs and the demo's own.
 const env = {
   ...cliEnv(),
-  LIFE_DEMO_RUNTIME: process.env.LIFE_DEMO_RUNTIME ?? "codex",
+  LIFE_DEMO_INSTANCE: process.env.LIFE_DEMO_INSTANCE ?? "codex",
   LIFE_MACHINE_DIR: join(demo, "machine"),
   LIFE_OWNER_DATA_DIR: join(demo, "data"),
   LIFE_PORT: String(PORT),
@@ -206,7 +206,7 @@ async function setUp() {
 import { filtersOf, openAssignmentsOf } from "${src}-reads/agent-service-read";
 import { openAgentServiceStore, writeWait } from "${src}/store/agent-service-writes";
 const db = openAgentServiceStore();
-const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "codex"}" });
+const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_INSTANCE ?? "codex"}" });
 for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filtersOf(s), reason: s.wait_reason ?? "start", until: "2099-01-01T00:00:00.000Z" }, s.wait_is_default === 1);`,
     ],
     { env }

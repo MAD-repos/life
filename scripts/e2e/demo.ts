@@ -78,14 +78,14 @@ const write = (path: string, rows: object[]) => {
 };
 const hex = (s: string, n: number) => digest("sha256", s, n);
 
-// The agent service runtime the demo agent runs on (Codex by default; set `LIFE_DEMO_RUNTIME` to override).
-const RUNTIME = process.env.LIFE_DEMO_RUNTIME ?? "codex";
+// The T3 instance and model the demo agent runs on (`LIFE_DEMO_INSTANCE`, `LIFE_DEMO_MODEL`; T3's Codex instance by default).
+const INSTANCE = process.env.LIFE_DEMO_INSTANCE ?? "codex";
+const MODEL = process.env.LIFE_DEMO_MODEL ?? "gpt-6.3-astra";
 writeFileSync(
   join(state, "settings.json"),
   JSON.stringify({
     agentService: {
-      defaultRuntime: RUNTIME,
-      runtimes: { [RUNTIME]: {} },
+      defaultSelection: { instanceId: INSTANCE, model: MODEL },
     },
     sources: [],
   })

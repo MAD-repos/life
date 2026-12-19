@@ -39,11 +39,12 @@ import { hasFixedSubject } from "../../records/registered-agent";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
 import { insertAgent } from "../assignments/assignment-writes";
 import {
+  blockOf,
+  instanceIdsOf,
   isSessionDone,
-  returnFromFallbacks,
   runtimeFor,
   switchAgentRuntime,
-} from "../runtimes/runtime-fallback";
+} from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   endWhenIdle,
@@ -118,14 +119,6 @@ function toAgentRefusalOf(to: AgentRow | null, from: AgentRow) {
   return to.id === from.id ? MOVE_REASONS.withAgent(shortNameOf(to)) : null;
 }
 
-/** The refusal for a runtime the agent service doesn't drive: the ones it does, or that none runs agents. */
-export const runtimeChoiceError = (agentService: AgentService): string => {
-  const names = Object.keys(agentService.runtimes);
-  return names.length > 0
-    ? `name a runtime: ${names.join(", ")}`
-    : "no runtime runs agents";
-};
-
 /** Why a matter or an agent can't move to runtime `m.to_runtime`: not the agent service's, already on it, blocked; a switch of an agent not active; a new agent past the agent service's cap. */
 function toRuntimeRefusalOf(
   agentService: AgentService,
@@ -134,9 +127,6 @@ function toRuntimeRefusalOf(
   facts: ReassignmentOrRuntimeSwitchFacts
 ) {
   const runtime = m.to_runtime ?? "";
-  if (!runtimeFor(agentService, runtime)) {
-    return runtimeChoiceError(agentService);
-  }
   if (runtime === from.runtime) {
     return MOVE_REASONS.already(runtime);
   }
@@ -256,7 +246,7 @@ function commitMatterMove(
   })();
 }
 
-/** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
+/** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and options cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
 function commitSwitch(
   agentService: AgentService,
   m: MoveRow,
@@ -362,7 +352,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   }
 }
 
-/** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, effort and session; due now for the old holder. */
+/** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, options and session; due now for the old holder. */
 function rollback(
   agentService: AgentService,
   m: MoveRow,
@@ -499,7 +489,7 @@ function endLeftHolders({ db }: AgentService) {
   }
 }
 
-/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended, and the agents on pi by the fallback go home when it runs (`returnFromFallbacks`). */
+/** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended. */
 export async function advanceReassignmentsAndRuntimeSwitches(
   agentService: AgentService
 ) {
@@ -510,17 +500,25 @@ export async function advanceReassignmentsAndRuntimeSwitches(
       : advanceCommit(agentService, m));
   }
   endLeftHolders(agentService);
-  await returnFromFallbacks(agentService);
 }
 
 /** Writes why each runtime can't run now (`Runtime.block`, null: it can), once a poll: the host's reads offer a move only to one that runs. */
 export async function writeRuntimeBlocks(agentService: AgentService) {
+  // A catalog T3 can't give writes no choices: each instance's own block says why.
+  await agentService.instances?.refreshChoices().catch((error: unknown) => {
+    log("agent-service.runtime", {
+      what: "choices_unread",
+      ...errorOf(error),
+    });
+  });
   const blocks = await Promise.all(
-    Object.entries(agentService.runtimes).map(
-      async ([runtime, r]) =>
+    instanceIdsOf(agentService).map(
+      async (runtime) =>
         [
           runtime,
-          (await r.block().catch((e: Error) => e.message)) ?? null,
+          (await blockOf(agentService, runtime).catch(
+            (e: Error) => e.message
+          )) ?? null,
         ] as const
     )
   );

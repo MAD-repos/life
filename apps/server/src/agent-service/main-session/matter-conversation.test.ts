@@ -189,7 +189,9 @@ async function runQuestionDuringDraft(
 it("the dispute, replayed: questions never withdraw drafts, explicit edits replace only their card, hand edit and own reply work", async () => {
   const { ask, agentService, fake, id, resolved, s } = await dispute();
   agentService.runtimes = { ...agentService.runtimes, pi: fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
 
   // The first draft, to the landlord.
   const first = await ask("Ana", "Hi Ana, when will the deposit come back?");
@@ -387,7 +389,9 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
 it("his words on a matter with no worker go through Ask Life, answered once without forcing mutation", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   seedMatterEvents([matter()]);
   const ask = {
     key: "k9",

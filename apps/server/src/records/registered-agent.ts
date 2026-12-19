@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentRole } from "../core/agent-role";
+import { InstanceId, SelectionOption } from "../core/model-selection";
 
 // The agent service's shapes (apps/server/src/agent-service/, docs/glossary.md): a registered agent's wait and what its turns report.
 
@@ -228,13 +229,15 @@ export const AgentChange = z
       .string()
       .regex(/^agt_[0-9a-f]+$/)
       .optional(),
-    effort: z.string().min(1).optional(),
     folder: z.string().min(1).optional(),
     /** The matter he named, by its id, beside its `steps`: kept on the assignment (`matter_id`), it settles a tie between matters sharing steps. */
     matter: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     name: z.string().min(1).max(60).optional(),
-    runtime: z.string().min(1).optional(),
+    /** Its model's options, by T3's ids (an effort, a mode), as the agent choices list them. */
+    options: z.array(SelectionOption).min(1).optional(),
+    /** A T3 instance id, as the agent choices list it (`ModelSelection.instanceId`). */
+    runtime: InstanceId.optional(),
     steps: z.array(z.string().min(1)).min(1).optional(),
   })
   .strict();

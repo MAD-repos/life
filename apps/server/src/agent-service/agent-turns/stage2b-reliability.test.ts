@@ -86,7 +86,9 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
 test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric turn, and Ask Life retries never duplicate handoffs", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   const worker = register(t.agentService, {
     brief: "Test worker for bakery quotes",
     runtime: "pi",

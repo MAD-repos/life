@@ -42,6 +42,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
             ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
     #expect(agents.map(\.role) == [nil, nil])
+    #expect(agents.map(\.branch) == ["fix-the-gate", nil])
     let held = try #require(inbox.requestsForOwner.first { $0.agent == agents[0].id })
     #expect(!held.isLifesOwn)
     #expect(held.ownWordsTitle == "Tell the agent…")
@@ -375,7 +376,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
     let all = try everyKindOfCheck()
     let voice = try #require(all.first { $0.group == .voice })
     #expect(voice.agentName(runtime: nil) == nil)
-    #expect(all[0].agentName(runtime: .claude) == "Claude Code")
+    #expect(all[0].agentName(runtime: "Studio") == "Studio")
     #expect(all[0].agentName(runtime: nil) == "Orbit")
     let name = try #require(all.first { $0.group == .name })
     #expect(name.agentName(runtime: nil) == nil)
@@ -409,7 +410,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
             json["requestsForOwner"] = ownerRequests
         })
     let request = try #require(inbox.requestsForOwner.first { $0.group == .agentQuestion })
-    #expect(request.askingRuntime(among: agents) == .codex)
+    #expect(request.askingRuntime(among: agents) == "codex")
     #expect(request.askingRuntime(among: []) == nil)
     let unnamed = try #require(
         decoded(

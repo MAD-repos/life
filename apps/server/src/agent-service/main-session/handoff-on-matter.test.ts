@@ -47,7 +47,11 @@ afterEach(() => {
 });
 
 const opened = () => {
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
   const t = setup();
   t.agentService.runtimes.claude = t.fake.runtime;
   saveSpokenAndForwardedOwnerAsksCursor(t.agentService.db, {
@@ -67,9 +71,8 @@ const opened = () => {
   advance(MIN);
   setSettings({
     agentService: {
-      defaultRuntime: "claude",
+      defaultSelection: { instanceId: "claude", model: "default" },
       requestedWorkSince: ahead(0),
-      runtimes: {},
     },
   });
   advance(MIN);

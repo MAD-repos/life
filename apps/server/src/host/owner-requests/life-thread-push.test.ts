@@ -47,7 +47,9 @@ const setupThreadPushFixture = async (): Promise<{
   await rm(OWNER_REQUESTS, { force: true });
   setSystemTime(FIXTURE_NOW);
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
   });
   await rm(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });

@@ -290,7 +290,6 @@ const SIGN_IN_WHY: Record<
 > = {
   claude: "Sign in to Claude.",
   codex: "Sign in to ChatGPT for Life’s memory.",
-  codexAgentService: "Sign in to Codex for Life’s agents.",
   google: "Sign in with Google.",
   network: "Sign in in Life on your Mac.",
 };

@@ -117,11 +117,11 @@ describe("swift proof inputs at the requested revision", () => {
     const mac = "apps/mac/Tests/AppTests/Source.swift";
     await Bun.write(
       join(repo.path, kit),
-      '"server/src/core/runtimes.ts" "core/engine.ts"'
+      '"server/src/core/model-selection.ts" "core/engine.ts"'
     );
     await Bun.write(join(repo.path, mac), '"http/oauth.ts" "setup/init.ts"');
     const inputs = [
-      "apps/server/src/core/runtimes.ts",
+      "apps/server/src/core/model-selection.ts",
       "apps/server/src/core/engine.ts",
       "apps/server/src/host/http/oauth.ts",
       "apps/server/src/host/setup/init.ts",

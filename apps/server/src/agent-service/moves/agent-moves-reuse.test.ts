@@ -337,22 +337,22 @@ it("a switch whose reopened session fails to resume goes on fresh and is done wh
   ).toEqual({ failed: null });
 });
 
-it("a parked session comes back with the model and effort it ran on, and only within a day of its end", async () => {
+it("a parked session comes back with the model and options it ran on, and only within a day of its end", async () => {
   const { agentService, old, other } = await holding();
   seeding(agentService.db).run(
-    "update agent set model = 'made-up-model', effort = 'high' where id = ?",
+    `update agent set model = 'made-up-model', options = '[{"id":"effort","value":"high"}]' where id = ?`,
     [old]
   );
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
   expect(agentOf(agentService.db, old)).toMatchObject({
-    effort: null,
     model: null,
+    options: null,
   });
   expect(parkedSessionOf(agentService.db, old, "fake")).toEqual({
-    effort: "high",
     link: expect.any(String),
     model: "made-up-model",
+    options: '[{"id":"effort","value":"high"}]',
     ref: firstSession,
   });
   await wakeDue(agentService);
@@ -367,17 +367,17 @@ it("a parked session comes back with the model and effort it ran on, and only wi
   expect(parkedSessionOf(agentService.db, old, "fake")).toBeNull();
   await commitRuntimeSwitch(agentService, old, "fake", "ask_back_late");
   expect(agentOf(agentService.db, old)).toMatchObject({
-    effort: null,
     model: null,
+    options: null,
     runtime: "fake",
     session: null,
   });
 });
 
-it("a switch back within a day reopens the parked session on the model and effort it ran on", async () => {
+it("a switch back within a day reopens the parked session on the model and options it ran on", async () => {
   const { agentService, old, other } = await holding();
   seeding(agentService.db).run(
-    "update agent set model = 'made-up-model', effort = 'high' where id = ?",
+    `update agent set model = 'made-up-model', options = '[{"id":"effort","value":"high"}]' where id = ?`,
     [old]
   );
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
@@ -391,8 +391,8 @@ it("a switch back within a day reopens the parked session on the model and effor
   await endOn(agentService, other, old);
   await commitRuntimeSwitch(agentService, old, "fake", "ask_back");
   expect(agentOf(agentService.db, old)).toMatchObject({
-    effort: "high",
     model: "made-up-model",
+    options: '[{"id":"effort","value":"high"}]',
     runtime: "fake",
     session: firstSession,
   });

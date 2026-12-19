@@ -1,10 +1,11 @@
 import { z } from "zod";
 import {
   agentChangeOf,
-  modelOf,
+  agentSelectionOf,
   readAgentServiceStore,
   readStartFacts,
   runtimeOf,
+  selectionOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
@@ -36,20 +37,20 @@ export const RegisteredAgentChange = AgentChange.omit({
   agent: AgentChange.shape.agent.describe(
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"
   ),
-  effort: AgentChange.shape.effort.describe(
-    "Its effort, when its runtime takes one (start, change_model); none: the agent service's default"
-  ),
   folder: AgentChange.shape.folder.describe(
     "Where its sessions start, an absolute folder (start); none: a folder of its own"
   ),
   model: AgentChange.shape.model.describe(
-    "Its model (start, change_model); none: the agent service's default for its runtime"
+    "Its model, an id its instance lists in `read_registered_agents`' `choices` (start, change_model); none: its setting's, else the instance's default"
   ),
   name: AgentChange.shape.name.describe(
     'Its name, his to set (start, rename): its sessions are titled "Life · <name>", a worker session followed by the matter of its running turn ("Life · <name> · <matter>")'
   ),
+  options: AgentChange.shape.options.describe(
+    "Its model's options (start, change_model), each `{id, value}` as `read_registered_agents`' `choices` list them for its instance and model (an effort, a mode); none: its setting's"
+  ),
   runtime: AgentChange.shape.runtime.describe(
-    "claude, codex or pi; none: the agent service's default"
+    "The instance it runs on, an `instanceId` from `read_registered_agents`' `choices` (T3's ready instances); none: the agent service's default"
   ),
   said: z
     .string()
@@ -169,10 +170,12 @@ function startResult(
             reason ?? `no answer from the agent service in ${limitMs / 1000} s`,
           stage: START_STAGES[stages.length] ?? START_STAGES[2],
         },
-    model: s?.agent ? modelOf(s.agent).model : (change.model ?? null),
+    model: s?.agent
+      ? agentSelectionOf(s.agent).model
+      : (selectionOf(change)?.model ?? null),
     // A subject held by an active agent has one running.
     nothingRunning: state === "not_started" && !isSubjectHeld,
-    runtime: s?.agent?.runtime ?? runtimeOf(change),
+    runtime: s?.agent?.runtime ?? runtimeOf(change) ?? null,
     stages,
     state,
   };

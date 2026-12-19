@@ -1,5 +1,4 @@
 import { MAIN_ASK } from "../../agent-service-reads/agent-service-read";
-import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
 import { SIRI_TAB } from "../../agent-service-reads/thread-reads";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
@@ -16,10 +15,7 @@ import { readSiriBrief, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import {
-  applyRuntimeFallbackIfNeeded,
-  runtimeFor,
-} from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { storedAnswerOf } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
@@ -97,13 +93,10 @@ async function answerSiri(
   };
   const place = await standingPlaceOf(agentService, "siri", readSiriBrief());
   if ("why" in place) {
-    return failOnOwnReason(place.why);
-  }
-  if (!isRequestedRuntime(place.a)) {
-    return failOnOwnReason("Waiting for the selected runtime and model");
+    return "isHis" in place ? fail(place.why) : failOnOwnReason(place.why);
   }
   const { s } = place;
-  const a = await applyRuntimeFallbackIfNeeded(agentService, place.a);
+  const { a } = place;
   const runtime = runtimeFor(agentService, a.runtime);
   if (!runtime) {
     return failOnOwnReason(`no runtime ${a.runtime}`);

@@ -409,7 +409,9 @@ it("a request without a send: its plan has no send steps", async () => {
 it("a registered agent's asker: not yet without an agent service, queued then woken as the agent service's rows say", async () => {
   const { id } = await card("agent_service", "agt_0123456789ab");
   setSettings({
-    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });

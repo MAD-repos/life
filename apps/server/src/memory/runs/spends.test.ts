@@ -132,15 +132,15 @@ test("a turn is its runtime's tokens at its model's list price, its cache reads 
     equivalentUsd: 2,
     hasCompleteCostData: true,
     kind: "agents",
-    provider: "codex",
+    provider: "unknown",
   });
   expect(spendOfTurn({ ...turn, model: null })).toMatchObject({
     hasCompleteCostData: false,
-    provider: "codex",
+    provider: "unknown",
   });
 });
 
-test("a pi turn is billed by OpenRouter: its dollars, or not reported when they did not come", () => {
+test("a turn that reported its billed dollars is metered; one that did not is priced at list, incomplete with no price row", () => {
   const turn = {
     agent_id: "agt_000000000001",
     assignment_id: "asg_000000000001",
@@ -155,11 +155,11 @@ test("a pi turn is billed by OpenRouter: its dollars, or not reported when they 
   expect(spendOfTurn(turn)).toMatchObject({
     basis: "meteredUsageCost",
     hasCompleteCostData: true,
-    provider: "openrouter",
+    provider: "unknown",
     usd: 0.004,
   });
   expect(spendOfTurn({ ...turn, cost_usd: null })).toMatchObject({
-    basis: "meteredUsageCost",
+    basis: "estimatedListPriceCost",
     hasCompleteCostData: false,
   });
 });

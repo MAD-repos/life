@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, onTestFinished, test } from "bun:test";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
+import { setSettings } from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
@@ -259,6 +260,12 @@ describe("whose sign-in card", () => {
 
   test("the main session, his token, a paired agent and Life itself are refused, on an open matter or none", async () => {
     const { agentService } = setup();
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "fake", model: "default" },
+      },
+    });
+    onTestFinished(() => setSettings({ agentService: null }));
     standUp(agentService, "main", "answer his words");
     const main = agentToolCallerOf(
       agentService,

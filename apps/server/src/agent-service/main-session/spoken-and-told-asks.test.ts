@@ -83,7 +83,9 @@ const spoken = (
 function agentServiceOf() {
   const s = setup();
   s.agentService.runtimes = { pi: s.fake.runtime };
-  setSettings({ agentService: { runtimes: {} } });
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
   const lines = existsSync(LEDGER)
     ? readFileSync(LEDGER, "utf8").split("\n").length - 1
     : 0;
@@ -339,7 +341,11 @@ test("a spoken ask from over an hour ago never starts a turn: it ends with a lin
 test("his words told to one agent go there; its agent ended, to a worker the agent service registers, with no role", async () => {
   const d = agentServiceOf();
   d.s.agentService.runtimes.claude = d.s.fake.runtime;
-  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
   const events = () =>
     d.s.agentService.db
       .query<{ assignment_id: string; event_id: string; payload: string }, []>(
@@ -423,7 +429,17 @@ test("a paired app is never revoked on spoken words", async () => {
 
 test("plain-failure-line: an ask Life fails on for a reason of its own ends with a plain line; the reason goes to the log", async () => {
   const d = agentServiceOf();
-  d.s.agentService.runtimes = {};
+  // Life's own reason: a full agent service registers no main session.
+  const db = d.s.agentService.db;
+  for (let i = 0; i < 50; i++) {
+    seeding(db).run(
+      "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'fake', '/tmp', 'active', ?)",
+      [
+        `agt_${(0xf_00 + i).toString(16).padStart(12, "0")}`,
+        clock().toISOString(),
+      ]
+    );
+  }
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const logged = spyOn(lifeLog, "log");
   try {
@@ -457,7 +473,11 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
         : []
     );
     expect(reasons).toHaveLength(2);
-    expect(reasons.every((why) => why.includes("no runtime"))).toBe(true);
+    expect(
+      reasons.every((why) =>
+        why.includes("the agent service keeps 50 agents active at most")
+      )
+    ).toBe(true);
   } finally {
     pushes.mockRestore();
     logged.mockRestore();

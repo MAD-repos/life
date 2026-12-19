@@ -22,7 +22,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { endAssignment, stopOpenRun } from "../assignments/assignment-writes";
 import { withdrawOrphanedRequests } from "../owner-requests/owner-request-asks";
 import type { RunEnd, Runtime } from "../runtimes/contract";
-import { runtimeFor } from "../runtimes/runtime-fallback";
+import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   deleteStaleRequestAnswers,

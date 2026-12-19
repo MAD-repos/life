@@ -2,7 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// One registered agent in Settings: its status, runtime, model and effort, each pick one `change_registered_agent`
+/// One registered agent in Settings: its status, runtime, model and reasoning option (T3's served `choices`), each pick one `change_registered_agent`
 /// (`stop` / `resume`, `hand_over` to another runtime, `change_model`), the agent service's answer read again after. Stopping
 /// any agent asks for confirmation first; runtime switches derive progress and failure from the agent service's `switch` read.
 struct AgentPage: View {
@@ -55,11 +55,11 @@ struct AgentPage: View {
                                 ) { send(.status(false, agent: current.id, said: picked)) }))
                     }
                 }
+                let choices = life.agents.value?.choices ?? []
                 SettingPart("Runtime") {
-                    let runtimes = RuntimeName.offered
-                    pills(runtimes.map(\.name), current.runtimeName.name) { picked in
-                        if let runtime = runtimes.first(where: { $0.name == picked }) {
-                            send(.runtime(runtime, agent: current.id))
+                    pills(choices.map(\.label), choices.label(of: current.runtime)) { picked in
+                        if let choice = choices.first(where: { $0.label == picked }) {
+                            send(.runtime(choice, agent: current.id))
                         }
                     }
                     .disabled(isSwitching)
@@ -70,19 +70,28 @@ struct AgentPage: View {
                         }
                     }
                 }
-                let models = current.runtimeName.models
+                let models = choices.first { $0.instanceId == current.runtime }?.models ?? []
                 if !models.isEmpty {
                     SettingPart("Model") {
                         pills(models.map(\.name), models.first { $0.id == current.model }?.name ?? "") { picked in
                             if let model = models.first(where: { $0.name == picked }) {
-                                send(.model(model.id, effort: current.effort, agent: current.id, said: picked))
+                                send(.model(model.id, options: nil, agent: current.id, said: picked))
                             }
                         }
                     }
                 }
-                SettingPart("Effort") {
-                    pills(RegisteredAgent.efforts, current.effort ?? "") { picked in
-                        send(.model(current.model, effort: picked, agent: current.id, said: picked))
+                let model = models.first { $0.id == current.model } ?? models.first { $0.isDefault == true }
+                if let reasoning = model?.reasoning, let values = reasoning.values {
+                    let chosen = current.options?.first { $0.id == reasoning.id }?.value.id
+                    SettingPart(reasoning.label) {
+                        pills(values.map(\.label), values.first { $0.id == chosen }?.label ?? "") { picked in
+                            if let value = values.first(where: { $0.label == picked }) {
+                                send(
+                                    .model(
+                                        current.model, options: [.init(id: reasoning.id, value: .string(value.id))],
+                                        agent: current.id, said: picked))
+                            }
+                        }
                     }
                 }
                 if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }

@@ -2,10 +2,8 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
   agentChangeOf,
   agentInRole,
-  agentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
-import type { RuntimeName } from "../../core/runtimes";
 import { setSettings } from "../../core/settings";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -13,14 +11,16 @@ import type { TestAgentService } from "../test-support/test-agent-service";
 import { seeding, setup } from "../test-support/test-agent-service";
 import { followRuntimeSettings } from "./agent-changes";
 
-// A standing role's runtime setting followed (#2668, his word of 9 Dec 2026): a change switches its agent as his
-// `hand_over` would; his own switch away from the setting stays.
+// A standing role's selection setting followed (#2668, his word of 9 Dec 2026): a change of instance switches its agent
+// as his `hand_over` would; his own switch away from the setting stays.
 
 let t: TestAgentService;
 const claude = fakeRuntime();
-const roles = (main: RuntimeName) =>
+const roles = (main: string) =>
   setSettings({
-    agentService: { roleRuntimes: { main }, runtimes: {} },
+    agentService: {
+      roleSelections: { main: { instanceId: main, model: "m" } },
+    },
   });
 beforeEach(() => {
   t = setup();
@@ -66,23 +66,4 @@ test("a blocked runtime refuses the switch once, never retried", async () => {
   expect(agentChangeOf(t.agentService.db, m?.ask ?? "")?.error).toBeTruthy();
   await followRuntimeSettings(t.agentService);
   expect(moveOf()?.ask).toBe(m?.ask ?? "");
-});
-
-test("a setting changed to the runtime its agent fell back to ends that fallback, with no move", async () => {
-  roles("claude");
-  await followRuntimeSettings(t.agentService);
-  const { id } = agent();
-  seeding(t.agentService.db).run(
-    "insert into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', '2026-11-18T09:00:00Z')",
-    [id]
-  );
-  roles("pi");
-  await followRuntimeSettings(t.agentService);
-  expect(moveOf()).toBeNull();
-  expect(agentOf(t.agentService.db, id)?.runtime).toBe("pi");
-  expect(
-    t.agentService.db
-      .query("select 1 from runtime_fallback where agent_id = ?")
-      .get(id)
-  ).toBeNull();
 });

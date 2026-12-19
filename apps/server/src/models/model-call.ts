@@ -2,7 +2,6 @@
 // and the shape of a provider's entry.
 import { MIN } from "../core/clock";
 import type { Engine } from "../core/engine";
-import type { RuntimeName } from "../core/runtimes";
 import type { SourceName } from "../core/source-name";
 import type { IntegrationTerms } from "../wire/integration";
 
@@ -161,8 +160,6 @@ export interface Provider {
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
-  /** The agent service runtime sharing this provider's sign-in. */
-  runtime?: RuntimeName;
 }
 
 /** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */

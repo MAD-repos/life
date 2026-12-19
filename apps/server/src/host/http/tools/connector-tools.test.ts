@@ -155,7 +155,7 @@ const PHONE_KEYS: Record<string, string[]> = {
     "agent",
     "runtime",
     "model",
-    "effort",
+    "options",
     "said",
   ],
   change_setting: ["changes", "confirmed"],

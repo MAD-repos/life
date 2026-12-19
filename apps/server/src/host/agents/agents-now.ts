@@ -21,18 +21,19 @@ import {
   currentAssignmentOf,
   filtersOf,
   MAX_ACTIVE,
-  modelOf,
+  runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
   isWaitingSwitch,
   latestMoveOf,
   movePhaseOf,
   runtimeBlocksOf,
-  runtimeFallbackOf,
 } from "../../agent-service-reads/move-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import type { AgentRole } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { readBranch } from "../../core/git";
+import type { SelectionOption } from "../../core/model-selection";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
@@ -102,12 +103,13 @@ export interface AgentSwitch {
 export interface AgentNow {
   /** What shows amber: a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
   amber: string[];
+  /** Whether it does its job, in plain words (`agentHealthOf`). */
+  /** The branch its folder has checked out (`readBranch`: a coding worker's worktree), whatever its runtime; null: none. */
+  branch: string | null;
   /** Its quiet line's words (docs/glossary.md): what it said it does now; null before it gave one. */
   doing: string | null;
-  effort: string | null;
   /** When it said it expects the work done (ISO), with `doing`; null: not said. */
   eta: string | null;
-  /** Whether it does its job, in plain words (`agentHealthOf`). */
   health: Health;
   id: string;
   lastTurn: {
@@ -119,11 +121,14 @@ export interface AgentNow {
   link: string | null;
   /** The matter he chose for its current assignment (`matter_id`), its whole subject when it has one; null: none. */
   matterId: string | null;
+  /** Its model (`runSelectionOf`, what its turns run on): its own, else its setting's on its instance; null: the instance's default. */
   model: string | null;
   /** The first line of its working document: what it took its subject to be. */
   notes: string;
   /** Why its first turn never began, when it did not (it was ended). */
   notStarted: string | null;
+  /** Its model's options, by T3's ids, as its turns run them (`runSelectionOf`: the main and Siri sessions' quick reasoning too); none: the model's defaults. */
+  options: SelectionOption[] | null;
   /** How it ended, when it did. */
   outcome: string | null;
   /** Its standing role (`main`), or null for any worker. */
@@ -289,14 +294,11 @@ function healthOf(
   now: number,
   f: Pick<HealthFacts, "amber" | "notStarted" | "status">
 ) {
-  const home = runtimeFallbackOf(db, a.id);
-  const homeBlock = home && around.blocks[home];
   const isActive = f.status === "running" || f.status === "waiting";
   return agentHealthOf(
     {
       ...f,
       failedInARow: failedInARowOf(db, a.id),
-      fellBack: homeBlock ? `${home} can't run (${homeBlock})` : null,
       runtime: a.runtime,
       runtimeBlock: around.blocks[a.runtime],
       waitingSince: isActive ? waitingSinceOf(db, a.id) : undefined,
@@ -350,14 +352,15 @@ function nowOf(
     { isForWakes, last, now, status }
   );
   const runtimeSwitch = switchOf(db, a.id, now);
+  const selection = runSelectionOf(a);
   return {
     ...subject,
+    branch: readBranch(a.folder),
     health: healthOf(db, a, around, now, {
       amber: subject.amber,
       notStarted: subject.notStarted,
       status,
     }),
-    ...modelOf(a),
     id: a.id,
     lastTurn: last
       ? {
@@ -368,6 +371,8 @@ function nowOf(
         }
       : null,
     link: a.link,
+    model: selection.model,
+    options: selection.options ?? null,
     outcome: a.outcome,
     role: a.role,
     runtime: a.runtime,

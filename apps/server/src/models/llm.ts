@@ -8,8 +8,6 @@ import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
-import type { RuntimeName } from "../core/runtimes";
-import { BUILT_IN_RUNTIME } from "../core/runtimes";
 import { settings } from "../core/settings";
 import type {
   Answer,
@@ -140,24 +138,11 @@ export const providerOf = (engine: Engine) => {
   return { integration, label, pricedAs };
 };
 
-/** The provider sharing an agent service runtime's sign-in, when its own terms need checking. */
-export const engineOfRuntime = (runtime?: string) =>
-  (Object.entries(PROVIDERS) as [Engine, Provider][]).find(
-    ([, p]) =>
-      !!runtime &&
-      p.runtime === runtime &&
-      p.integration.requirements.length > 0
-  )?.[0];
-
 /** A model engine's billing basis; an unknown log provider is not a model engine. */
 export const billingBasisOf = (name: string) => {
   const parsed = Engine.safeParse(name);
   return parsed.success ? PROVIDERS[parsed.data].basis : undefined;
 };
-
-/** The runtime sharing an explicitly selected engine's login, else Life's built-in runtime. */
-export const runtimeOfEngine = (engine?: Engine): RuntimeName =>
-  (engine && PROVIDERS[engine].runtime) || BUILT_IN_RUNTIME;
 
 /**
  * Characters of input one call of `llm` can take: its context less room for the answer (the API engines' cap, taken

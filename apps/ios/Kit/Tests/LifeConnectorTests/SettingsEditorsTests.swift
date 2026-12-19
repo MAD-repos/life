@@ -7,7 +7,7 @@ import Testing
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     for key in [
         "mail", "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
-        "agentService.roleRuntimes", "agentService.runtimes", "agentService.claudeLogin", "personal.histories",
+        "agentService.roleSelections", "agentService.claudeLogin", "personal.histories",
     ] {
         let setting = try #require(view.setting(key))
         #expect(setting.control == .page)
@@ -95,14 +95,12 @@ import Testing
     #expect(list.needsConfirm(to: .list([payment("Card app", currency: "USD"), second])))
     #expect(!list.needsConfirm(to: .list([first, second, payment("Wallet app", currency: "GBP")])))
 
-    let runtime = try page(
-        "agentService.runtimes", .record(["codex": .record(["model": .string("model-a"), "effort": .string("low")])]))
-    #expect(
-        runtime.destructiveChange(to: .record(["codex": .record(["model": .string("model-a")])]))
-            == .remove("codex.effort"))
-    #expect(
-        !runtime.needsConfirm(to: .record(["codex": .record(["model": .string("model-b"), "effort": .string("low")])])))
-    #expect(runtime.destructiveChange(to: .record([:])) == .reset)
+    let main = { (model: String) in
+        SettingValue.record(["main": .record(["instanceId": .string("studio"), "model": .string(model)])])
+    }
+    let roles = try page("agentService.roleSelections", main("model-a"))
+    #expect(!roles.needsConfirm(to: main("model-b")))
+    #expect(roles.destructiveChange(to: .record([:])) == .reset)
     let map = try page("deviceNames", .record(["a": .string("Phone"), "b": .string("Tablet")]))
     #expect(map.destructiveChange(to: .record(["a": .string("Phone")])) == .remove("b"))
     #expect(map.destructiveChange(to: .record([:])) == .reset)

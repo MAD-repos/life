@@ -46,7 +46,7 @@ it("life ai initializes the agent service once; later engine choices preserve it
     for (const args of JSON.parse(process.argv[1])) {
       const code = await runCli(args);
       const { agentService, engine } = await Bun.file(process.env.LIFE_STATE_DIR + "/settings.json").json();
-      states.push([code, engine, agentService?.defaultRuntime === undefined ? "unset" : agentService.defaultRuntime]);
+      states.push([code, engine, agentService?.defaultSelection === undefined ? "unset" : agentService.defaultSelection]);
     }
     await Bun.write(process.env.LIFE_STATE_DIR + "/states.json", JSON.stringify(states));
   `,
@@ -58,12 +58,12 @@ it("life ai initializes the agent service once; later engine choices preserve it
   expect(await Bun.file(join(state, "states.json")).json()).toStrictEqual([
     [0, "claude", "unset"],
     [0, "openrouter", "unset"],
-    [0, "openrouter", "claude"],
-    [0, "claude", "claude"],
-    [0, "openrouter", "claude"],
-    [0, "openrouter", "claude"],
-    [0, "codex", "claude"],
-    [2, "codex", "claude"],
-    [0, "codex", "claude"],
+    [0, "openrouter", "unset"],
+    [0, "claude", "unset"],
+    [0, "openrouter", "unset"],
+    [0, "openrouter", "unset"],
+    [0, "codex", "unset"],
+    [2, "codex", "unset"],
+    [0, "codex", "unset"],
   ]);
 }, 60_000);

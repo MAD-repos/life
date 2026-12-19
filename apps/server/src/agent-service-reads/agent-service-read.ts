@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
+import type { SelectionOption } from "../core/model-selection";
+import { optionsOf } from "../core/model-selection";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { AGENT_SERVICE_STORE } from "../core/paths";
@@ -10,13 +12,13 @@ import { requestedWorkSince, settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { MAIN_QUESTION } from "../events/events";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
-import { runtimeOfEngine } from "../models/llm";
 import type {
   AgentChange,
   OpenedBy,
   WaitFilter,
 } from "../records/registered-agent";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
+import { withReasoningOf } from "./agent-choices";
 import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
   openAssignmentAgentsOf,
@@ -32,7 +34,6 @@ import {
 export interface AgentRow {
   brief: string;
   created_at: string;
-  effort: string | null;
   ended_at: string | null;
   folder: string;
   id: string;
@@ -40,10 +41,13 @@ export interface AgentRow {
   model: string | null;
   /** The name he gave it; null until set. */
   name: string | null;
+  /** Its model's options as stored (a JSON array of `SelectionOption`); null takes its setting's (`agentSelectionOf`). */
+  options: string | null;
   /** How it ended: its last assignment's close; null for one never started. */
   outcome: string | null;
   /** Its standing role, one active or stopped at most of each; null for every other agent (a worker). */
   role: AgentRole | null;
+  /** The T3 instance it runs on (`ModelSelection.instanceId`). */
   runtime: string;
   session: string | null;
   status: AgentStatus;
@@ -538,33 +542,80 @@ export function readStartFacts(
   };
 }
 
-/**
- * The runtime a start names, else its role's in the agent service's settings (`roleRuntimes`), else the agent service's default, else the
- * engine's own runtime (`runtimeOfEngine`).
- */
-export const runtimeOf = (
-  c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
-): string =>
-  c.runtime ??
-  (c.role ? settings().agentService?.roleRuntimes?.[c.role] : undefined) ??
-  settings().agentService?.defaultRuntime ??
-  runtimeOfEngine(settings().engine);
+/** What an agent runs on before T3 confirms it (`requireT3Selection`): an instance, a model (null: the instance's default), its options. */
+export interface AgentSelection {
+  instanceId: string;
+  model: string | null;
+  options?: SelectionOption[];
+}
 
-/** The model and effort agent `a` runs with: its own, else its runtime's in the agent service's settings, else the runtime's default (none). */
-export function modelOf(a: Pick<AgentRow, "effort" | "model" | "runtime">) {
-  const runtimes: Partial<Record<string, { effort?: string; model?: string }>> =
-    settings().agentService?.runtimes ?? {};
-  const set = runtimes[a.runtime];
+/** His setting for role `role` (`roleSelections`), else his default (`defaultSelection`); none when neither is set. */
+const settingOf = (role?: AgentRole | null) =>
+  (role ? settings().agentService?.roleSelections?.[role] : undefined) ??
+  settings().agentService?.defaultSelection;
+
+/**
+ * What a start runs on: the instance it names (`runtime`), else its role's setting, else the default; none when nothing
+ * is set. Its model and options: its own, else that setting's on the same instance, else his `instanceDefaults` for it.
+ */
+export function selectionOf(
+  c: Pick<AgentChange, "model" | "options" | "runtime"> & {
+    role?: AgentRole | null;
+  }
+): AgentSelection | undefined {
+  const set = settingOf(c.role);
+  const instanceId = c.runtime ?? set?.instanceId;
+  if (!instanceId) {
+    return undefined;
+  }
+  const isSet = set?.instanceId === instanceId;
+  const own = settings().agentService?.instanceDefaults?.[instanceId];
+  const options =
+    c.options ?? (isSet ? set.options : undefined) ?? own?.options;
   return {
-    effort: a.effort ?? set?.effort ?? null,
-    model: a.model ?? set?.model ?? null,
+    instanceId,
+    model: c.model ?? (isSet ? set.model : undefined) ?? own?.model ?? null,
+    ...(options ? { options } : {}),
   };
 }
 
-/** What a turn of agent `a` runs on, as the price table names it (`core/prices.ts`): `<runtime>:<model>`, `default` for the runtime's own. */
+/** The T3 instance a start runs on (`selectionOf`); none when nothing is set. */
+export const runtimeOf = (
+  c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
+) => selectionOf(c)?.instanceId;
+
+/** What agent `a` runs on: its instance, its own model and options, else its role's or the default setting's when that names the same instance, else his `instanceDefaults` for it, else the instance's default. */
+export function agentSelectionOf(
+  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
+): AgentSelection {
+  return selectionOf({
+    model: a.model ?? undefined,
+    options: optionsOf(a.options),
+    role: a.role,
+    runtime: a.runtime,
+  }) as AgentSelection;
+}
+
+/** The reasoning the main and Siri sessions run at when nothing he set names one (`withReasoningOf`). */
+const QUICK_REASONING = "low";
+
+/**
+ * What a turn of agent `a` runs on: its selection (`agentSelectionOf`), the main and Siri sessions kept quick at `low`
+ * reasoning when nothing he set names one and T3 offers it (case main-session-quick). Shown as it runs.
+ */
+export function runSelectionOf(
+  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
+): AgentSelection {
+  const own = agentSelectionOf(a);
+  return a.role === "main" || a.role === "siri"
+    ? withReasoningOf(own, QUICK_REASONING)
+    : own;
+}
+
+/** What a turn of agent `a` runs on, as the price table names it (`core/prices.ts`): `<instance>:<model>`, `default` for the instance's own. */
 export const turnModelOf = (
-  a: Pick<AgentRow, "effort" | "model" | "runtime">
-) => `${a.runtime}:${modelOf(a).model ?? "default"}`;
+  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
+) => `${a.runtime}:${agentSelectionOf(a).model ?? "default"}`;
 
 /** A line a scheduled task or a session posted for the report (`bun life agent-service report-line`): one per source per day. */
 export interface ReportLine {

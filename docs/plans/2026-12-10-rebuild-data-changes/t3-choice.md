@@ -1,0 +1,10 @@
+# T3 choice data changes
+
+Agents run on a T3 selection (`{instanceId, model, options?}`), never a runtime name of Life's (the owner's word of 19 Dec 2026: hard one-time migrations, no compatibility aliases).
+
+- `agent-service.sqlite`, store step 18 `selections-from-runtimes` (after Coordination's 17 `turn-delegated-usd`): `agent.effort` becomes `agent.options` and `move.from_effort` becomes `move.from_options` (T3's option for that instance: `effort` on Claude, `reasoningEffort` on Codex, `thinking` on pi). Every runtime column maps `claude` to `claudeAgent` (`codex`, `pi` unchanged). `runtime_block` and `role_runtime_seen` are emptied; an agent the fallback left on pi goes back to its own runtime, model and effort (its pi session ended; one with an open turn stays, his to move), then `runtime_fallback` is dropped.
+- `settings.json`: `agentService.defaultRuntime`, `roleRuntimes` and `runtimes` become `defaultSelection`, `roleSelections` and `instanceDefaults` (each runtime's model and effort, per T3 instance) through `convertAgentSelectionSettings` (`host/settings/convert-agent-selection.ts`), once, before any process reads the settings, beside a dated copy. Lossless: every explicit agent, role and default selection and every model and effort keeps its value. A default or role runtime with no model set keeps its instance with no model (the instance's default model). A runtime T3 has no instance for is left out and named in the converter's result, log and command output; a start needing it refuses until he picks one. It runs under `settings.lock`.
+- The main and Siri sessions' quick default (`low` effort when none is set) stays code, provider-blind: `low` on the model's reasoning option (T3's `role: "reasoning"`) when T3 offers it (`withReasoningOf`). Nothing stored.
+- `agent-service/agent-choices.json` is new and derived: T3's catalog as his choices, rewritten by `refreshAgentChoices` once a poll (`writeRuntimeBlocks`); the agent service reaches any instance's runtime through `T3_RUNTIMES.runtime(id)`.
+
+Delete the converter (#3599), the store step and `agent-service-reads/retired-runtimes.ts` once run on his installation.

@@ -7,41 +7,79 @@ public enum AgentStatus: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-public enum RuntimeName: String, UnknownTolerant, Sendable {
-    case claude, codex, pi
-    case unknown
+/// A T3 option's value (`ModelSelection.options[].value`): one of its choices' ids, or on or off.
+public enum SelectionValue: Codable, Sendable, Equatable, Hashable {
+    case string(String)
+    case bool(Bool)
 
-    public var name: String {
-        switch self {
-        case .claude: "Claude Code"
-        case .codex: "Codex"
-        case .pi: "pi"
-        case .unknown: "its runtime"
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let isOn = try? c.decode(Bool.self) {
+            self = .bool(isOn)
+        } else {
+            self = .string(try c.decode(String.self))
         }
     }
 
-    public struct Model: Sendable, Equatable, Hashable {
-        public let id: String
-        public let name: String
-    }
-
-    /// Refresh here: Codex's from `codex debug models` (the visible list), Claude Code's are the aliases `claude --model` takes.
-    public var models: [Model] {
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
         switch self {
-        case .claude:
-            [Model(id: "opus", name: "Opus"), Model(id: "sonnet", name: "Sonnet"), Model(id: "haiku", name: "Haiku")]
-        case .codex:
-            [
-                Model(id: "gpt-6.2-astra", name: "GPT-6.2 Astra"), Model(id: "gpt-6.2-sol", name: "GPT-6.2 Sol"),
-                Model(id: "gpt-6-luna", name: "GPT-6 Luna"),
-            ]
-        // pi runs one model, Life's OpenRouter pi route (`piRouteOf`, `api-engines.ts`).
-        case .pi: [Model(id: "flash", name: "DeepSeek Flash")]
-        case .unknown: []
+        case .string(let value): try c.encode(value)
+        case .bool(let isOn): try c.encode(isOn)
         }
     }
 
-    public static let offered: [RuntimeName] = [.claude, .codex, .pi]
+    /// The value as a choice's id (`on` or `off` for a switch).
+    public var id: String {
+        switch self {
+        case .string(let value): value
+        case .bool(let isOn): isOn ? "on" : "off"
+        }
+    }
+}
+
+/// One option of a T3 selection, as T3 names it: its id and its value.
+public struct SelectionOption: Codable, Sendable, Equatable, Hashable {
+    public let id: String
+    public let value: SelectionValue
+
+    public init(id: String, value: SelectionValue) {
+        self.id = id
+        self.value = value
+    }
+}
+
+/// What an agent can run on now, as T3 offers it (`read_registered_agents`' `choices`): an instance, its models and
+/// their options. Life names no provider: the phone shows these as they come.
+public struct AgentChoice: Decodable, Sendable, Equatable {
+    public struct Option: Decodable, Sendable, Equatable {
+        public struct Value: Decodable, Sendable, Equatable {
+            public let id, label: String
+            public let isDefault: Bool?
+        }
+
+        public let id, label, type: String
+        /// `reasoning` or `mode` when T3 says what the option is for.
+        public let role: String?
+        public let values: [Value]?
+    }
+
+    public struct Model: Decodable, Sendable, Equatable {
+        public let id, name: String
+        public let isDefault: Bool?
+        public let options: [Option]
+
+        /// Its reasoning option with its values, the one an agent's page offers as pills.
+        public var reasoning: Option? { options.first { $0.role == "reasoning" && !($0.values ?? []).isEmpty } }
+    }
+
+    public let instanceId, label: String
+    public let models: [Model]
+}
+
+extension [AgentChoice] {
+    /// Instance `instanceId`'s words, else the id itself (an instance T3 no longer offers).
+    public func label(of instanceId: String) -> String { first { $0.instanceId == instanceId }?.label ?? instanceId }
 }
 
 public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
@@ -73,8 +111,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         public let phase: Phase
         public let reason: String?
         public let at: Date?
-
-        public var toRuntime: RuntimeName { RuntimeName(rawValue: to) ?? .unknown }
     }
 
     public enum RuntimeSwitchStatus: Equatable, Sendable {
@@ -98,21 +134,21 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let statusSince: Date?
     public let wakesOn: [WakeLine]
     public let amber: [String]
-    public let name, model, effort: String?
+    public let name, model: String?
+    /// The T3 options it runs with (`ModelSelection.options`); nil when it takes its instance's own.
+    public let options: [SelectionOption]?
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
-            amber, name, model, effort
+            amber, name, model, options
         case runtimeSwitch = "switch"
     }
 
-    public var runtimeName: RuntimeName { RuntimeName(rawValue: runtime) ?? .unknown }
     /// Ended or handed over: it holds nothing, and its matter can start another.
     public var isOver: Bool { status == .ended || status == .handedOver }
     /// Stopped by him: his Settings reads it "Stopped", anything else not over "Active".
     public var isStopped: Bool { status == .stopped }
-    public static let efforts: [String] = ["low", "medium", "high"]
 
     /// Ignore stale receipts and fail pending switches when the helper stops.
     public func switchStatus(pendingAsk: String?, isAgentServiceAvailable: Bool = true)
@@ -139,7 +175,7 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
 
     private enum CodingKeys: String, CodingKey {
         case version = "version", agents = "agents", helper = "helper", why = "why"
-        case agentServiceState = "agentService"
+        case agentServiceState = "agentService", choices = "choices"
     }
     public enum AgentServiceState: String, UnknownTolerant, Sendable {
         case ok, off, unreadable
@@ -156,4 +192,6 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     public let agentServiceState: AgentServiceState
     public let helper: Helper
     public let why: String?
+    /// What his agents can run on now, from T3's catalog; empty before Life first read it.
+    public let choices: [AgentChoice]
 }

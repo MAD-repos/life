@@ -15,7 +15,7 @@ create table if not exists agent (
   runtime text not null,
   folder text not null,
   model text,
-  effort text,
+  options text,
   session text,
   link text,
   status text not null check (status in ('active', 'stopped', 'handed_over', 'ended')),
@@ -211,7 +211,7 @@ create table if not exists move (
   to_runtime text,
   from_runtime text,
   from_model text,
-  from_effort text,
+  from_options text,
   from_session text,
   from_link text,
   asked_at text not null,
@@ -230,13 +230,6 @@ create table if not exists role_runtime_seen (
   role text primary key,
   runtime text not null,
   seen_at text not null
-);
-create table if not exists runtime_fallback (
-  agent_id text primary key,
-  from_runtime text not null,
-  from_model text,
-  from_effort text,
-  at text not null
 );
 -- Store step 3 (\`agent-service/store/store-step.ts\`): the indexes of the tick's and the ask's reads.
 create index if not exists event_by_assignment_name on event (assignment_id, name);

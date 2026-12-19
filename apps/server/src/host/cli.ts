@@ -77,6 +77,7 @@ import {
   pairTokenOf,
   prepareVoiceSecrets,
 } from "./processes/voice";
+import { convertAgentSelectionSettings } from "./settings/convert-agent-selection";
 import { changeSetting } from "./settings/settings-gate";
 import {
   applyGoogleConnectDefaults,
@@ -652,6 +653,8 @@ export async function runCli(
 export async function main(
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<void> {
+  // One-time: his runtime settings become T3 selections before any read of them (delete with the converter).
+  convertAgentSelectionSettings();
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.

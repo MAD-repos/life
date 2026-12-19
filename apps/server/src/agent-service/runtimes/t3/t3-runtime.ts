@@ -7,9 +7,7 @@ import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR, ROOT_SESSIONS } from "../../../core/paths";
-import { RUNTIME_CAPABILITIES } from "../../../core/runtimes";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
-import { managedModelOf } from "../../../models/runtime-auth";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Runtime, Update, Usage } from "../contract";
@@ -22,7 +20,11 @@ import {
   inTurnSpendingStop,
   runningUsdOf,
 } from "../spending-in-turn";
-import { readT3Refusal } from "./t3-catalog";
+import {
+  readT3Refusal,
+  refreshAgentChoices,
+  requireT3Selection,
+} from "./t3-catalog";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
@@ -41,33 +43,22 @@ import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import type { T3Subagent } from "./t3-wire";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
-// The `codex`, `claude` and `pi` runtimes: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
+// The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
 // one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
 // files, skills and MCP servers, as his own sessions see them; never his own hooks or plugins, T3 patch 0006); Life gives it its rules, its message and its
 // tools, and holds what is Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (T3's tool hooks
-// for every driver, `send-guard-env.ts`) and the in-turn spending stop (`spending-in-turn.ts`). A turn runs only on an
-// instance T3 lists with every host hook (`readT3Refusal`). One server for all, started on the first need as this
+// for every driver, `send-guard-env.ts`) and the in-turn spending stop (`spending-in-turn.ts`). A turn runs only on the
+// selection its agent names (`Agent.selection`), checked against T3's catalog of instances with every host hook
+// (`requireT3Selection`); refused when T3 no longer offers it, never another in its place. One server for all, started on the first need as this
 // process's child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message
 // Life dispatched (its id names the run). After each run ends, the thread's provider session is unloaded
 // (`provider-session.detach`) and the next turn waits for that: its load starts a fresh tool bridge, which can claim
 // only the next turn's credential. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`),
 // on its own thread.
 
-/** The runtimes on the embedded T3, by Life's name. */
-export type T3RuntimeName = "claude" | "codex" | "pi";
-
-/** T3's provider instance each runtime runs on, and the model option its effort takes. */
-const INSTANCE: Record<T3RuntimeName, { effort: string; id: string }> = {
-  claude: { effort: "effort", id: "claudeAgent" },
-  codex: { effort: "reasoningEffort", id: "codex" },
-  pi: { effort: "thinking", id: "pi" },
-};
-
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps {
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** The default model of `runtime` when the agent names none. */
-  defaultModel: (runtime: T3RuntimeName) => string;
   /**
    * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
    * reply is lost still leaves the turn naming its thread. False when it has none open.
@@ -85,9 +76,9 @@ export interface T3RuntimeDeps {
   start: (
     settings: T3LifeSettings
   ) => Promise<Pick<T3Server, "bootstrapSecret" | "exited" | "stop" | "url">>;
-  /** What a running turn cost so far at its model's list price. */
+  /** What a running turn cost so far at its model's list price (`<instance>:<model>`). */
   usdOf: (
-    runtime: T3RuntimeName,
+    instanceId: string,
     model: string,
     usage: Parameters<typeof runningUsdOf>[2]
   ) => number;
@@ -157,14 +148,6 @@ export function prepareT3Settings(): Promise<T3LifeSettings> {
 
 export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
-  // Codex's managed model; Claude Code's own alias for its strongest; Pi's own default (T3's Pi takes only
-  // `provider/model` or `default`).
-  defaultModel: (runtime) =>
-    runtime === "codex"
-      ? managedModelOf()
-      : runtime === "pi"
-        ? "default"
-        : "opus",
   newId: randomUUID,
   holdTurnSession: holdTurnSessionInStore,
   clearRootSessions: () => clearRootSessions(ROOT_SESSIONS),
@@ -173,9 +156,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   spendingStop: inTurnSpendingStop,
   start: (settings) =>
     startT3Server(REAL_T3_SERVER_DEPS, { env: agentEnvOf(), settings }),
-  // Priced by who the turn is spent with: Pi's models are OpenRouter's rows (`RUNTIME_CAPABILITIES`).
-  usdOf: (runtime, model, usage) =>
-    runningUsdOf(RUNTIME_CAPABILITIES[runtime].spentWith, model, usage),
+  usdOf: (instanceId, model, usage) => runningUsdOf(instanceId, model, usage),
 };
 
 /** A turn under way on a thread. */
@@ -201,22 +182,19 @@ export const readsLimitOf = (servers: string[]) =>
   `On this turn you can call only the tools of ${servers.map((n) => `\`${n}\``).join(" and ")}; your provider's tool-schema lookup also runs; any other tool call is refused here.`;
 
 /**
- * What a delegated task's usage costs: at the runtime whose T3 instance (else driver) ran it and the model it ran,
- * else at the dearest runtime's unpriced rate (never free).
+ * What a delegated task's usage costs: at the T3 instance (else driver) that ran it and the model it ran; an unpriced
+ * one at the dearest row (`runningUsdOf`, never free).
  */
 const taskUsdOf = (
   deps: Pick<T3RuntimeDeps, "usdOf">,
   task: T3Subagent,
   usage: Usage
-) => {
-  const runtimes = Object.keys(INSTANCE) as T3RuntimeName[];
-  const runtime =
-    runtimes.find((r) => INSTANCE[r].id === task.providerInstanceId) ??
-    runtimes.find((r) => INSTANCE[r].id === task.driver);
-  return runtime === undefined
-    ? Math.max(...runtimes.map((r) => deps.usdOf(r, "unknown", usage)))
-    : deps.usdOf(runtime, task.executedModel ?? task.model ?? "default", usage);
-};
+) =>
+  deps.usdOf(
+    task.providerInstanceId ?? task.driver ?? "unknown",
+    task.executedModel ?? task.model ?? "default",
+    usage
+  );
 
 /** What holds for a task the agent delegates (`delegate_task`), the facts Life's code enforces. */
 const DELEGATED_TASKS =
@@ -280,35 +258,45 @@ const observed = (what: string) => (error: unknown) => {
 };
 
 /**
- * Why runtime `name` can't run a turn now, in T3's words (`readT3Refusal`: absent, not ready, signed out, short of a
- * host hook, or T3 not on Life's settings); undefined when it may. Before a turn (`isTurn`), a refused instance is
- * checked again once first: T3 lists none as ready before its first check. Never on a poll's read (`block`), which
- * would check every refused instance every poll. A catalog T3 can't give refuses too.
+ * Why instance `id` can't run a turn now, in T3's words (`readT3Refusal`: absent, not ready, signed out, short of a host
+ * hook, or T3 not on Life's settings); undefined when it may. A catalog T3 can't give refuses too.
  */
-async function unlistedWhy(
-  client: T3Client,
-  name: T3RuntimeName,
-  isTurn: boolean
-) {
-  const id = INSTANCE[name].id;
-  let why: string | undefined;
+async function unlistedWhy(client: T3Client, id: string) {
   try {
-    why = await readT3Refusal(client, id);
-    if (why !== undefined && isTurn) {
-      await client.refreshProvider(id);
-      why = await readT3Refusal(client, id);
-    }
+    const why = await readT3Refusal(client, id);
+    return why === undefined
+      ? undefined
+      : `${id} isn't ready on the embedded T3: ${why}`;
   } catch (error) {
     return `the embedded T3 server gave no provider catalog: ${whyOf(error)}`;
   }
-  return why === undefined
-    ? undefined
-    : `${name} isn't ready on the embedded T3 (instance ${id}): ${why}`;
+}
+
+/**
+ * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. An instance
+ * not listed is checked again once first (T3 lists none as ready before its first check); nothing is picked in its place.
+ */
+async function checkedSelectionOf(client: T3Client, agent: Agent) {
+  const check = () => requireT3Selection(client, agent.selection);
+  try {
+    return await check().catch(async (error: unknown) => {
+      if (await unlistedWhy(client, agent.selection.instanceId)) {
+        await client.refreshProvider(agent.selection.instanceId);
+        return await check();
+      }
+      throw error;
+    });
+  } catch (error) {
+    throw new PrePromptCancelled(whyOf(error));
+  }
 }
 
 /** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
 export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
-  runtime: (name: T3RuntimeName) => Runtime;
+  /** Writes the owner's choices from T3's catalog now (`refreshAgentChoices`); once a poll. */
+  refreshChoices: () => Promise<unknown>;
+  /** The runtime of any instance id, one per id: its `block` and each turn's check read T3's live catalog. */
+  runtime: (instanceId: string) => Runtime;
   ownerPairingCredential: () => Promise<{
     credential: string;
     expiresAt: string;
@@ -454,252 +442,251 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     });
   };
 
-  const talkOn =
-    (name: T3RuntimeName): Runtime["talk"] =>
-    async (agent, ref, message, onUpdate, signal, isNew) => {
-      if (ref && active.has(ref)) {
-        throw new SessionLive(`session ${ref} runs a turn`);
-      }
-      const r = await up();
-      const unlisted = await unlistedWhy(r.client, name, true);
-      if (unlisted !== undefined) {
-        throw new PrePromptCancelled(unlisted);
-      }
-      if (ref) {
-        await unloading.get(ref);
-      }
-      if (signal?.aborted) {
-        throw new PrePromptCancelled("cancelled");
-      }
-      // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
-      // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
-      const isReads = agent.power === "reads";
-      const threadId =
-        ref && !isNew && isReads === ref.startsWith(READS_THREAD)
-          ? ref
-          : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
-      if (active.has(threadId)) {
-        throw new SessionLive(`session ${threadId} runs a turn`);
-      }
-      // The agent's own instructions reach its thread alone, never a file another thread reads (§1 of
-      // `plan/2026-12-18-finish-t3.md`): through T3's host channel, set before the prompt goes; a turn whose
-      // instructions T3 did not take never starts.
+  const talk: Runtime["talk"] = async (
+    agent,
+    ref,
+    message,
+    onUpdate,
+    signal,
+    isNew
+  ) => {
+    if (ref && active.has(ref)) {
+      throw new SessionLive(`session ${ref} runs a turn`);
+    }
+    const r = await up();
+    const modelSelection = await checkedSelectionOf(r.client, agent);
+    if (ref) {
+      await unloading.get(ref);
+    }
+    if (signal?.aborted) {
+      throw new PrePromptCancelled("cancelled");
+    }
+    // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
+    // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
+    const isReads = agent.power === "reads";
+    const threadId =
+      ref && !isNew && isReads === ref.startsWith(READS_THREAD)
+        ? ref
+        : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
+    if (active.has(threadId)) {
+      throw new SessionLive(`session ${threadId} runs a turn`);
+    }
+    // The agent's own instructions reach its thread alone, never a file another thread reads (§1 of
+    // `plan/2026-12-18-finish-t3.md`): through T3's host channel, set before the prompt goes; a turn whose
+    // instructions T3 did not take never starts.
+    try {
+      await r.client.setInstructions({
+        revision: nextRevision(),
+        subject: agent.id,
+        text: instructionsOf(agent, Object.keys(toolBridgesOf("", ""))),
+        threadId,
+      });
+    } catch (error) {
+      throw new PrePromptCancelled(
+        `the embedded T3 server did not take the turn's instructions: ${whyOf(error)}`
+      );
+    }
+    // Another turn may have taken the thread while the instructions were set.
+    if (active.has(threadId)) {
+      throw new SessionLive(`session ${threadId} runs a turn`);
+    }
+    // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
+    const isManaged = agent.agentToolConnection.key.startsWith(
+      TURN_CREDENTIAL_PREFIX
+    );
+    if (isManaged) {
+      // The turn names its thread before T3 is handed the prompt: a launch whose reply is lost still leaves its acts a turn.
+      let isHeld = false;
       try {
-        await r.client.setInstructions({
-          revision: nextRevision(),
-          subject: agent.id,
-          text: instructionsOf(agent, Object.keys(toolBridgesOf("", ""))),
-          threadId,
-        });
+        isHeld = deps.holdTurnSession(agent.id, threadId);
       } catch (error) {
         throw new PrePromptCancelled(
-          `the embedded T3 server did not take the turn's instructions: ${whyOf(error)}`
+          `the turn's thread was not recorded: ${whyOf(error)}`
         );
       }
-      // Another turn may have taken the thread while the instructions were set.
-      if (active.has(threadId)) {
-        throw new SessionLive(`session ${threadId} runs a turn`);
+      if (!isHeld) {
+        throw new PrePromptCancelled("no open turn to name its thread");
       }
-      // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
-      const isManaged = agent.agentToolConnection.key.startsWith(
-        TURN_CREDENTIAL_PREFIX
-      );
-      if (isManaged) {
-        // The turn names its thread before T3 is handed the prompt: a launch whose reply is lost still leaves its acts a turn.
-        let isHeld = false;
-        try {
-          isHeld = deps.holdTurnSession(agent.id, threadId);
-        } catch (error) {
-          throw new PrePromptCancelled(
-            `the turn's thread was not recorded: ${whyOf(error)}`
-          );
-        }
-        if (!isHeld) {
-          throw new PrePromptCancelled("no open turn to name its thread");
-        }
-        armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
-      }
-      const model = agent.model ?? deps.defaultModel(name);
-      const messageId = deps.newId();
-      const text = message;
-      const effort = agent.effort;
-      const modelSelection = {
-        instanceId: INSTANCE[name].id,
-        model,
-        options: effort ? [{ id: INSTANCE[name].effort, value: effort }] : [],
-      };
+      armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
+    }
+    const messageId = deps.newId();
+    const text = message;
 
-      const begun = Promise.withResolvers<void>();
-      const ended = Promise.withResolvers<RunEnd>();
-      // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
-      begun.promise.catch(observed("begun"));
-      const spending = deps.spendingStop(agent.agentToolConnection);
-      let stopLineAt: number | undefined;
-      let toolsStarted = 0;
-      let isEnded = false;
-      let unfollow: (() => void) | undefined;
-      /** What the turn's own run cost so far, and each task's it delegated (its child's run, at its own prices). */
-      let ownUsd = 0;
+    const begun = Promise.withResolvers<void>();
+    const ended = Promise.withResolvers<RunEnd>();
+    // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
+    begun.promise.catch(observed("begun"));
+    const spending = deps.spendingStop(agent.agentToolConnection);
+    let stopLineAt: number | undefined;
+    let toolsStarted = 0;
+    let isEnded = false;
+    let unfollow: (() => void) | undefined;
+    /** What the turn's own run cost so far, and each task's it delegated (its child's run, at its own prices). */
+    let ownUsd = 0;
 
-      /** Hears the turn's whole cost (its tasks' with it): past the stop's line, the line goes in, once. */
-      const spend = () => {
-        spending
-          .heard(ownUsd + tasks.usd())
-          // Reports heard together share one answer: the line goes in once.
-          .then((line) => {
-            if (line !== undefined && stopLineAt === undefined && !isEnded) {
-              stopLineAt = toolsStarted;
-              return steerInto(threadId, line);
-            }
-            return false;
-          })
-          .catch(observed("spending line"));
-      };
-      const toolStarted = () => {
-        toolsStarted += 1;
-        if (
-          stopLineAt !== undefined &&
-          toolsStarted - stopLineAt > CALLS_PAST_STOP
-        ) {
-          stopRun(threadId).catch(observed("spending stop"));
-        }
-      };
-
-      const tasks = delegatedTasksOf({
-        client: r.client,
-        heard: spend,
-        linked: (child, isLinked) =>
-          deps.linkRootSession(child, isLinked ? threadId : undefined),
-        toolStarted,
-        usdOf: (task, usage) => taskUsdOf(deps, task, usage),
-      });
-
-      const finish = (end: RunEnd) => {
-        if (isEnded) {
-          return;
-        }
-        isEnded = true;
-        unfollow?.();
-        tasks.close();
-        active.delete(threadId);
-        disarmT3Tools(threadId);
-        begun.reject(
-          new Error(end.why ?? "the run ended before its model answered")
-        );
-        // A child's act during the Stop, or after a failed one, still counts under this turn: unlinked once it settled.
-        const done = stopLeftTasks(r.client, threadId)
-          .then(() => {
-            tasks.unlink();
-            return unload(r.client, threadId);
-          })
-          .finally(() => {
-            if (unloading.get(threadId) === done) {
-              unloading.delete(threadId);
-            }
-          });
-        unloading.set(threadId, done);
-        // What its delegated tasks cost goes with the turn's own usage, recorded once at settlement.
-        const delegatedUsd = tasks.usd();
-        ended.resolve(
-          delegatedUsd > 0
-            ? {
-                ...end,
-                usage: {
-                  ...(end.usage ?? {
-                    contextFirst: null,
-                    contextLast: null,
-                    tokensCached: 0,
-                    tokensIn: 0,
-                    tokensOut: 0,
-                  }),
-                  delegatedUsd,
-                },
-              }
-            : end
-        );
-      };
-
-      const follower = runFollowerOf(messageId, {
-        begun: () => begun.resolve(),
-        ended: finish,
-        toolStarted,
-        update: (u: Update) => onUpdate(u),
-        used: (usage) => {
-          ownUsd = deps.usdOf(name, model, usage);
-          spend();
-        },
-      });
-      active.set(threadId, {
-        agentId: agent.id,
-        cut: finish,
-        runId: () => follower.runId,
-      });
-
-      const title = lifeTitleOf(agent.title);
-      try {
-        if (threadId === ref) {
-          retitle(r.client, threadId, title);
-          await r.client.dispatch({
-            attachments: [],
-            createdBy: "user",
-            creationSource: "server",
-            dispatchMode: { type: "start_immediately" },
-            messageId,
-            modelSelection,
-            text,
-            threadId,
-            type: "message.dispatch",
-          });
-        } else {
-          const projectId = projectIdOf(agent.folder);
-          if (!r.projects.has(projectId)) {
-            await r.client.createProject(
-              projectId,
-              lifeTitleOf(basename(agent.folder) || "Life"),
-              agent.folder
-            );
-            r.projects.add(projectId);
+    /** Hears the turn's whole cost (its tasks' with it): past the stop's line, the line goes in, once. */
+    const spend = () => {
+      spending
+        .heard(ownUsd + tasks.usd())
+        // Reports heard together share one answer: the line goes in once.
+        .then((line) => {
+          if (line !== undefined && stopLineAt === undefined && !isEnded) {
+            stopLineAt = toolsStarted;
+            return steerInto(threadId, line);
           }
-          await r.client.launch({
-            generateTitle: false,
-            initialMessage: { attachments: [], messageId, text },
-            interactionMode: "default",
-            modelSelection,
-            projectId,
-            runtimeMode: "full-access",
-            threadId,
-            title,
-            workspaceStrategy: { type: "root" },
-          });
-          titles.set(threadId, title);
-        }
-      } catch (error) {
-        active.delete(threadId);
-        disarmT3Tools(threadId);
-        isEnded = true;
-        // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
-        if (error instanceof T3CallFailed && error.kind === "refused") {
-          throw new PrePromptCancelled(
-            `the embedded T3 server refused the turn: ${error.message}`
-          );
-        }
-        throw error;
+          return false;
+        })
+        .catch(observed("spending line"));
+    };
+    const toolStarted = () => {
+      toolsStarted += 1;
+      if (
+        stopLineAt !== undefined &&
+        toolsStarted - stopLineAt > CALLS_PAST_STOP
+      ) {
+        stopRun(threadId).catch(observed("spending stop"));
       }
-      const ownTasks = tasks.follow(threadId, (id) => id === follower.runId);
-      unfollow = r.client.follow(threadId, (item) => {
-        follower.hear(item);
-        ownTasks(item);
-      });
-      if (signal) {
-        const onAbort = () => stopRun(threadId).catch(observed("abort"));
-        signal.addEventListener("abort", onAbort, { once: true });
-        void ended.promise.finally(() =>
-          signal.removeEventListener("abort", onAbort)
+    };
+
+    const tasks = delegatedTasksOf({
+      client: r.client,
+      heard: spend,
+      linked: (child, isLinked) =>
+        deps.linkRootSession(child, isLinked ? threadId : undefined),
+      toolStarted,
+      usdOf: (task, usage) => taskUsdOf(deps, task, usage),
+    });
+
+    const finish = (end: RunEnd) => {
+      if (isEnded) {
+        return;
+      }
+      isEnded = true;
+      unfollow?.();
+      tasks.close();
+      active.delete(threadId);
+      disarmT3Tools(threadId);
+      begun.reject(
+        new Error(end.why ?? "the run ended before its model answered")
+      );
+      // A child's act during the Stop, or after a failed one, still counts under this turn: unlinked once it settled.
+      const done = stopLeftTasks(r.client, threadId)
+        .then(() => {
+          tasks.unlink();
+          return unload(r.client, threadId);
+        })
+        .finally(() => {
+          if (unloading.get(threadId) === done) {
+            unloading.delete(threadId);
+          }
+        });
+      unloading.set(threadId, done);
+      // What its delegated tasks cost goes with the turn's own usage, recorded once at settlement.
+      const delegatedUsd = tasks.usd();
+      ended.resolve(
+        delegatedUsd > 0
+          ? {
+              ...end,
+              usage: {
+                ...(end.usage ?? {
+                  contextFirst: null,
+                  contextLast: null,
+                  tokensCached: 0,
+                  tokensIn: 0,
+                  tokensOut: 0,
+                }),
+                delegatedUsd,
+              },
+            }
+          : end
+      );
+    };
+
+    const follower = runFollowerOf(messageId, {
+      begun: () => begun.resolve(),
+      ended: finish,
+      toolStarted,
+      update: (u: Update) => onUpdate(u),
+      used: (usage) => {
+        ownUsd = deps.usdOf(
+          modelSelection.instanceId,
+          modelSelection.model,
+          usage
+        );
+        spend();
+      },
+    });
+    active.set(threadId, {
+      agentId: agent.id,
+      cut: finish,
+      runId: () => follower.runId,
+    });
+
+    const title = lifeTitleOf(agent.title);
+    try {
+      if (threadId === ref) {
+        retitle(r.client, threadId, title);
+        await r.client.dispatch({
+          attachments: [],
+          createdBy: "user",
+          creationSource: "server",
+          dispatchMode: { type: "start_immediately" },
+          messageId,
+          modelSelection,
+          text,
+          threadId,
+          type: "message.dispatch",
+        });
+      } else {
+        const projectId = projectIdOf(agent.folder);
+        if (!r.projects.has(projectId)) {
+          await r.client.createProject(
+            projectId,
+            lifeTitleOf(basename(agent.folder) || "Life"),
+            agent.folder
+          );
+          r.projects.add(projectId);
+        }
+        await r.client.launch({
+          generateTitle: false,
+          initialMessage: { attachments: [], messageId, text },
+          interactionMode: "default",
+          modelSelection,
+          projectId,
+          runtimeMode: "full-access",
+          threadId,
+          title,
+          workspaceStrategy: { type: "root" },
+        });
+        titles.set(threadId, title);
+      }
+    } catch (error) {
+      active.delete(threadId);
+      disarmT3Tools(threadId);
+      isEnded = true;
+      // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
+      if (error instanceof T3CallFailed && error.kind === "refused") {
+        throw new PrePromptCancelled(
+          `the embedded T3 server refused the turn: ${error.message}`
         );
       }
-      const run: Run = { begun: begun.promise, ended: ended.promise };
-      return { ...run, link: linkOf(threadId), ref: threadId };
-    };
+      throw error;
+    }
+    const ownTasks = tasks.follow(threadId, (id) => id === follower.runId);
+    unfollow = r.client.follow(threadId, (item) => {
+      follower.hear(item);
+      ownTasks(item);
+    });
+    if (signal) {
+      const onAbort = () => stopRun(threadId).catch(observed("abort"));
+      signal.addEventListener("abort", onAbort, { once: true });
+      void ended.promise.finally(() =>
+        signal.removeEventListener("abort", onAbort)
+      );
+    }
+    const run: Run = { begun: begun.promise, ended: ended.promise };
+    return { ...run, link: linkOf(threadId), ref: threadId };
+  };
 
   /** Gives the run on `threadId` `text` now: true once T3 took it, false when none runs or T3 refused; throws when unsure. */
   const steerInto = async (threadId: string, text: string) => {
@@ -729,10 +716,20 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
   };
 
-  const runtime = (name: T3RuntimeName): Runtime => ({
+  const byInstance = new Map<string, Runtime>();
+  const runtime = (instanceId: string): Runtime => {
+    const known = byInstance.get(instanceId);
+    if (known) {
+      return known;
+    }
+    const made = runtimeOn(instanceId);
+    byInstance.set(instanceId, made);
+    return made;
+  };
+  const runtimeOn = (instanceId: string): Runtime => ({
     block: async () => {
       try {
-        return await unlistedWhy((await up()).client, name, false);
+        return await unlistedWhy((await up()).client, instanceId);
       } catch (error) {
         return `the embedded T3 server can't start: ${errorOf(error).error}`;
       }
@@ -742,10 +739,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       await up();
     },
     // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
-    send: (agent, ref, message) =>
-      talkOn(name)(agent, ref, message, () => undefined),
+    send: (agent, ref, message) => talk(agent, ref, message, () => undefined),
     start: (agent, brief) =>
-      talkOn(name)(agent, null, brief, () => undefined, undefined, true),
+      talk(agent, null, brief, () => undefined, undefined, true),
     state: async (ref) => {
       if (active.has(ref)) {
         return "running";
@@ -768,10 +764,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);
     },
-    talk: talkOn(name),
+    talk,
   });
 
   return {
+    refreshChoices: async () => refreshAgentChoices((await up()).client),
     runtime,
     ownerPairingCredential: async () => {
       const r = await up();
@@ -784,11 +781,5 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 }
 
-/** One runtime of a fresh set over `deps` (tests: one runtime alone). */
-export const t3RuntimeOf = (
-  deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS,
-  name: T3RuntimeName = "codex"
-) => t3RuntimesOf(deps).runtime(name);
-
-/** This process's embedded T3 runtimes (`RUNTIMES`), their server started on the first need. */
+/** This process's embedded T3 runtimes (`AgentService.instances`), their server started on the first need. */
 export const T3_RUNTIMES = t3RuntimesOf();

@@ -1,7 +1,10 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { readAgentChoices } from "../../../agent-service-reads/agent-choices";
 import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
+import { AGENT_CHOICES } from "../../../core/paths";
 import { listUsdOf } from "../../../core/prices";
 import { dayNow } from "../../../memory/time/zone-store";
 import { holdTurnSession } from "../../store/agent-session-writes";
@@ -17,7 +20,6 @@ import {
   lifeTitleOf,
   REAL_T3_RUNTIME_DEPS,
   readsLimitOf,
-  t3RuntimeOf,
   t3RuntimesOf,
   toolBridgesOf,
 } from "./t3-runtime";
@@ -27,6 +29,10 @@ import { T3TurnItem } from "./t3-wire";
 
 // The `codex` and `claude` runtimes over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
 // a run's end, a stop, a steer, a spending stop and a lost server. Made-up agents and threads.
+
+/** One runtime of a fresh set over `deps`. */
+const t3RuntimeOf = (deps: T3RuntimeDeps, instanceId = "codex") =>
+  t3RuntimesOf(deps).runtime(instanceId);
 
 type Heard = T3StreamItem | { kind: "ended"; why: string };
 
@@ -61,7 +67,19 @@ function fakeT3(
       toolHooks: true,
     },
     instanceId: id,
-    models: [],
+    models: ["gpt-test", "gpt-6.3-astra", "sonnet"].map((slug) => ({
+      capabilities: {
+        optionDescriptors: ["effort", "reasoningEffort"].map((option) => ({
+          id: option,
+          label: option,
+          options: ["low", "medium", "high"].map((v) => ({ id: v, label: v })),
+          type: "select",
+        })),
+      },
+      isDefault: slug === "sonnet",
+      name: slug,
+      slug,
+    })),
     status: "ready",
   });
   const client: T3Client = {
@@ -149,7 +167,6 @@ function fakeT3(
   let n = 0;
   const deps: T3RuntimeDeps = {
     clientOf: () => client,
-    defaultModel: () => "test-model",
     holdTurnSession: () => true,
     clearRootSessions: () => undefined,
     linkRootSession: () => undefined,
@@ -273,16 +290,29 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
     key: "trn_test_a",
     url: "http://127.0.0.1:1/mcp/agt_test",
   },
-  effort: "medium",
   folder: "/tmp/life-test-folder",
   id: "agt_test",
   isMainSession: true,
-  model: "gpt-test",
   power: "full",
   rules: "Test rules.",
+  selection: {
+    instanceId: "codex",
+    model: "gpt-test",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  },
   title: "Life",
   ...over,
 });
+
+/** The test agent on model `model` of the Codex-like instance, at medium. */
+const on = (model: string) =>
+  agent({
+    selection: {
+      instanceId: "codex",
+      model,
+      options: [{ id: "reasoningEffort", value: "medium" }],
+    },
+  });
 
 const dispatched = (f: ReturnType<typeof fakeT3>, type: string) =>
   f.calls
@@ -427,7 +457,7 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
       holdTurnSession(db, agentId, threadId),
   };
   await expect(
-    t3RuntimeOf(deps, "claude").talk(agent(), null, "go", () => undefined)
+    t3RuntimeOf(deps).talk(agent(), null, "go", () => undefined)
   ).rejects.toThrow("the connection closed");
   // T3 took it and ran it: its hook recorded an act under T3's thread, the one the turn names.
   db.run("update turn set ended_at = '2026-12-03T09:10:00.000Z'");
@@ -447,7 +477,7 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
 
 test("a managed turn with no open turn to name its thread is cancelled before its prompt", async () => {
   const f = fakeT3();
-  const rt = t3RuntimeOf({ ...f.deps, holdTurnSession: () => false }, "claude");
+  const rt = t3RuntimeOf({ ...f.deps, holdTurnSession: () => false });
   await expect(
     rt.talk(agent(), null, "go", () => undefined)
   ).rejects.toBeInstanceOf(PrePromptCancelled);
@@ -687,9 +717,8 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
   f.usage("stale", 9000);
   await Bun.sleep(1);
   expect(priced).toContain("codex:child-model");
-  expect(priced).toEqual(
-    expect.arrayContaining(["claude:unknown", "pi:unknown"])
-  );
+  // An unknown driver is priced under its own name: the real `usdOf` prices it at the dearest row (never free).
+  expect(priced).toContain("made-up-driver:child-model");
   expect(Math.max(...asked)).toBeCloseTo(2.6);
   expect(dispatched(f, "message.dispatch")).toHaveLength(0);
   f.usage("child", 2500);
@@ -814,7 +843,7 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
       }),
     usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
   });
-  await rt.talk(agent({ model: "gpt-6.3-astra" }), null, "go", () => undefined);
+  await rt.talk(on("gpt-6.3-astra"), null, "go", () => undefined);
   f.run("id_1", "id_2", "running");
   // A million input, 95% read from cache, as T3 reports it (its input holds its cache reads).
   f.usage("id_1", 1_000_000, undefined, 950_000);
@@ -867,12 +896,7 @@ test(`t3-live-usage-per-response: a turn's responses add up to its spending stop
   stopAt = Math.max(priced(first), priced(second)) * 1.2;
   expect(priced(first) + priced(second)).toBeGreaterThan(stopAt);
   const rt = runtimes.runtime("codex");
-  const r = await rt.talk(
-    agent({ model: "gpt-6.3-astra" }),
-    null,
-    "go",
-    () => undefined
-  );
+  const r = await rt.talk(on("gpt-6.3-astra"), null, "go", () => undefined);
   f.run(r.ref, "id_2", "running");
   // The first response as it streams, then its final report, then that report replayed.
   // The stop asks one at a time: each report lands before the next.
@@ -918,12 +942,7 @@ test("spending-reports-heard-together: two responses' reports in one frame cross
       }),
     usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
   });
-  const r = await rt.talk(
-    agent({ model: "gpt-6.3-astra" }),
-    null,
-    "go",
-    () => undefined
-  );
+  const r = await rt.talk(on("gpt-6.3-astra"), null, "go", () => undefined);
   f.run(r.ref, "id_2", "running");
   // No await between: T3 delivered both in one frame.
   f.live(r.ref, { at: "t1", input: 40_000, output: 0 });
@@ -1126,9 +1145,15 @@ test("a read-only turn runs on a thread the send guard holds to Life's tools: a 
 
 test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
   const f = fakeT3();
-  const rt = t3RuntimeOf(f.deps, "claude");
+  const rt = t3RuntimeOf(f.deps, "claudeAgent");
   const r = await rt.talk(
-    agent({ effort: "high", model: "sonnet" }),
+    agent({
+      selection: {
+        instanceId: "claudeAgent",
+        model: "sonnet",
+        options: [{ id: "effort", value: "high" }],
+      },
+    }),
     null,
     "Who is my landlord?",
     () => undefined
@@ -1166,20 +1191,73 @@ test("Claude and Codex share one embedded T3 server; an instance T3 doesn't list
     },
   });
   expect(await set.runtime("codex").block()).toBeUndefined();
-  expect(await set.runtime("claude").block()).toBe(
-    "claude isn't ready on the embedded T3 (instance claudeAgent): T3 lists no instance claudeAgent"
+  expect(await set.runtime("claudeAgent").block()).toBe(
+    "claudeAgent isn't ready on the embedded T3: T3 lists no instance claudeAgent"
   );
-  expect(await set.runtime("pi").block()).toContain("(instance pi)");
+  // An instance without host instructions is refused like any unlisted one.
+  expect(await set.runtime("pi").block()).toContain("pi isn't ready");
   expect(starts).toBe(1);
-  // A turn that reaches a blocked runtime anyway is refused before its prompt, nothing launched or armed.
-  await expect(
-    set.runtime("claude").talk(agent(), null, "go", () => undefined)
-  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  // A turn on an unlisted selection is refused before its prompt in T3's words, nothing launched or armed, nothing in its place.
+  const refused = set
+    .runtime("claudeAgent")
+    .talk(
+      agent({ selection: { instanceId: "claudeAgent", model: "sonnet" } }),
+      null,
+      "go",
+      () => undefined
+    );
+  await expect(refused).rejects.toBeInstanceOf(PrePromptCancelled);
+  await expect(refused).rejects.toThrow(
+    "claudeAgent can't run agents on T3 now (T3 lists no instance claudeAgent)"
+  );
   expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
   // A poll's read never asks T3 to check again; a turn asks once before it refuses.
   expect(
     f.calls.filter((c) => c.kind === "refresh").map((c) => c.value)
   ).toEqual([{ instanceId: "claudeAgent" }]);
+});
+
+test("a model or option T3 no longer offers is refused before the prompt, never replaced; no model runs on the instance's default", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  for (const selection of [
+    { instanceId: "codex", model: "gone-model" },
+    {
+      instanceId: "codex",
+      model: "gpt-test",
+      options: [{ id: "reasoningEffort", value: "abyssal" }],
+    },
+  ]) {
+    await expect(
+      rt.talk(agent({ selection }), null, "go", () => undefined)
+    ).rejects.toBeInstanceOf(PrePromptCancelled);
+  }
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+  expect(f.calls.filter((c) => c.kind === "refresh")).toEqual([]);
+  await rt.talk(
+    agent({ selection: { instanceId: "codex", model: null } }),
+    null,
+    "go",
+    () => undefined
+  );
+  expect(
+    f.calls.find((c) => c.kind === "launch")?.value.modelSelection
+  ).toEqual({ instanceId: "codex", model: "sonnet" });
+});
+
+test("any instance id has its one runtime, whatever its driver, refused from the live catalog; the owner's choices are written from it", async () => {
+  const f = fakeT3({ unlisted: ["claudeAgent"] });
+  const set = t3RuntimesOf(f.deps);
+  expect(set.runtime("made_up")).toBe(set.runtime("made_up"));
+  expect(await set.runtime("made_up").block()).toContain("made_up isn't ready");
+  try {
+    await set.refreshChoices();
+    expect(readAgentChoices()?.instances.map((i) => i.instanceId)).toEqual([
+      "codex",
+    ]);
+  } finally {
+    rmSync(AGENT_CHOICES, { force: true });
+  }
 });
 
 test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
@@ -1327,7 +1405,7 @@ test("instructionsOf puts the rules first, then what holds on every request, the
   ).not.toContain("delegate_task");
 });
 
-test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own default model", () => {
+test("an unpriced instance's turns are priced at the dearest row, never free", () => {
   const usage = {
     contextFirst: null,
     contextLast: null,
@@ -1336,5 +1414,4 @@ test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own def
     tokensOut: 0,
   };
   expect(REAL_T3_RUNTIME_DEPS.usdOf("pi", "default", usage)).toBeGreaterThan(0);
-  expect(REAL_T3_RUNTIME_DEPS.defaultModel("pi")).toBe("default");
 });

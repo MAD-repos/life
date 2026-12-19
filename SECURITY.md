@@ -95,8 +95,8 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power calls its two tool servers alone, no tool of
 its runtime's own. Agents run on the embedded T3
-alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
-`codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
+alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; one runtime
+for every instance T3 lists, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session, workers' turns and `reads` turns (a stranger's work, Siri's questions), each on its
 own T3 thread under the send guard. A `reads` turn runs on a thread whose id Life starts with `life-reads-`
 (`READS_THREAD`), and the send guard refuses every call on such a thread but its two tool servers' and its provider's

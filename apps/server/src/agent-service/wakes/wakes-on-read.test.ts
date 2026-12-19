@@ -33,7 +33,11 @@ const filter = (f: Partial<EventFilter>): EventFilter => ({
 
 const folder = mkdtempSync(join(tmpdir(), "life-wakes-on-"));
 rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
+setSettings({
+  agentService: {
+    defaultSelection: { instanceId: "claude", model: "default" },
+  },
+});
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(OWNER_REQUESTS, { force: true });
