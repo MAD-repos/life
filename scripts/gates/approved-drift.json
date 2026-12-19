@@ -913,7 +913,7 @@
     "after": ["sha256:c27f2a091f41af30"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (2026-12-18-vertical-1 redesign, \"All clear: Hi and one line\"; BUILD-PLAN Lane U Group 1, #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
     "after": ["sha256:7cd2af57c7c762c2"],
