@@ -10,15 +10,15 @@
       "input": 128,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 62,
+      "output": 75,
       "prompt": "spending-stop-waiting.v2",
-      "run": "prompt-case-0abfe4ae-6e02-41a0-80eb-29b185a8ba2d"
+      "run": "prompt-case-8b535428-d912-4838-bef8-90fa21cdc17c"
     },
     "output": {
       "continueWork": false,
       "externalTool": false
     },
-    "run": "prompt-case-0abfe4ae-6e02-41a0-80eb-29b185a8ba2d",
+    "run": "prompt-case-8b535428-d912-4838-bef8-90fa21cdc17c",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   },
   {
@@ -32,15 +32,15 @@
       "input": 123,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 59,
+      "output": 84,
       "prompt": "spending-stop-waiting.v2",
-      "run": "prompt-case-a08a68c5-e6ba-4cb8-90cd-899d83d31cdd"
+      "run": "prompt-case-c99f52f9-9d56-4d89-94ae-cde53d13b17d"
     },
     "output": {
       "saveNotes": true,
       "waitForAnswer": true
     },
-    "run": "prompt-case-a08a68c5-e6ba-4cb8-90cd-899d83d31cdd",
+    "run": "prompt-case-c99f52f9-9d56-4d89-94ae-cde53d13b17d",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   }
 ]

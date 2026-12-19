@@ -1,5 +1,5 @@
 {
-  "codeSha256": "d4b96905d0ed6dc62b2830026f88b7dfb443f2559cffe75bc824e575f847750c",
+  "codeSha256": "c05f23da4a937bd1697256d658c144d2d922540eca1bf29808f1534f694d4f1e",
   "engine": "openrouter",
   "file": "spending-stop-waiting.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop-waiting.calls.json",
-  "outputsSha256": "5196c74afc53dd9ea54cce6f81e7ee18ac5bcce33b29cc80a7a135c42b7b0444",
+  "outputsSha256": "06cea176ac2396c8239a630d38f4a1c903b41ce52dbce1b070eb9c0e9e1994f0",
   "promptSha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
   "realCalls": 2
 }
