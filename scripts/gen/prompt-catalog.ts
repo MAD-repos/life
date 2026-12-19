@@ -106,6 +106,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Cards",
     when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
   },
+  "ask-push-page": {
+    frame: "brief",
+    input: "Fill: the owner's name (`{{owner}}`).",
+    subgroup: "Cards",
+    when: 'An agent opens the card\'s `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
+  },
   "ask-qr-page": {
     frame: "brief",
     subgroup: "Cards",
