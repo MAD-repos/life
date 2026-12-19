@@ -16,16 +16,16 @@
     "agentTool": "cd7f9b483bdea39e"
   },
   "change_registered_agent": {
-    "connector": "bf749410be363908",
-    "agentTool": "ddd5cc1f475b6f6f"
+    "connector": "497a8e39d304d411",
+    "agentTool": "8ef37ca1f6083168"
   },
   "change_setting": {
     "connector": "72bba2d4d1eb32c3",
     "agentTool": "218a8251ee2c1288"
   },
   "change_todo_item": {
-    "connector": "2e1826c58bd6e3c0",
-    "agentTool": "217fbce8bca0e226"
+    "connector": "e8edaac3e9f557fc",
+    "agentTool": "bf38f3a5beb2f756"
   },
   "correct_memory": {
     "connector": "02282b86d0b724fa",
@@ -40,8 +40,8 @@
     "agentTool": "ab15bffaf591d3f0"
   },
   "apply_owner_instruction": {
-    "connector": "a2687adfabb9edf0",
-    "agentTool": "6dd766ed68b108c0"
+    "connector": "ef321378ab9b3faa",
+    "agentTool": "c2796b3aa6c23239"
   },
   "submit_request_for_owner": {
     "connector": "3b1f583f09dfce3c",
