@@ -11,7 +11,7 @@
    on him (DATA.waiting) and every card drawn since, less what he settled.
    ctx.cards(items) makes the cards: one per item, side by side, swiped sideways. What a card holds is drawn here only
    (cardHtml; a draft's head and chat by DraftBlock, docs/design/system), so it changes in one place; the scene places the row. */
-import { DraftBlock } from "../system/index.js";
+import { DraftView } from "../system/index.js";
 import { esc as escHtml } from "../system/parts.js";
 window.Shell=(function(){
   var MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>';
@@ -25,7 +25,7 @@ window.Shell=(function(){
      its outcome; a draft is its chat (DraftBlock, docs/design/system: the head, the messages that matter, the draft), its quick edits, Later
      and Send side by side, Send on the right */
   function cardHtml(k){var draft=k.draft!=null;
-    return '<article class="s-card">'+(draft?DraftBlock({to:k.to,face:k.face,channel:k.app==='wa'?'whatsapp':k.app,why:k.why,text:k.draft,file:k.file,recent:(k.chat||[]).map(function(m){return m.unrelated?m:{text:m.t,at:m.at,sender:{ref:m.me?'me':m.who}};})}):'<div class="s-hd"><span class="s-disc">'+(k.face?'<img alt="" src="'+k.face+'">':esc(k.who.charAt(0)))+'</span>'+
+    return '<article class="s-card">'+(draft?DraftView({to:k.to,face:k.face,channel:k.app==='wa'?'whatsapp':k.app,why:k.why,text:k.draft,file:k.file,recent:(k.chat||[]).map(function(m){return m.unrelated?m:{text:m.t,at:m.at,sender:{ref:m.me?'me':m.who}};})}):'<div class="s-hd"><span class="s-disc">'+(k.face?'<img alt="" src="'+k.face+'">':esc(k.who.charAt(0)))+'</span>'+
       '<span class="s-tx"><b>'+esc(k.t)+'</b><small>'+esc(k.sub+' · '+k.when)+'</small></span></div>'+(k.why?'<p class="s-why">'+esc(k.why)+'</p>':''))+
       (k.edits?'<div class="s-edits">'+k.edits.map(function(x){return '<button type="button">'+esc(x)+'</button>';}).join('')+'</div>':'')+
       '<div class="s-act" aria-live="polite"></div></article>';}

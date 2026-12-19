@@ -1,6 +1,6 @@
 import {
 	DocumentBlock,
-	DraftBlock,
+	DraftView,
 	ItemRow,
 	ItemsBlock,
 	StepsLine,
@@ -155,7 +155,7 @@ function chat(s) {
 		encodeURIComponent(
 			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><text x="20" y="28" font-size="24" font-family="system-ui" text-anchor="middle" fill="linen">K</text></svg>',
 		);
-	const preview = DraftBlock({
+	const preview = DraftView({
 		face: avatar,
 		channel: "whatsapp",
 		to: "Kit",
