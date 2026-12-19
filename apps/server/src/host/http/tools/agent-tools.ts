@@ -25,7 +25,7 @@ import {
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
-import { withAgentSpending } from "../../outputs/spending-read";
+import { withAgentSpending } from "../../status/spending-read";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

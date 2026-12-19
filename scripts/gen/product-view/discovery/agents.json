@@ -207,7 +207,7 @@
         "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
         "apps/server/src/agent-service/runtimes/t3/t3-pi-extension.ts:34",
         "apps/server/src/models/providers/api-engines.ts:208",
-        "apps/server/src/host/messaging/sign-in.ts:82"
+        "apps/server/src/host/setup/provider-sign-in.ts:82"
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts:1",
@@ -269,9 +269,9 @@
       "sources": [
         "apps/server/src/memory/runs/schedule.ts:91",
         "apps/server/src/memory/runs/schedule.ts:106",
-        "apps/server/src/host/outputs/spending.ts:279",
-        "apps/server/src/host/outputs/spending.ts:305",
-        "apps/server/src/host/outputs/spending.ts:347",
+        "apps/server/src/host/status/spending.ts:279",
+        "apps/server/src/host/status/spending.ts:305",
+        "apps/server/src/host/status/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:1",
         "apps/server/src/host/night/backfill.ts:75",
         "apps/server/src/host/integrations/integrations.ts:165"
@@ -279,8 +279,8 @@
       "tests": [
         "apps/server/src/test-data/model-policy.test.ts:52",
         "apps/server/src/test-data/model-policy.test.ts:80",
-        "apps/server/src/host/outputs/spending.test.ts:42",
-        "apps/server/src/host/outputs/spending.test.ts:157",
+        "apps/server/src/host/status/spending.test.ts:42",
+        "apps/server/src/host/status/spending.test.ts:157",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27"
       ],
       "proof": "Policy, spending, and iOS tests confirm 75% weekly cutoff, `undefined` quota bypass in `spareQuota`, 2%/6% turn stops bypassed by direct asks, metered vs estimated separation, and nightly backfill deferral on quota exhaustion.",

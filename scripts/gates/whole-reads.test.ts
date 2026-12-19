@@ -176,14 +176,14 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/night:readLedger": {
     "apps/server/src/host/night/nightly.ts": 1,
   },
-  "apps/server/src/host/outputs:agentQuestionsNow": {
-    "apps/server/src/host/outputs/spending.ts": 1,
-  },
   "apps/server/src/host/settings:readLedger": {
     "apps/server/src/host/settings/settings-gate.ts": 1,
   },
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
+  },
+  "apps/server/src/host/status:agentQuestionsNow": {
+    "apps/server/src/host/status/spending.ts": 1,
   },
   "apps/server/src/host/watcher:agentQuestionsNow": {
     "apps/server/src/host/watcher/style-refresh.ts": 1,

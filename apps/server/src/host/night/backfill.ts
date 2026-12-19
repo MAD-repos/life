@@ -17,7 +17,7 @@ import { DAYS } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/historical-zones";
 import { providerOf } from "../../models/llm";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
-import { spendGuard } from "../outputs/spending";
+import { spendGuard } from "../status/spending";
 import { supervisedJob } from "../watcher/job-status";
 import { processingStepOf, stepContext } from "./processing-steps";
 

@@ -596,7 +596,7 @@ async function evaluateCase(
   const { randomUUID } = await import("node:crypto");
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const { readsOf } = await import("@life/server/src/memory/runs/run");
-  const { spendGuard } = await import("@life/server/src/host/outputs/spending");
+  const { spendGuard } = await import("@life/server/src/host/status/spending");
   const { logDays, logEvents } = await import("@life/server/src/core/log");
   const llm = llmFor("main");
   if (!transport) {

@@ -123,7 +123,7 @@
     },
     "sha256": "f994f84cd4e8a58e8dfa2e8c8cbc68e82a807b489ceb8692aa0811011cac8101"
   },
-  "apps/server/src/host/outputs/spending-read.test.ts": {
+  "apps/server/src/host/status/spending-read.test.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },

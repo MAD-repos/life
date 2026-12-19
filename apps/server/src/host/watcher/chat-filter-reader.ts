@@ -22,7 +22,7 @@ import { chatFoldReader } from "../messaging/chat-fold";
 import { chatRowNameOf, personOfChat } from "../messaging/chat-list";
 import type { MessagingOf } from "../messaging/chat-marks";
 import { messagingNow, readChatMarks } from "../messaging/chat-marks";
-import { spendGuard } from "../outputs/spending";
+import { spendGuard } from "../status/spending";
 
 // The one maker of chat filter readings (glossary): a watcher job (`watch-jobs.ts`) that asks a model, for the chats that
 // moved, which of his filters each one matches, in his words. The model alone judges; code picks who is asked and when,

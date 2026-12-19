@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { spendGuard } from "@life/server/src/host/outputs/spending";
+import { spendGuard } from "@life/server/src/host/status/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
 import {
   isClosingMatter,

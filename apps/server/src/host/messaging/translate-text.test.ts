@@ -14,7 +14,7 @@ import { fakeMessaging } from "../../test-data/messaging-fake";
 import {
   adaptMessageToChatLanguage,
   readChatForTranslation,
-  readChatStyleWaited,
+  readChatStyleNow,
   translateDepsNow,
 } from "./translate-text";
 
@@ -68,7 +68,7 @@ test("chat-read-applies-deletions (translate): deleted messages and cut words ne
   expect(JSON.stringify(translated)).not.toContain("4421");
 });
 
-test("drafts-always-styled: adapt_message_to_chat_language reads the chat's stored style, and waits while it is made", async () => {
+test("drafts-always-styled: adapt_message_to_chat_language reads the chat's stored style, and none while it is made", async () => {
   const ref = readCanonicalChatRef(REF);
   const lines = [WARM];
   await Bun.write(
@@ -88,16 +88,34 @@ test("drafts-always-styled: adapt_message_to_chat_language reads the chat's stor
   } finally {
     rmSync(communicationStylePath(ref), { force: true });
   }
-  // Wanted and not made yet: waited for, then none ("being made").
+  // Wanted and not made yet: none now ("being made"), never waited for.
   writeFileSync(
     STYLE_WANTS,
     `${JSON.stringify({ at: clock().toISOString(), ref, sample: ref })}\n`
   );
   try {
-    expect(
-      await readChatStyleWaited(REF, clock, { every: 1, ms: 5 })
-    ).toBeUndefined();
+    expect(await readChatStyleNow(REF, clock())).toBeUndefined();
   } finally {
     rmSync(STYLE_WANTS, { force: true });
   }
+});
+
+// Regression case translate-without-style: a chat whose style is being made is translated at once from its messages, and the answer says so.
+test("translate-without-style: no style yet translates at once with empty style lines and says so", async () => {
+  const asked: unknown[] = [];
+  const res = await adaptMessageToChatLanguage(
+    { chat: REF, into: "th", text: "see you there" },
+    {
+      ask: (input) => {
+        asked.push(input);
+        return Promise.resolve({ text: "เจอกัน" });
+      },
+      chat: () => Promise.resolve([]),
+      style: () => Promise.resolve(undefined),
+    }
+  );
+  expect(res).toEqual({ text: "เจอกัน", withoutChatStyle: true });
+  expect(asked).toEqual([
+    { into: "th", recent: [], style: { lines: [] }, text: "see you there" },
+  ]);
 });

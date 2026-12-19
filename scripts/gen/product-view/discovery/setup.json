@@ -59,7 +59,7 @@
         "apps/mac/Sources/LifeAppCore/SetupAI.swift:27",
         "apps/server/src/host/setup/init.ts:63",
         "apps/server/src/host/setup/init.ts:140",
-        "apps/server/src/host/messaging/sign-in.ts:82",
+        "apps/server/src/host/setup/provider-sign-in.ts:82",
         "apps/server/src/host/windows/setup/setup-steps.js:526",
         "apps/server/src/wire/settings/mac-step-catalog.ts:60"
       ],

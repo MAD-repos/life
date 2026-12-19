@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
-import * as spending from "../../apps/server/src/host/outputs/spending";
+import * as spending from "../../apps/server/src/host/status/spending";
 import { CASES, runIconCasesCli, STEP_CASES } from "./icon-cases";
 
 describe("icon-fixture-check-in-process", (): void => {

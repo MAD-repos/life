@@ -10,7 +10,7 @@ import {
 } from "@life/server/src/test-data/architecture-gate";
 
 // One hash helper and one day constant: a hex SHA-256 is `digest` (`core/hash.ts`), a day `DAY` (`core/clock.ts`). Tests,
-// their support and data are exempt. So are the base64url hashes (`host/messaging/sign-in.ts`, one in `host/http/oauth.ts`), the
+// their support and data are exempt. So are the base64url hashes (`host/setup/provider-sign-in.ts`, one in `host/http/oauth.ts`), the
 // row digest that feeds one hash several parts (`host/backups/restore.ts`), and the SQL in `agent-service-reads/agent-service-turn-reads.ts`,
 // which cannot name a constant.
 
@@ -64,7 +64,7 @@ const SHA256_HOMES = [
   "apps/server/src/core/hash.ts",
   "apps/server/src/host/http/oauth.ts",
   "apps/server/src/host/backups/restore.ts",
-  "apps/server/src/host/messaging/sign-in.ts",
+  "apps/server/src/host/setup/provider-sign-in.ts",
 ];
 const DAY_LITERAL =
   /86_400_000|86400000|24 \* 60 \* 60 \* 1000|24 \* 3600 \* 1000/;

@@ -76,7 +76,7 @@ interface At {
 /** The act's message, as its source reads it: refused with words when it names none. */
 function messageIdOf(a: ChatAct, source: string) {
   if (!a.message) {
-    throw new Error(`Not done: \`${a.act}\` needs \`message\`.`);
+    throw notDone(`\`${a.act}\` needs \`message\`.`);
   }
   return readIdOf(a.message, source);
 }
@@ -184,7 +184,13 @@ export async function actInChatByHisWord(
     throw new Error(CHAT_ACT_REFUSAL);
   }
   refuseOutwardInCopy("a chat act");
-  const { chat: key, source } = chatOf(a.chat);
+  let ref: ReturnType<typeof chatOf>;
+  try {
+    ref = chatOf(a.chat);
+  } catch (e) {
+    return answerOf(thrownErrorOf(e));
+  }
+  const { chat: key, source } = ref;
   const s = sources.find((x) => x.name === source);
   if (!(s?.send && s.messaging)) {
     return {

@@ -256,7 +256,7 @@ class DeskFamilyInventory(unittest.TestCase):
             ),
             "apps/server/src/core/secret.ts": '  creds: join(STATE, "doors"),\n',
             "scripts/doors/merge-pr.ts": 'const helper = "scripts/doors/merge-pr.ts";\n',
-            "apps/server/src/host/outputs/spending-read.ts": (
+            "apps/server/src/host/status/spending-read.ts": (
                 '  return { billed: amountOf(1, "billed"), equivalent: amountOf(2, "equivalent"), reported: true };\n'
             ),
             "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatWire.swift": '  case ok = "ok", ready = "ready"\n',
@@ -281,9 +281,9 @@ class DeskFamilyInventory(unittest.TestCase):
         self.assertIn(("apps/server/src/agent-service-reads/agent-service-turn-reads.ts", "decision_id", "n2-store-decision"), active)
         self.assertIn(("apps/server/src/memory/store/memory-paths.ts", "decisions.jsonl", "n3-decisions-jsonl"), active)
         self.assertIn(("apps/server/src/core/secret.ts", "doors", "n1-doors"), active)
-        self.assertIn(("apps/server/src/host/outputs/spending-read.ts", "billed", "n4-cost-fields"), active)
-        self.assertIn(("apps/server/src/host/outputs/spending-read.ts", "equivalent", "n4-cost-fields"), active)
-        self.assertIn(("apps/server/src/host/outputs/spending-read.ts", "reported", "n4-cost-fields"), active)
+        self.assertIn(("apps/server/src/host/status/spending-read.ts", "billed", "n4-cost-fields"), active)
+        self.assertIn(("apps/server/src/host/status/spending-read.ts", "equivalent", "n4-cost-fields"), active)
+        self.assertIn(("apps/server/src/host/status/spending-read.ts", "reported", "n4-cost-fields"), active)
         self.assertIn(("apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatWire.swift", 'case ok = "ok"', "n4-network-reach-ok"), active)
         self.assertIn(("apps/ios/LifeWire/Sources/LifeWire/Cards/RequestThreadItem.swift", "decision", "n4-decision-payload"), active)
         # Provider / unrelated items excluded from active

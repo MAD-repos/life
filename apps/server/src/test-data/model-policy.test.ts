@@ -8,7 +8,7 @@ import {
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 // biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
-import * as spending from "../host/outputs/spending";
+import * as spending from "../host/status/spending";
 import { reserved, spareQuota } from "../memory/runs/schedule";
 import {
   billingBasisOf,

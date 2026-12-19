@@ -4,6 +4,7 @@ import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { notDone } from "../../core/refused";
 import { SourceName } from "../../core/source-name";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
@@ -123,7 +124,7 @@ const readReadThroughFile = () =>
 export function chatOf(ref: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "chat") {
-    throw new Error(`Not done: "${ref}" is not a chat ref.`);
+    throw notDone(`"${ref}" is not a chat ref.`);
   }
   return r;
 }
@@ -290,7 +291,7 @@ function checkChange(c: ChatMarksChange) {
 export function readIdOf(ref: string, source: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "message" || r.source !== source) {
-    throw new Error(`Not done: "${ref}" is not a message of this chat.`);
+    throw notDone(`"${ref}" is not a message of this chat.`);
   }
   return r.message;
 }
@@ -403,7 +404,7 @@ function advancesOf(c: ChatMarksChange, messagingOf: MessagingOf) {
       ?.page(canonical, { around: id }, 1)
       .find((m) => m.id === id);
     if (!found) {
-      throw new Error(`Not done: ${readInLifeThrough} is not in ${chat}.`);
+      throw notDone(`${readInLifeThrough} is not in ${chat}.`);
     }
     return [{ at: { at: found.at, id }, ref: chat }];
   });
