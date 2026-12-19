@@ -50,8 +50,6 @@ public actor Uploader {
     let rendersAudio: Bool
     /// Hears `upload.sent` for each fragment that goes up.
     let event: AppEvent
-    /// The old pipeline's completed jobs, read once (`oldJobs`).
-    var completedParts: [OldJob]?
     /// The pages the server holds, as last read; `nil` until read, and again once the cursor moves back or a fragment
     /// is refused.
     var held: IndexSet?
@@ -226,7 +224,6 @@ public actor Uploader {
             try db.run("DELETE FROM pending_presses")
         }
         held = nil
-        completedParts = nil
         unsentSpeech = .zero
         runError = nil
         saidSentThrough = nil
@@ -418,9 +415,7 @@ public actor Uploader {
             case ServerClient.ClientError.server(let code, _, let text):
                 (status, message) = (code, text)
                 skippable = ServerClient.refuses(code)
-            case UploadError.emptyFragment, SourceStoreError.checksumMismatch,
-                AudioPipelineError.notSixteenKilohertzMono,
-                is DecodeGap.Reason:
+            case UploadError.emptyFragment, SourceStoreError.checksumMismatch, is DecodeGap.Reason:
                 (status, skippable) = (nil, true)
             default:
                 (status, skippable) = (nil, false)
@@ -554,26 +549,17 @@ public actor Uploader {
             [.text(deviceID), .int(Int64(state.nextPage)), state.heardThrough.map { .int($0.millis) } ?? .null])
     }
 
-    /// Forward-only. Append a new entry for every schema change; never edit a shipped one.
+    /// Forward-only. Append a new entry for every schema change; never edit a shipped one. Versions 2 to 5 were steps
+    /// a fresh install never needs (pilot phones are all at 5): their slots stay as no-ops so a file at 5 runs nothing.
     static let migrations = [
-        // `backup`: what the raw backup sent, by kind (`pack`, `snapshot`, `job`) and name (`Uploader+Backup.swift`).
+        // `backup`: what the raw backup sent, by kind (`pack`, `snapshot`) and name (`Uploader+Backup.swift`).
+        // `pending_presses`: live short presses waiting for accelerated upload and server notification.
         """
         CREATE TABLE sources (
             source_id TEXT PRIMARY KEY,
             next_page INTEGER NOT NULL,
             heard_through_ms INTEGER
         ) WITHOUT ROWID;
-        CREATE TABLE blocks (
-            source_id TEXT NOT NULL,
-            first_page INTEGER NOT NULL,
-            start_ms INTEGER NOT NULL,
-            end_ms INTEGER NOT NULL,
-            owing INTEGER NOT NULL,
-            json BLOB NOT NULL,
-            PRIMARY KEY (source_id, first_page)
-        ) WITHOUT ROWID;
-        CREATE INDEX blocks_start ON blocks (source_id, start_ms);
-        CREATE INDEX blocks_end ON blocks (source_id, end_ms);
         CREATE TABLE backup (
             kind TEXT NOT NULL,
             name TEXT NOT NULL,
@@ -583,37 +569,6 @@ public actor Uploader {
             at_ms INTEGER NOT NULL,
             PRIMARY KEY (kind, name)
         ) WITHOUT ROWID;
-        """,
-        // The server cuts the blocks: the cursor moves back to the first block never sent, whose pages go up as
-        // fragments. Blocks with a job are held on the server; covered ones (bought already, or from before the
-        // Mac's first quiet range) stay behind the cursor. The jobs' first pages are kept, so a queued one the server
-        // withdraws later still sends its pages again.
-        """
-        UPDATE sources SET next_page = MIN(next_page, COALESCE((
-            SELECT MIN(b.first_page) FROM blocks b
-            WHERE b.source_id = sources.source_id AND json_extract(CAST(b.json AS TEXT), '$.jobID') IS NULL
-            AND COALESCE(json_extract(CAST(b.json AS TEXT), '$.covered'), 0) = 0
-        ), next_page));
-        CREATE TABLE fragments (
-            source_id TEXT NOT NULL,
-            id TEXT NOT NULL,
-            first_page INTEGER NOT NULL,
-            at_ms INTEGER NOT NULL,
-            PRIMARY KEY (source_id, id)
-        ) WITHOUT ROWID;
-        INSERT OR IGNORE INTO fragments
-        SELECT source_id, json_extract(CAST(json AS TEXT), '$.jobID'), first_page,
-            CAST(strftime('%s', 'now') AS INTEGER) * 1000
-        FROM blocks WHERE json_extract(CAST(json AS TEXT), '$.jobID') IS NOT NULL;
-        DROP TABLE blocks;
-        """,
-        // The feed's removal of a withdrawn fragment carries its first page.
-        "DROP TABLE fragments;",
-        // Oct 23: a handover before the server's `sentThrough` started the cursor at page 0, below derived files a new
-        // phone doesn't have; such an install hands over again once, from `sentThrough` (`restore`).
-        "DELETE FROM sources WHERE next_page = 0;",
-        // Live short presses waiting for accelerated upload and server notification.
-        """
         CREATE TABLE pending_presses (
             source_id TEXT NOT NULL,
             id TEXT NOT NULL,
@@ -622,6 +577,7 @@ public actor Uploader {
             PRIMARY KEY (source_id, id)
         ) WITHOUT ROWID;
         """,
+        "", "", "", "",
     ]
 }
 

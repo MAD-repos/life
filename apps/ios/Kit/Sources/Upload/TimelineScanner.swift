@@ -119,11 +119,6 @@ public actor TimelineScanner {
         }
     }
 
-    /// The old pipeline's upload parts, read-only, for the backup of old jobs' audio.
-    public func oldParts() throws -> [PartRecord] {
-        try store.parts()
-    }
-
     /// The facts from `from` on were sent through `through` (`nil`: all of them). Kept owed when something earlier
     /// changed since the snapshot that read them.
     public func factsSent(from: CaptureInstant, through: CaptureInstant?) throws {

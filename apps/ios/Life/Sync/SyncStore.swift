@@ -389,11 +389,11 @@ final class SyncStore {
     /// The raw backup, one round at a time in its own lane after a run that reached the server, on Wi-Fi or power: an
     /// item can take minutes, and the runs go on meanwhile. It keeps the app awake as a run does.
     private func backUp() {
-        guard backingUp == nil, mayBackUp, let uploader = driver?.uploader, let library else { return }
+        guard backingUp == nil, mayBackUp, let uploader = driver?.uploader else { return }
         stayAwake()
         backingUp = Task {
             do {
-                for item in try await uploader.backUp(library: library) { appEvent("backup.skipped", ["item": item]) }
+                for item in try await uploader.backUp() { appEvent("backup.skipped", ["item": item]) }
             } catch {
                 noteFailure(error, isPull: false)
             }

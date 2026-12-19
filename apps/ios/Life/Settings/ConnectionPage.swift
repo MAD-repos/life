@@ -92,8 +92,8 @@ struct ConnectionPage: View {
                     Text("\(summary.editsWaiting)").font(.line).foregroundStyle(Palette.muted)
                 }
             }
-            if let backup = sync.backup, backup.packs + backup.jobs > 0 {
-                let files = backup.packs + backup.jobs
+            if let backup = sync.backup, backup.packs > 0 {
+                let files = backup.packs
                 Row(title: "Recordings to back up") {
                     Text(files == 1 ? "1 file" : "\(files) files").font(.line).foregroundStyle(Palette.muted)
                 }

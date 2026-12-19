@@ -224,7 +224,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     // The pack's upload takes as long as a 64 MB one on a slow link. A run meanwhile sends its speech and pulls.
     let pack = "/backup/packs/pendant-1/1"
     RebuildServer.hold(host, pack)
-    let round = Task { try await uploader.backUp(library: fixture.library) }
+    let round = Task { try await uploader.backUp() }
     await RebuildServer.waitForRequest(host, "PUT", pack)
     try await driver.run(status(at: 400))
     #expect(!RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
@@ -233,10 +233,10 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     // The connection drops under it: the round stops, the pack still owed, and the next round sends it.
     RebuildServer.release(host, pack, failure: 0)
     await #expect(throws: URLError.self) { try await round.value }
-    #expect(try await uploader.backupStatus().todo == [1, 0])
-    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().packs == 1)
+    try await uploader.backUp()
     #expect(RebuildServer.requests(host, "PUT", pack).count == 2)
-    #expect(try await uploader.backupStatus().todo == [0, 0])
+    #expect(try await uploader.backupStatus().packs == 0)
 }
 
 // MARK: Fragments in time and heard-through

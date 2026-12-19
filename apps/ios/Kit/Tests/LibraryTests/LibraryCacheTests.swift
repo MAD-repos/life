@@ -56,9 +56,11 @@ private func page(_ cursor: Int, _ arrays: [String: [String]]) -> Data {
             .int(id.anchor.millis), .int(at(0).millis), .int(at(60).millis),
             .blob(try JSONEncoder().encode(["imported": audio])),
         ])
-    let library = try LibraryStore(directory: directory)
-    #expect(try await library.importedAudio(of: id.serverID) == audio)
-    #expect(try await library.importedAudio(of: UUID()) == nil)
+    _ = try LibraryStore(directory: directory)
+    let moved = try db.query("SELECT id, json FROM imported_audio") {
+        ($0.int(0), try JSONDecoder().decode(ImportedAudio.self, from: $0.blob(1)))
+    }
+    #expect(moved.count == 1 && moved[0].0 == id.anchor.millis && moved[0].1 == audio)
     // The old pipeline's tables went once the cutover was done.
     let old = "SELECT name FROM sqlite_master WHERE name IN ('conversations', 'retired', 'owner_edits', 'vocabulary')"
     #expect(try db.query(old) { $0.text(0) }.isEmpty)

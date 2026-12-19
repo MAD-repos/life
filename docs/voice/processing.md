@@ -62,9 +62,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    nothing in silence, so a quiet stretch still counts as heard, but a phone clock that jumps forward can't carry
    heard-through, which never moves back, far ahead.
 6. **The location history**, in batches of 500.
-7. **The raw backup** (`Uploader.backUp`), on Wi-Fi or power: the day's `source.sqlite` snapshot, sealed packs, and
-   the audio of old jobs. It is not a step of the run: it goes in its own lane beside the runs, so new speech never
-   waits behind an item (`docs/voice/sync.md`, `docs/voice/formats.md`).
+7. **The raw backup** (`Uploader.backUp`), on Wi-Fi or power: the day's `source.sqlite` snapshot and sealed packs.
+   It is not a step of the run: it goes in its own lane beside the runs, so new speech never waits behind an item
+   (`docs/voice/sync.md`, `docs/voice/formats.md`).
 
 What never reaches MAI:
 
