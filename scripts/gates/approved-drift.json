@@ -2769,5 +2769,20 @@
     "before": ["sha256:8612b3a8fe8d9576"],
     "key": "tool:read_payments",
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": ["sha256:b5981a80ec6e070b"],
+    "before": ["sha256:ab83b268291ae344"],
+    "key": "const:FIELD_OF",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): the queued leftovers named \"The rest of the owner-requests fixes (letting agents say how urgent a card is, sign-in success guessed from field names, partial Undo)\", and he answered \"start the queued leftovers in parallel, wdyt\". That is #3651 (audit 04 #7): his Undo of a several-message send records each deleted part as a new parts-deleted line, kept whole (FIELD_OF) and latest-stands (LATEST), so a retry deletes only the rest."
+  },
+  {
+    "after": [
+      "5",
+      "[\"delivered\",\"parts-deleted\",\"rated\",\"revision-asked\"]"
+    ],
+    "before": ["[\"delivered\",\"rated\",\"revision-asked\"]"],
+    "key": "const:LATEST",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): the queued leftovers named \"The rest of the owner-requests fixes (letting agents say how urgent a card is, sign-in success guessed from field names, partial Undo)\", and he answered \"start the queued leftovers in parallel, wdyt\". That is #3651 (audit 04 #7): his Undo of a several-message send records each deleted part as a new parts-deleted line, kept whole (FIELD_OF) and latest-stands (LATEST), so a retry deletes only the rest."
   }
 ]
