@@ -267,7 +267,7 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field (one exception: a card's site sign-in from his phone's own sign-in form, below). The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
@@ -414,7 +414,9 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
-  connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026):
+  connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026; the website
+  logins he saves sit in its Keychain instead, this device only, behind Face ID or the passcode, never synced or restored to
+  another device, each leaving the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Messages, images
   and chat pictures stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
@@ -563,7 +565,10 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
-  as Life's other state files).
+  as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
+  the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
+  then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`);
+  the Mac never holds it, and it goes out only through his sign-in form's `POST /sign-in` on his tap.
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not

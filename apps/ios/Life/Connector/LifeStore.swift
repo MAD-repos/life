@@ -119,6 +119,10 @@ final class LifeStore {
     /// His one conversation with Life's main session.
     let thread: LifeThread
     let now: @Sendable () -> Date
+    /// The app's toasts: `ToastHost` alone draws them.
+    @ObservationIgnored let toasts = Toasts()
+    /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
+    @ObservationIgnored let savedLogins = SavedLogins()
     private let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     private let path: NetworkPath

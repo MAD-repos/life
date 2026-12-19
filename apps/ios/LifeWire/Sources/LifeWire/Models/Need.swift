@@ -204,6 +204,9 @@ extension RequestForOwner {
             return url.port.map { "\(host):\($0)" } ?? host
         }
 
+        /// A sign-in's address, for the phone's saved logins to match its exact origin (`signin`).
+        public var signInURL: URL? { kind == .signin ? url : nil }
+
         /// The account a sign-in's form starts with, as the card names it (`signin`); he may change it.
         public var signInAccount: String? { kind == .signin ? account : nil }
 

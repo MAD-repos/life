@@ -1,20 +1,32 @@
 import LifeTransport
 import LifeWire
+import LifeUI
 import Foundation
+import MacLink
 import UIKit
 
 extension LifeStore {
     // MARK: Sign-in
 
     /// His card's sign-in form (`POST /sign-in`), to the Life it was opened for (`life`) and no other: what the site
-    /// showed. Signed in, Life has answered the card itself: the cards are read again.
-    func signIn(_ form: SiteSignIn.Form, for life: PairedLife) async throws -> SiteSignIn.Answer {
-        try await signInStep(for: life) { try await $0.signIn(form, for: life.target) }
+    /// showed. Signed in, Life has answered the card itself: the cards are read again. A password he typed (`isTyped`,
+    /// never a saved login's) is kept in memory for the toast's Save, until a failure, Start over or a deadline.
+    func signIn(
+        _ form: SiteSignIn.Form, need: RequestForOwner.Need, isTyped: Bool, for life: PairedLife
+    ) async throws -> SiteSignIn.Answer {
+        let typed =
+            isTyped
+            ? SavedLogins.Typed(
+                ref: form.ref, url: need.signInURL, account: form.account ?? need.signInAccount,
+                password: form.password)
+            : nil
+        if let deadline = savedLogins.startSignIn(typed, now: now()) { dropPendingLogin(at: deadline) }
+        return try await signInStep(ref: form.ref, for: life) { try await $0.signIn(form, for: life.target) }
     }
 
     /// The one-use code a sign-in waits on (`POST /sign-in/code`), to the same Life: what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for life: PairedLife) async throws -> SiteSignIn.Answer {
-        try await signInStep(for: life) { try await $0.enterSignInCode(code, for: life.target) }
+        try await signInStep(ref: code.ref, for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
@@ -29,7 +41,10 @@ extension LifeStore {
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for life: PairedLife) async throws
         -> SiteSignIn.Answer
     {
-        try await signInStep(for: life) { try await $0.signInWithOnePassword(request, for: life.target) }
+        savedLogins.startSignIn(nil, now: now())
+        return try await signInStep(ref: request.ref, for: life) {
+            try await $0.signInWithOnePassword(request, for: life.target)
+        }
     }
 
     /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
@@ -50,16 +65,65 @@ extension LifeStore {
         return try await api.disconnectOnePassword()
     }
 
+    /// Start over on the code step: the typed login waiting on Save goes.
+    func dropPendingLogin() { savedLogins.drop() }
+
     /// One step, kept running while he leaves the app (to read a code elsewhere), refused once another pairing began.
+    /// A code asked keeps a typed login waiting; signed in offers to save it; anything else drops it.
     private func signInStep(
-        for life: PairedLife, _ call: (any LifeAPI) async throws -> SiteSignIn.Answer
+        ref: String, for life: PairedLife, _ call: (any LifeAPI) async throws -> SiteSignIn.Answer
     ) async throws -> SiteSignIn.Answer {
-        guard life.generation == parties.generation.current else { throw MCPError.notPaired }
-        let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "sign-in") { awake.end() }
-        defer { awake.end() }
-        let answer = try await call(api)
-        if answer.outcome == .signedIn { await refreshItems() }
+        let answer: SiteSignIn.Answer
+        do {
+            guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+            let awake = Awake()
+            awake.id = UIApplication.shared.beginBackgroundTask(withName: "sign-in") { awake.end() }
+            defer { awake.end() }
+            answer = try await call(api)
+        } catch {
+            savedLogins.drop()
+            throw error
+        }
+        switch answer.outcome {
+        case .signedIn:
+            offerToSaveLogin(ref: ref)
+            await refreshItems()
+        case .codeNeeded: break
+        case .failed, .unknown: savedLogins.drop()
+        }
         return answer
+    }
+
+    /// "Signed in to <site>", with Save or Update when he typed a login this phone can keep. The action captures only
+    /// the store: `Toasts.arrival` keeps the last toast after it goes.
+    private func offerToSaveLogin(ref: String) {
+        guard let offer = savedLogins.offer(ref: ref, now: now()) else { return }
+        dropPendingLogin(at: now().addingTimeInterval(SavedLogins.offeredFor))
+        let action = offer.action.map { kind in
+            Toast.Action(label: kind == .update ? "Update login" : "Save login") { [weak self] in
+                Task { await self?.savePendingLogin(ref: ref) }
+            }
+        }
+        toasts.post(
+            Toast(mark: .tick, isDone: true, title: "Signed in to \(offer.site)", action: action),
+            about: .loginSaveOffer, stay: .seconds(SavedLogins.offeredFor))
+    }
+
+    private func savePendingLogin(ref: String) async {
+        let isSaved = await savedLogins.savePending(
+            ref: ref, reason: "Update the login saved on this phone", now: now())
+        toasts.post(
+            Toast(mark: isSaved ? .tick : .close, isDone: isSaved, title: isSaved ? "Login saved" : "Login not saved"),
+            about: .loginSaveOffer, stay: .seconds(3.5))
+    }
+
+    /// Drops the waiting login once `deadline` passes, unless a later sign-in has replaced it.
+    private func dropPendingLogin(at deadline: Date) {
+        let wait = max(0, deadline.timeIntervalSince(now()))
+        Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            guard let self else { return }
+            savedLogins.dropExpired(now: now())
+        }
     }
 }
