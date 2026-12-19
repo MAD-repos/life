@@ -181,12 +181,13 @@ function readingsVerdictOf(
   if (silent.length > 0) {
     return { rules: silent, silent: true, verdict: "deliver" };
   }
-  // His `quiet` beats the model's urgency: only a near deadline lets such a card through. A bad moment (a meeting, Focus,
-  // sleep) only for a deadline before it ends (Nod's interruption rule); evidence is strong here, weak went silent above.
+  // His `quiet` beats the asker's urgency: only a near deadline lets such a card through. A bad moment (a meeting, Focus,
+  // a call) or his next `batch` moment only for a deadline before it (Nod's interruption rule).
+  const deadline = Date.parse(f.deadline);
   if (
     r.urgency === "high" &&
     f.effect !== "quiet" &&
-    (f.badUntil === undefined || Date.parse(f.deadline) < f.badUntil)
+    [f.badUntil, f.batchAt].every((t) => t === undefined || deadline < t)
   ) {
     return { rules: ["urgent"], verdict: "deliver" };
   }

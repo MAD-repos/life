@@ -245,6 +245,15 @@ test("his quiet beats the model's urgency: held, unless the deadline is within 3
   expect(verdict(urgent)).toBe("deliver");
 });
 
+test("his batch moment holds an urgent card, unless its deadline comes first", () => {
+  // Regression (review of the card push field): an asker's `push: now` went out ahead of his batch moment.
+  const urgent = { importance: "high" as const, urgency: "high" as const };
+  const batchAt = now.getTime() + 6 * HOUR;
+  expect(verdict(urgent, { batchAt })).toBe("hold");
+  expect(verdict(urgent, { batchAt, deadline: at(5) })).toBe("deliver");
+  expect(verdict(urgent)).toBe("deliver");
+});
+
 test("no push asked still keeps his quiet, his batch moment and a bad moment", () => {
   expect(verdict(null, { effect: "quiet" })).toBe("hold");
   expect(verdict(null, { batchAt: now.getTime() + 2 * HOUR })).toBe("hold");
