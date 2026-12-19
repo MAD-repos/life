@@ -10,7 +10,7 @@ private let kSettings: [SwiftSetting] =
 
 let package = Package(
     name: "LifeKit",
-    platforms: [.iOS("27.0"), .macOS("27.0"), .watchOS("27.0")],
+    platforms: [.iOS("26.5"), .macOS("27.0"), .watchOS("27.0")],
     products: [
         .library(name: "PendantProtocol", targets: ["PendantProtocol"]),
         .library(name: "SourceStore", targets: ["SourceStore"]),

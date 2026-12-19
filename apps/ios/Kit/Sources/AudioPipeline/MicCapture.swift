@@ -8,7 +8,7 @@ import AVFoundation
 @MainActor
 public final class MicCapture {
     /// Stream of audio tap buffers delivered from the input node.
-    public typealias Buffers = AsyncThrowingStream<AVReadOnlyAudioPCMBuffer, any Error>
+    public typealias Buffers = AsyncThrowingStream<TapBuffer, any Error>
     /// About 2 s of tap buffers at 1024 frames (~21 ms at 48 kHz) waiting for the main actor.
     private static let queued: Int = 100
     /// `installAudioTap` buffer size (AVAudioEngine default-scale chunks).
@@ -33,9 +33,20 @@ public final class MicCapture {
         let input = engine.inputNode
         let resampler = try Resampler(from: input.outputFormat(forBus: 0))
         let (buffers, sink) = Buffers.makeStream(bufferingPolicy: .bufferingOldest(Self.queued))
-        try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
-            Self.offer(buffer, to: sink)
-        }
+        #if os(iOS)
+            // iOS 26.5 has no `installAudioTap`: the classic tap, copied out of the engine's reused buffer.
+            input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
+                guard let copy = TapBuffer(copying: buffer) else {
+                    sink.finish(throwing: AudioPipelineError.unsupportedInput)
+                    return
+                }
+                Self.offer(copy, to: sink)
+            }
+        #else
+            try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
+                Self.offer(TapBuffer(AVAudioPCMBuffer(copying: buffer)), to: sink)
+            }
+        #endif
         self.sink = sink
         let recording = recording
         feed = Task { [weak self] in
@@ -71,19 +82,41 @@ public final class MicCapture {
     }
 
     /// The tap's side: a buffer the queue has no room for ends the stream with an overrun.
-    nonisolated static func offer(_ buffer: AVReadOnlyAudioPCMBuffer, to sink: Buffers.Continuation) {
+    nonisolated static func offer(_ buffer: TapBuffer, to sink: Buffers.Continuation) {
         if case .dropped = sink.yield(buffer) { sink.finish(throwing: AudioPipelineError.microphoneOverrun) }
     }
 
     /// The buffers in order into `recording`; the first that fails ends it, and its error is thrown.
     static func take(
-        _ buffers: some AsyncSequence<AVReadOnlyAudioPCMBuffer, any Error>, with resampler: Resampler,
+        _ buffers: some AsyncSequence<TapBuffer, any Error>, with resampler: Resampler,
         into recording: DictationRecording
     ) async throws {
         for try await buffer in buffers {
-            let samples = try resampler.samples(of: AVAudioPCMBuffer(copying: buffer))
+            let samples = try resampler.samples(of: buffer.pcm)
             try recording.append(samples)
         }
+    }
+}
+
+/// A tap's buffer copied out of the engine's reused one. The copy is never written after it is made, so it crosses to
+/// the main actor safely; iOS 27's `AVReadOnlyAudioPCMBuffer` says the same in the type, but the app supports 26.5.
+public struct TapBuffer: @unchecked Sendable {
+    let pcm: AVAudioPCMBuffer
+
+    nonisolated init(_ owned: AVAudioPCMBuffer) { pcm = owned }
+
+    nonisolated init?(copying source: AVAudioPCMBuffer) {
+        guard let copy = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: source.frameLength) else {
+            return nil
+        }
+        copy.frameLength = source.frameLength
+        let from = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: source.audioBufferList))
+        let to = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        for (into, out) in zip(to, from) {
+            guard let target = into.mData, let origin = out.mData else { return nil }
+            target.copyMemory(from: origin, byteCount: Int(min(into.mDataByteSize, out.mDataByteSize)))
+        }
+        pcm = copy
     }
 }
 

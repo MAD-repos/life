@@ -1,7 +1,7 @@
 name: Life
 options:
   deploymentTarget:
-    iOS: "27.0"
+    iOS: "26.5"
     watchOS: "27.0"
   createIntermediateGroups: true
 packages:

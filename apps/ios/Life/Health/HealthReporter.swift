@@ -122,7 +122,8 @@ final class HealthReporter {
     nonisolated private static let client = Mutex<@Sendable () -> ServerClient?>({ nil })
     /// The upload side as `SyncStore` last read it, carried by the next heartbeat.
     nonisolated static let uploads = Mutex<Heartbeat.Uploads?>(nil)
-    private let metrics = MetricManager()
+    /// MetricKit's Swift manager, kept for the app's life. iOS 27 only: an older phone sends no diagnostics or metrics.
+    private var metrics: Any?
     private var schedule: HeartbeatSchedule
     private var started: Bool { Self.reporting.load(ordering: .relaxed) }
 
@@ -144,7 +145,14 @@ final class HealthReporter {
         Self.client.withLock { $0 = client }
         Self.reporting.store(true, ordering: .relaxed)
         UIDevice.current.isBatteryMonitoringEnabled = true
-        let (outbox, metrics) = (Self.outbox, metrics)
+        if #available(iOS 27.0, *) { readMetricKit() }
+        flush()
+    }
+
+    @available(iOS 27.0, *)
+    private func readMetricKit() {
+        let (outbox, metrics) = (Self.outbox, MetricManager())
+        self.metrics = metrics
         Task { @concurrent in
             for await report in metrics.diagnosticReports {
                 guard let upload = Self.upload(report) else { continue }
@@ -159,7 +167,6 @@ final class HealthReporter {
                 await Self.deliver(outbox)
             }
         }
-        flush()
     }
 
     /// Each capture status update: sends a heartbeat when one is due (`HeartbeatSchedule`).
@@ -227,6 +234,7 @@ final class HealthReporter {
 
     /// Copies a MetricKit diagnostic field for field; `DiagnosticUpload` decides what leaves the phone. Launch and memory
     /// diagnostics aren't sent.
+    @available(iOS 27.0, *)
     nonisolated private static func upload(_ report: DiagnosticReport) -> DiagnosticUpload? {
         let detail: RawDiagnostic<CallStackFrame>.Detail
         let tree: CallStackTree
@@ -272,6 +280,7 @@ final class HealthReporter {
     }
 
     /// A day of metrics, numbers only: the longest interval MetricKit reports, which is the whole day.
+    @available(iOS 27.0, *)
     nonisolated private static func upload(_ report: MetricReport) -> DiagnosticUpload? {
         guard let day = report.intervalEntries.max(by: { $0.duration < $1.duration }),
             let environment = report.environment
@@ -357,6 +366,7 @@ final class HealthReporter {
     }()
 }
 
+@available(iOS 27.0, *)
 extension CallStackFrame: @retroactive StackFrame {}
 
 extension OSLog {
@@ -364,5 +374,10 @@ extension OSLog {
     /// Work that runs outside the driver's runs, marked with `mxSignpost` so MetricKit reports its daily CPU and writes.
     /// A signpost's name becomes part of a metric key: letters, digits and underscores, at most 43 characters, or the
     /// server refuses the whole day's metrics.
-    nonisolated static let work = MetricManager.logHandle(category: workCategory)
+    nonisolated static let work: OSLog =
+        if #available(iOS 27.0, *) {
+            MetricManager.logHandle(category: workCategory)
+        } else {
+            MXMetricManager.makeLogHandle(category: workCategory)
+        }
 }

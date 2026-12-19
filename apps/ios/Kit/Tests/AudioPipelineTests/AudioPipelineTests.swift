@@ -470,11 +470,11 @@ extension Array {
 @MainActor @Test func aBufferThatCantBeTakenEndsTheRecordingAndNothingAfterItIsTaken() async throws {
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
     let other = try #require(AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1))
-    func buffer(_ format: AVAudioFormat) throws -> AVReadOnlyAudioPCMBuffer {
+    func buffer(_ format: AVAudioFormat) throws -> TapBuffer {
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800))
         buffer.frameLength = 4_800
         for index in 0..<4_800 { buffer.floatChannelData![0][index] = Float(sin(Double(index) * 0.03)) * 0.3 }
-        return AVReadOnlyAudioPCMBuffer(copying: buffer)
+        return try #require(TapBuffer(copying: buffer))
     }
     let recording = try DictationRecording()
     let (buffers, sink) = MicCapture.Buffers.makeStream()
@@ -484,7 +484,7 @@ extension Array {
         try await MicCapture.take(buffers, with: Resampler(from: format), into: recording)
     }
     // The converter holds back its filter's delay, so the first buffer alone gives what one fresh resampler gives.
-    let first = try Resampler(from: format).samples(of: AVAudioPCMBuffer(copying: buffer(format)))
+    let first = try Resampler(from: format).samples(of: buffer(format).pcm)
     #expect(recording.millis == Int64(first.count / PendantAudio.samplesPerMilli), "the first buffer only")
 
     // A queue with no room left ends the stream with an overrun, after what it holds.

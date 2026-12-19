@@ -23,7 +23,7 @@ For details on what leaves your Mac and who receives it, see
 
 ## On your iPhone
 
-You need an iPhone on iOS 27 or later.
+You need an iPhone on iOS 26.5 or later. Siri needs iOS 27.3.
 
 1. Install TestFlight, Apple's app for trying apps before they are released, from the App Store.
 2. Open the TestFlight link the person who gave you Life sent you, or the email invitation from TestFlight if they

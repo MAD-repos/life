@@ -42,12 +42,13 @@ import Foundation
         internal var isSpeechTranscriberAvailable: Bool { SpeechTranscriber.isAvailable }
 
         private static func enqueuePCM(
-            _ pcm16kMono: Data, with converter: AnalyzerInputConverter,
+            _ pcm16kMono: Data, as analyzerFormat: AVAudioFormat,
             into continuation: AsyncStream<AnalyzerInput>.Continuation
         ) throws {
             guard
                 let sourceFormat: AVAudioFormat = .init(
-                    commonFormat: .pcmFormatInt16, sampleRate: Self.pcmSampleRate, channels: 1, interleaved: false)
+                    commonFormat: .pcmFormatInt16, sampleRate: Self.pcmSampleRate, channels: 1, interleaved: false),
+                let converter: AVAudioConverter = .init(from: sourceFormat, to: analyzerFormat)
             else {
                 throw AppleDictationError.transcriptionFailed
             }
@@ -68,14 +69,35 @@ import Foundation
                     guard let base: UnsafePointer<Int16> = raw.bindMemory(to: Int16.self).baseAddress else { return }
                     channel.update(from: base + offset, count: count)
                 }
-                for input in try converter.convert(buffer, at: nil) {
-                    continuation.yield(input)
-                }
                 offset += count
+                let converted = try Self.convert(buffer, with: converter, isLast: offset >= totalFrames)
+                if converted.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: converted)) }
             }
-            for input in try converter.flush() {
-                continuation.yield(input)
+        }
+
+        /// One chunk into the analyzer's format; the last also drains what the converter's filter still holds.
+        private static func convert(
+            _ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, isLast: Bool
+        ) throws -> AVAudioPCMBuffer {
+            let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
+            guard
+                let out: AVAudioPCMBuffer = .init(
+                    pcmFormat: converter.outputFormat,
+                    frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64)
+            else { throw AppleDictationError.transcriptionFailed }
+            var given = false
+            var error: NSError?
+            let status = converter.convert(to: out, error: &error) { _, inputStatus in
+                if given {
+                    inputStatus.pointee = isLast ? .endOfStream : .noDataNow
+                    return nil
+                }
+                given = true
+                inputStatus.pointee = .haveData
+                return buffer
             }
+            guard error == nil, status != .error else { throw AppleDictationError.transcriptionFailed }
+            return out
         }
 
         private static func mapError(
@@ -179,8 +201,7 @@ import Foundation
                     AsyncStream<AnalyzerInput>, AsyncStream<AnalyzerInput>.Continuation
                 ) = AsyncStream.makeStream(of: AnalyzerInput.self)
             do {
-                let converter: AnalyzerInputConverter = .init(analyzerFormat: analyzerFormat)
-                try Self.enqueuePCM(pcm16kMono, with: converter, into: inputContinuation)
+                try Self.enqueuePCM(pcm16kMono, as: analyzerFormat, into: inputContinuation)
                 inputContinuation.finish()
             } catch is CancellationError {
                 inputContinuation.finish()
