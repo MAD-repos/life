@@ -1,10 +1,15 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { embeddedT3Dir } from "../../../core/platform";
 import type { Agent } from "../contract";
-import type { T3Client } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 import {
@@ -319,13 +324,9 @@ for (const provider of ["codex", "claude"] as const) {
       );
       const port = freePort();
       let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
-      let client: T3Client | undefined;
       const runtimes = t3RuntimesOf({
         ...REAL_T3_RUNTIME_DEPS,
-        clientOf: (endpoint) => {
-          client = t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS);
-          return client;
-        },
+        clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
         holdTurnSession: () => true,
         // An agent runs only with tool hooks on (`readT3Refusal`): one that lets every call through.
         prepare: () =>
@@ -364,13 +365,11 @@ for (const provider of ["codex", "claude"] as const) {
           rt.start(agentOn("C"), "MSG-C-1 first brief"),
         ]);
         const ended = await Promise.all([a, b, c, d].map((r) => r.ended));
-        // A failed turn's thread as T3 holds it, to show what failed where only a hosted runner sees it.
-        for (const [i, e] of ended.entries()) {
-          if (!e.ok) {
-            const ref = [a, b, c, d][i]?.ref ?? "";
-            process.stderr.write(
-              `${ref}: ${JSON.stringify(await client?.projection(ref)).slice(-6000)}\n`
-            );
+        // What failed, where only a hosted runner sees it: each failed turn's error, then T3's own logs.
+        if (ended.some((e) => !e.ok)) {
+          for (const log of new Bun.Glob("**/*.log").scanSync(base)) {
+            const text = readFileSync(join(base, log), "utf8");
+            process.stderr.write(`== ${log}\n${text.slice(-20_000)}\n`);
           }
         }
         // A turn that failed shows why.
