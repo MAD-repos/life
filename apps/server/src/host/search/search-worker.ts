@@ -1,24 +1,16 @@
 import { parentPort } from "node:worker_threads";
-import type { Reader } from "../../memory/corrections/visibility";
-import { hiddenFor } from "../../memory/corrections/visibility";
 import { search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 
-/** One search the worker answers: `words` over `range`, without what is hidden from `reader` (`hiddenFor`). */
-export const searchFor = (
-  {
-    range,
-    reader,
-    words,
-  }: {
-    range: DayRange;
-    reader: Reader;
-    words: string;
-  },
-  run = search,
-  hide = hiddenFor
-) => run(words, range, () => hide(reader), situationReadingsNow().extraLiveOf);
+/** One search the worker answers: `words` over `range`. */
+export const searchFor = ({
+  range,
+  words,
+}: {
+  range: DayRange;
+  words: string;
+}) => search(words, range, situationReadingsNow().extraLiveOf);
 
 // Only search reads run here; no watcher, connector, or memory writer.
 parentPort?.on(

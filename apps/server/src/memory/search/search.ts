@@ -310,13 +310,11 @@ function textCandidates(
 
 /**
  * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`).
- * `hiddenOf` reads what its reader may not see (`hiddenFor`) as it ranks: the observations and units ranked here take
- * it; the other sections still read the deletions themselves.
+ * Every section leaves out what he deleted (`deletionsNow`), the same for every reader.
  */
 export async function search(
   words: string,
   asked: DayRange & { busyMs?: number },
-  hiddenOf: () => Deletions,
   extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
@@ -352,7 +350,7 @@ export async function search(
     typeof summaries === "string"
       ? []
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
-  const d = hiddenOf();
+  const d = deletionsNow();
   const candidates = withIndex((db) => {
     const epItems = rangedEpisodes
       ? rangedEpisodes.map((m) => ({ id: m.id, text: episodeTextNow(m) }))
@@ -441,7 +439,8 @@ export async function search(
     ...matchedLines(
       db,
       rankedIds(near.observations, candidates.observations.held),
-      rankedIds(near.units, candidates.units.held)
+      rankedIds(near.units, candidates.units.held),
+      d
     ),
     "",
     `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; each: the moment's ref, its time, its conversation's id. \`fetch\` opens either; a link to the ref plays that moment, a link to the id the whole conversation):`,

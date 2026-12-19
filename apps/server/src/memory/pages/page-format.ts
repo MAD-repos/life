@@ -128,13 +128,17 @@ export function renderLine(key: Key, l: PageLine) {
     : `- ${l.text}${cites}`;
 }
 
+/** The observations a page line cites (none for a heading, an owner's line or the frontmatter). */
+export const citesOf = (line: string) =>
+  line.match(CITES)?.[1]?.split(", ") ?? [];
+
 /** A line's words without its bullet and cites, to compare lines. */
 export const bare = (line: string) =>
   line.replace(BULLET, "").replace(CITES, "").trim();
 
 /** A generated line read back from its section (the inverse of renderLine). */
 export function readLine(key: Key, line: string): PageLine {
-  const cites = line.match(CITES)?.[1]?.split(", ") ?? [];
+  const cites = citesOf(line);
   const body = bare(line);
   if (key === "earlier") {
     const m = body.match(DATED);
@@ -601,14 +605,15 @@ export function assemble(
     earlier: [...again.earlier],
   };
   for (const { key, ...s } of opts.layout.live) {
-    if (s.ages !== undefined) {
-      const edge = daysBefore(opts.today, s.ages);
-      const all = again[key];
-      aged[key] = all.filter((l) => newestDate(l, k) >= edge);
-      aged.earlier.push(
-        ...all.filter((l) => newestDate(l, k) < edge).map((l) => dated(l, k))
-      );
+    if (s.ages === undefined) {
+      continue;
     }
+    const edge = daysBefore(opts.today, s.ages);
+    const all = again[key];
+    aged[key] = all.filter((l) => newestDate(l, k) >= edge);
+    aged.earlier.push(
+      ...all.filter((l) => newestDate(l, k) < edge).map((l) => dated(l, k))
+    );
   }
   return fit(aged, k, opts.fixed, opts.layout);
 }

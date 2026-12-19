@@ -6,7 +6,6 @@ import {
   bridgedReactionDeletionFixture,
   whatsappReactionDeletionFixture,
 } from "../../test-data/reaction-deletion-fixture";
-import { deletionsNow } from "../corrections/corrections";
 import { deleteFromMemory } from "../corrections/delete-from-memory";
 import { loadTruth } from "../identity/read-truth";
 import { reindex } from "../search/index-writer";
@@ -85,7 +84,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       expect(readBuiltFor(before, () => null)?.text).toContain(
         "Secret beacon rendezvous"
       );
-      expect(await search("beacon", {}, deletionsNow, () => [])).toContain(
+      expect(await search("beacon", {}, () => [])).toContain(
         "Secret beacon rendezvous"
       );
       const request = {
@@ -102,9 +101,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       const originalGather = gathering.gather;
       const reread = spyOn(gathering, "gather").mockImplementation(
         async (...args) => {
-          expect(
-            await search("beacon", {}, deletionsNow, () => [])
-          ).not.toContain("beacon");
+          expect(await search("beacon", {}, () => [])).not.toContain("beacon");
           return await originalGather(...args);
         }
       );
@@ -139,7 +136,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       expect(readBuiltFor(after, () => null)?.text).not.toContain(
         "Secret beacon rendezvous"
       );
-      expect(await search("beacon", {}, deletionsNow, () => [])).not.toContain(
+      expect(await search("beacon", {}, () => [])).not.toContain(
         "Secret beacon rendezvous"
       );
     } finally {

@@ -52,7 +52,6 @@ import {
   sourceRefOf,
 } from "./deletions";
 import { recordCorrection } from "./record-corrections";
-import { hiddenFor } from "./visibility";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and
@@ -209,12 +208,7 @@ export async function refsAbout(
   about: string,
   searchAbout: (words: string) => Promise<string> = (words) =>
     // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/acts/deletion-door.ts` passes `searchInWorker`.
-    search(
-      words,
-      {},
-      () => hiddenFor({ kind: "owner" }),
-      () => []
-    )
+    search(words, {}, () => [])
 ) {
   const found = await searchAbout(about);
   return found.split("\n").flatMap((line) => {

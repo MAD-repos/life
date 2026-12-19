@@ -17,6 +17,7 @@ import {
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import { readCorrections } from "../corrections/corrections";
+import { isGone, NO_DELETIONS } from "../corrections/deletions";
 import {
   hides,
   hiding,
@@ -28,6 +29,7 @@ import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { readOrigins } from "../observations/observation-status";
 import type { Key, Parsed } from "../pages/page-format";
 import {
+  citesOf,
   frozenTitles,
   headingOf,
   layoutOf,
@@ -48,6 +50,10 @@ import {
 import { authorFrom, chatHandles } from "../people/who";
 import { latestInUseOf } from "../refs/ref-kinds";
 import { runAt } from "../runs/run-ids";
+import {
+  deletedObservationsOf,
+  withoutLinesCiting,
+} from "../search/index-rows";
 import {
   CORRECTIONS,
   FACT_CHECK_ANSWERS,
@@ -450,17 +456,32 @@ function itemOf(
   if (isCitedOnlyByFrozen(o, ctx)) {
     return null;
   }
+  const status = observationStatusOf(o, ctx);
   return {
     about: refs([...o.subjects, o.speaker, o.area && `area:${o.area}`]),
     happenedAt: o.at,
     id,
-    record: o,
+    // He deleted its words: the item says so by its ids alone, never his words.
+    record:
+      status.state === "deleted"
+        ? { id: o.id, madeBy: o.madeBy, unit: o.unit }
+        : o,
     recordedAt: runAt(o.madeBy.run),
     run: o.madeBy.run,
-    status: observationStatusOf(o, ctx),
+    status,
     type: "observation.extracted",
   };
 }
+
+/** The observations cited in page `lines` he deleted (by the index's rows; by id alone with no index). */
+const goneCitesOf = (lines: string[], ctx: Context) => {
+  const ids = lines.flatMap(citesOf);
+  return (
+    readIndex((db) =>
+      deletedObservationsOf(db, ids, ctx.deleted ?? NO_DELETIONS)
+    ) ?? new Set(ids.filter((id) => isGone(id, ctx.deleted ?? NO_DELETIONS)))
+  );
+};
 
 export interface ChangeFilter {
   /** A ref the change is about: person:<id>, area:<id>, project:<id>, task:<id> (an ask and its lines). */
@@ -522,13 +543,24 @@ export async function changeFeed(f: ChangeFilter = {}) {
       : []
   );
   const diffs = pageDiffs(commits.map((c) => c.sha));
+  const gone = goneCitesOf(
+    [...diffs.values()].flatMap((x) => [...x.added, ...x.removed]),
+    ctx
+  );
   return {
     count: page.items.length,
     cursor: page.cursor,
     items: page.items.map((it) => {
       const c = it.record as { path?: string; sha?: string };
+      const diff = diffs.get(`${c.sha}:${c.path}`);
       return it.type === "page.changed"
-        ? { ...it, ...diffs.get(`${c.sha}:${c.path}`) }
+        ? {
+            ...it,
+            ...(diff && {
+              added: withoutLinesCiting(diff.added, gone),
+              removed: withoutLinesCiting(diff.removed, gone),
+            }),
+          }
         : it;
     }),
     observedAt: clock().toISOString(),
@@ -567,6 +599,9 @@ export async function readObservation(id: string) {
       `observation ${id} is hidden while an add-on that wrote it is off`
     );
   }
+  if (observationStatusOf(o, ctx).state === "deleted") {
+    throw new Error(`observation ${id} was deleted`);
+  }
   const people = await readPeople();
   const unit = await readUnit(o.unit);
   const chats = chatHandles(unit ? [unit] : []);
@@ -582,6 +617,15 @@ export async function readObservation(id: string) {
   const inferred = latestInUseOf(people.inferred);
   const handle = o.speaker === OWNER ? "me" : (authorFrom(o, chats) ?? null);
   const chat = unit && kindOf(unit.source) === "chat";
+  // The page lines citing it, but those also resting on an observation he deleted.
+  const citing = ctx.pages.cites.get(id) ?? [];
+  const goneOnPages = goneCitesOf(
+    citing.map((c) => c.line),
+    ctx
+  );
+  const citingNow = citing.filter(
+    (c) => !citesOf(c.line).some((x) => goneOnPages.has(x))
+  );
   return {
     corrections: [
       ...hiding(ctx.corrections, id),
@@ -594,7 +638,7 @@ export async function readObservation(id: string) {
       : null,
     observation: o,
     observedAt: clock().toISOString(),
-    pages: ctx.pages.cites.get(id) ?? [],
+    pages: citingNow,
     read: unit
       ? [
           { id: unit.id, tool: "fetch" },

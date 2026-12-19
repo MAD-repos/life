@@ -148,7 +148,7 @@ export const MEMORY_READ_TOOLS = [
     input: z.object({ query: z.string().min(2).max(500), ...range }),
     name: "search",
     run: ({ query, ...rest }, call) =>
-      searchInWorker(query, rest, call.reader, call.traceId),
+      searchInWorker(query, rest, call.traceId),
     says: "Find anything by its words or topic (a message about a flat, a talk about a trip) in his memory (episodes; observations, each saying who spoke when not him; units), recorded words, chats and mail (no newsletters, the newest 5 thread-days; the last 90 days by default) and Apple Notes versions holding all the words (any age); `from`/`to` bound every section; one cut at 12 says so. Returns cited passages with ids; `fetch` one for more. How he or someone is: `read_people_and_organizations` first.",
     surfaces: ["connector", "reads"],
   }),

@@ -5,15 +5,18 @@ import { join } from "node:path";
 import { readLineCount } from "../../core/file-lines";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
+import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry } from "../../records/ledger-entry";
+import { Observation } from "../../records/observation";
 import { action } from "../../test-data/record-fixtures";
-import { LEDGER } from "../store/memory-paths";
+import { CORRECTIONS, LEDGER, OBSERVATIONS } from "../store/memory-paths";
 import {
   changeFeed,
   feedPage,
   fileSource,
   listSource,
   matchesFilter,
+  readObservation,
 } from "./changes";
 
 /** A feed source of `lines` as they are now. */
@@ -212,4 +215,61 @@ test("a one-item page of a file holds one block of its lines at a time and count
   expect(largest).toBe(
     Buffer.byteLength(`${lines.slice(1024, 2048).join("\n")}\n`)
   );
+});
+
+// deleted-means-gone (audit 2026-12-19 #1): the status reads name a deleted observation by its ids, never his words.
+test("a deleted observation's words never reach the change feed or read_observation", async () => {
+  const o: Observation = {
+    area: null,
+    at: "2026-10-14T10:02:00.000Z",
+    confidence: 0.95,
+    date: "2026-10-14",
+    id: "obs_00000000dead",
+    importance: 3,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "p",
+      run: "2026-10-14T10-00-00Z",
+      unitHash: "c".repeat(16),
+    },
+    quote: "the made-up secret lantern code",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "m9" },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: "A made-up lantern fact",
+    type: "news",
+    tz: "UTC",
+    unit: "unit_00000000dead",
+    validFrom: "2026-10-14",
+    validTo: null,
+    when: null,
+  };
+  const month = join(OBSERVATIONS, "2026-10.jsonl");
+  try {
+    appendJsonl(month, Observation, [o]);
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-10-14T11:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m9"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const { items } = await changeFeed({ types: ["observation"] });
+    const it = items.find((i) => i.type === "observation.extracted");
+    expect(it?.status).toEqual({ state: "deleted" });
+    expect(it?.record).toEqual({ id: o.id, madeBy: o.madeBy, unit: o.unit });
+    expect(JSON.stringify(items)).not.toContain("lantern");
+    await expect(readObservation(o.id)).rejects.toThrow("was deleted");
+  } finally {
+    rmSync(month, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

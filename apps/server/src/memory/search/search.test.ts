@@ -29,7 +29,7 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
-import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
@@ -62,9 +62,8 @@ import {
 const NO_EXTRA = () => [] as const;
 const searchPlain = (
   words: string,
-  range: { busyMs?: number; from?: string; to?: string } = {},
-  hiddenOf = deletionsNow
-) => search(words, range, hiddenOf, NO_EXTRA);
+  range: { busyMs?: number; from?: string; to?: string } = {}
+) => search(words, range, NO_EXTRA);
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
@@ -111,11 +110,6 @@ test("search: an observation hit names the unit it comes from and who is in it",
     const hit = await hitOf("beautify");
     expect(hit).toEndWith(
       '(voice "Improving output prompts before advertising tests"; jerome, Bob)'
-    );
-    // What its reader may not see is the snapshot it is handed, not one it reloads.
-    const hidden = { ...NO_DELETIONS, refs: new Set(["obs_1"]) };
-    expect(await searchPlain("beautify", {}, () => hidden)).not.toContain(
-      "- obs_1 "
     );
     // A handle held across a rebuild reads the new index (one held across a file swap failed).
     buildIndex(
@@ -336,7 +330,7 @@ test("a summaries read that fails says so in the answer, never an answer silentl
 
 test("a search opens with his situation when it names no one, then others' lines on the episodes it shows", async () => {
   const [ep, other] = ["ep_00000000000a", "ep_00000000000b"];
-  const ANA = "person:test-ana";
+  const Ana = "person:test-ana";
   const write = (
     subject: string,
     parts: { cites: string[]; markdown: string }[]
@@ -358,11 +352,11 @@ test("a search opens with his situation when it names no one, then others' lines
   write(OWNER, [
     { cites: [ep], markdown: "He argues with his father about the house." },
   ]);
-  write(ANA, [
+  write(Ana, [
     { cites: [ep], markdown: "Ana helps with the house." },
     { cites: [other], markdown: "Ana moved flats." },
   ]);
-  const live = [ep, other].map((id) => ({ id, people: [{ ref: ANA }] }));
+  const live = [ep, other].map((id) => ({ id, people: [{ ref: Ana }] }));
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
@@ -409,7 +403,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
   } finally {
     rmSync(situationPath(OWNER), { force: true });
-    rmSync(situationPath(ANA), { force: true });
+    rmSync(situationPath(Ana), { force: true });
   }
 });
 
