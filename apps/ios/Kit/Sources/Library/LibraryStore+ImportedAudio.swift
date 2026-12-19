@@ -3,7 +3,7 @@ import Timeline
 
 /// The one-time cleanup of recordings imported from the old app (owner's approval, 19 Dec 2026): a recording's file
 /// and row go only when the voice server holds its audio; any other stays.
-/// Follow-up: once a release reports `kept` 0, this and the `imported_audio` table go.
+/// Follow-up: once a release reports `notHeld` and `unanswered` 0, this, the server's lookup and the table go.
 extension LibraryStore {
     public struct ImportedAudioCleanup: Sendable, Equatable {
         /// Files and rows dropped: the server's audio covers every run.
@@ -16,54 +16,71 @@ extension LibraryStore {
         public init() {}
     }
 
-    /// For each imported recording, asks `held` for the capture stretches (epoch ms `[from, to]`) whose audio the
-    /// server holds of it, and drops the file and row only when they cover every run. Never drops on a thrown answer.
+    /// For each imported recording, asks `held` once for the capture stretches (epoch ms `[from, to]`) whose audio the
+    /// server holds of it. A file goes, with its rows, only when every row naming it is covered (`isCovered`): one
+    /// recording may be several conversations. Never drops on a thrown answer, nor anything when a row can't be read.
     public func dropImportedAudioTheServerHolds(
         held: @Sendable (_ recordingID: String) async throws -> [[Int64]]
     ) async -> ImportedAudioCleanup {
         var result = ImportedAudioCleanup()
-        let rows = (try? db.query("SELECT id, json FROM imported_audio") { ($0.int(0), $0.blob(1)) }) ?? []
-        for (id, json) in rows {
-            guard let audio = try? decoder.decode(ImportedAudio.self, from: json) else {
-                result.notHeld += 1
-                continue
+        guard
+            let rows = try? db.query(
+                "SELECT id, json FROM imported_audio",
+                row: {
+                    ($0.int(0), try decoder.decode(ImportedAudio.self, from: $0.blob(1)))
+                })
+        else {
+            result.notHeld = (try? db.query("SELECT COUNT(*) FROM imported_audio") { Int($0.int(0)) })?.first ?? 0
+            return result
+        }
+        var answers: [String: [[Int64]]?] = [:]
+        var covered: [Int64: Bool] = [:]
+        for (id, audio) in rows {
+            if answers[audio.recordingID] == nil {
+                answers[audio.recordingID] = .some(try? await held(audio.recordingID))
             }
-            guard let segments = try? await held(audio.recordingID) else {
+            guard let segments = answers[audio.recordingID] ?? nil else {
                 result.unanswered += 1
                 continue
             }
-            guard Self.isCovered(audio.runs, by: segments) else {
-                result.notHeld += 1
+            covered[id] = Self.isCovered(audio.runs, by: segments)
+        }
+        for (name, named) in Dictionary(grouping: rows, by: \.1.file) {
+            let answered = named.filter { covered[$0.0] != nil }
+            guard answered.count == named.count, answered.allSatisfy({ covered[$0.0] == true }) else {
+                result.notHeld += answered.count
                 continue
             }
             do {
-                let file = importedAudio.appending(path: audio.file)
+                let file = importedAudio.appending(path: name)
                 if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-                try db.run("DELETE FROM imported_audio WHERE id = ?1", [.int(id)])
-                result.deleted += 1
+                for (id, _) in named { try db.run("DELETE FROM imported_audio WHERE id = ?1", [.int(id)]) }
+                result.deleted += named.count
             } catch {
-                result.notHeld += 1
+                result.notHeld += named.count
                 report(error)
             }
         }
         return result
     }
 
-    /// The most a stretch of a run may go unheld: the old pipeline's segment edges round to its frames.
-    static let unheldToleranceMillis: Int64 = 1_000
+    /// The most a stretch of a run may go unheld: one Opus frame of rounding at a segment's edge, no more.
+    static let unheldToleranceMillis: Int64 = 20
 
-    /// Whether `segments` cover every run, each gap at most `unheldToleranceMillis`. No runs: nothing proves it.
+    /// Whether `segments` cover every run, each gap at most `unheldToleranceMillis`, each run overlapping some held
+    /// stretch. No runs or nothing held: nothing proves it.
     static func isCovered(_ runs: [FileRun], by segments: [[Int64]]) -> Bool {
         let spans = segments.compactMap { $0.count == 2 && $0[0] < $0[1] ? ($0[0], $0[1]) : nil }.sorted { $0 < $1 }
-        guard !runs.isEmpty else { return false }
+        guard !runs.isEmpty, !spans.isEmpty else { return false }
         return runs.allSatisfy { run in
             var cursor = run.interval.lowerBound.millis
             let end = run.interval.upperBound.millis
+            var overlaps = false
             for (from, to) in spans where to > cursor && from < end {
                 if from - cursor > unheldToleranceMillis { return false }
-                cursor = max(cursor, to)
+                (cursor, overlaps) = (max(cursor, to), true)
             }
-            return end - cursor <= unheldToleranceMillis
+            return overlaps && end - cursor <= unheldToleranceMillis
         }
     }
 }

@@ -672,7 +672,12 @@ export const jobAudioMap = (db: Db, jobId: string) =>
 // The completed jobs of one source whose audio was stored, with their time maps.
 export const storedJobAudioOfSource = (db: Db, sourceId: string) =>
   db
-    .select({ id: jobs.id, key: jobs.objectKey, map: jobs.map })
+    .select({
+      id: jobs.id,
+      key: jobs.objectKey,
+      map: jobs.map,
+      sha256: jobs.audioSha256,
+    })
     .from(jobs)
     .where(
       and(

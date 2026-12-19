@@ -129,7 +129,7 @@ test("an audio store that is down records nothing, and the pack goes in when it 
   expect((await held(app)).packs).toHaveLength(1);
 });
 
-test("an imported recording's held audio lists only its own completed jobs whose audio the store has", async () => {
+test("an imported recording's held audio lists only its own completed jobs whose audio the store holds intact", async () => {
   const app = setup();
   const imported = (
     seconds: number,
@@ -149,6 +149,8 @@ test("an imported recording's held audio lists only its own completed jobs whose
   app.audioStore.objects.set("jobs/a.ogg", stored.data);
   imported(2, "jobs/lost.ogg"); // recorded as stored, gone from the store
   imported(3, null); // never sent
+  imported(5, "jobs/bad.ogg");
+  app.audioStore.objects.set("jobs/bad.ogg", new Uint8Array([1, 2, 3])); // not the job's hash
   app.audioStore.objects.set(
     "jobs/other.ogg",
     imported(4, "jobs/other.ogg", "import:old-2").data

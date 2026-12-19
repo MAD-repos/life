@@ -81,7 +81,7 @@ final class SyncStore {
     @ObservationIgnored private var polling: Task<Void, Never>?
     /// The raw backup's round going on, beside the runs (`backUp`).
     @ObservationIgnored private var backingUp: Task<Void, Never>?
-    /// The one-time cleanup of the old app's imported recordings ran this launch (`dropImportedAudioTheServerHolds`).
+    /// The cleanup of the old app's imported recordings was tried this launch (`dropImportedAudio`).
     @ObservationIgnored private var importedAudioChecked = false
     /// Keeps the app running while a run finishes after it went to the background (about 30 s).
     @ObservationIgnored private var awake = UIBackgroundTaskIdentifier.invalid
@@ -398,27 +398,31 @@ final class SyncStore {
             (cleanup, importedAudioChecked) = ((library, client), true)
         }
         backingUp = Task {
-            if let cleanup {
-                let (library, client) = cleanup
-                let done = await library.dropImportedAudioTheServerHolds { try await client.importedRecordingAudio($0) }
-                if done != LibraryStore.ImportedAudioCleanup() {
-                    appEvent(
-                        "importedAudio.cleanup",
-                        [
-                            "deleted": "\(done.deleted)", "notHeld": "\(done.notHeld)",
-                            "unanswered": "\(done.unanswered)",
-                        ])
-                }
-            }
             do {
                 for item in try await uploader.backUp() { appEvent("backup.skipped", ["item": item]) }
             } catch {
                 noteFailure(error, isPull: false)
             }
+            if let cleanup { await Self.dropImportedAudio(cleanup.0, cleanup.1) }
             backup = (try? await uploader.backupStatus()) ?? backup
             backingUp = nil
             if current == nil { endAwake() }
         }
+    }
+
+    private static let importedAudioCheckedBuild = "importedAudioCheckedBuild"
+
+    /// Drops the old app's recordings the server holds, after the backup round, once per build: a build asks again
+    /// only when the server didn't answer for one (the owner's approval, 19 Dec 2026; docs/voice/formats.md, "Old app").
+    private static func dropImportedAudio(_ library: LibraryStore, _ client: ServerClient) async {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        guard UserDefaults.standard.string(forKey: importedAudioCheckedBuild) != build else { return }
+        let done = await library.dropImportedAudioTheServerHolds { try await client.importedRecordingAudio($0) }
+        if done.unanswered == 0 { UserDefaults.standard.set(build, forKey: importedAudioCheckedBuild) }
+        guard done != LibraryStore.ImportedAudioCleanup() else { return }
+        appEvent(
+            "importedAudio.cleanup",
+            ["deleted": "\(done.deleted)", "notHeld": "\(done.notHeld)", "unanswered": "\(done.unanswered)"])
     }
 
     /// The feed from the cursor. Screens read again only if it brought something.

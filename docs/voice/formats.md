@@ -176,10 +176,13 @@ consumed either way, so a failing switch does not retry at every launch.
 The old app's recordings were imported once, before the rebuild: each became a conversation marked `imported` with
 its audio in `library/imported/<id>.m4a`, kept in backups. The cutover sent them as conversations of source
 `import:<old id>`, and the old pipeline sent their jobs' audio to the server's audio store; the import itself is gone.
-Once per launch (owner's approval, 19 Dec 2026) the phone asks `GET /imported-recordings/{oldId}/audio` what the server
-holds of each, and drops its file and row only when the held jobs' stretches cover every run of the recording, each
-gap at most a second (`dropImportedAudioTheServerHolds`); the rest stay. The event `importedAudio.cleanup` counts
-`deleted`, `notHeld` and `unanswered`. Once a release reports none left, the cleanup, the route and the table go.
+After a backup round, once per build (owner's approval, 19 Dec 2026), the phone asks
+`GET /imported-recordings/{oldId}/audio` what the server holds of each recording: its jobs whose stored audio still
+hashes to theirs. A file and its rows go only when, for every row naming it, those jobs' stretches cover every run,
+each gap at most one 20 ms frame (`dropImportedAudioTheServerHolds`); the rest stay, and a build without an answer
+asks again next launch. The server's copy is speech-quality Opus, lowered by tiering. The event
+`importedAudio.cleanup` counts `deleted`, `notHeld` and `unanswered`. Once a release reports none left, the cleanup,
+the route and the table go.
 
 ## Versioning
 

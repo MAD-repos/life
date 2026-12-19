@@ -127,7 +127,7 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
       createRoute({
         description:
           "The audio the server holds of one recording imported from the old app (source " +
-          "`import:<oldId>`): each completed job whose audio is in the audio store, read back now, with " +
+          "`import:<oldId>`): each completed job whose audio the audio store holds now, hashing to the job's, with " +
           "the capture stretches it keeps. The phone drops its own copy of the recording only when " +
           "these cover it. Read-only.",
         method: "get",
@@ -159,7 +159,11 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
         try {
           // Sequential reads: an imported recording has a few jobs.
           for (const job of storedJobAudioOfSource(db, sourceId)) {
-            if (job.key && job.map && (await audio.get(job.key))) {
+            if (
+              job.key &&
+              job.map &&
+              (await audio.matches(job.key, job.sha256))
+            ) {
               held.push({ jobId: job.id, segments: job.map.segments });
             }
           }

@@ -5186,7 +5186,7 @@
     },
     "/imported-recordings/{oldId}/audio": {
       "get": {
-        "description": "The audio the server holds of one recording imported from the old app (source `import:<oldId>`): each completed job whose audio is in the audio store, read back now, with the capture stretches it keeps. The phone drops its own copy of the recording only when these cover it. Read-only.",
+        "description": "The audio the server holds of one recording imported from the old app (source `import:<oldId>`): each completed job whose audio the audio store holds now, hashing to the job's, with the capture stretches it keeps. The phone drops its own copy of the recording only when these cover it. Read-only.",
         "parameters": [
           {
             "schema": {
