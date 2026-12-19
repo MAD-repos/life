@@ -104,6 +104,20 @@ const othersIn = (text: string, own: string[]) =>
  */
 const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
 
+/** The start of a read-only turn's T3 thread id: Life names every such thread so (`t3-runtime.ts`), never another. */
+export const READS_THREAD = "life-reads-";
+
+/**
+ * Why a call on a read-only turn's thread (`READS_THREAD`) is refused: any but its two tool servers', whose own role
+ * lists hold it to reads (no host file, shell, write, web, helper or T3 tool). Undefined on any other thread. Pure.
+ */
+export const readsRefusalOf = (threadId: string, toolName: string) =>
+  threadId.startsWith(READS_THREAD) &&
+  !toolName.startsWith(AGENT_TOOL_PREFIX) &&
+  !toolName.startsWith(CONNECTOR_TOOL)
+    ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`); answer from them.`
+    : undefined;
+
 /** Each rule: why it refuses the call, or undefined when it doesn't. */
 const SEND_RULES: {
   name: string;

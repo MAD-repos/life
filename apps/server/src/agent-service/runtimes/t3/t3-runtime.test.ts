@@ -7,6 +7,7 @@ import { dayNow } from "../../../memory/time/zone-store";
 import { holdTurnSession } from "../../store/agent-session-writes";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
+import { READS_THREAD, readsRefusalOf } from "../send-guard";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
 import type { T3Client, T3Instructions } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
@@ -867,20 +868,28 @@ test("every session gets the agent tool server's bridge, by the names its tools 
   });
 });
 
-test("a read-only turn is refused before anything is dispatched, as a pre-prompt refusal: its work waits, never closed", async () => {
+test("a read-only turn runs on a fresh thread the send guard holds to Life's tools, even when asked to resume; a full turn never resumes such a thread", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const reader = agent({ isMainSession: false, power: "reads" });
-  await expect(
-    rt.talk(reader, null, "x", () => undefined)
-  ).rejects.toBeInstanceOf(PrePromptCancelled);
-  await expect(rt.start(reader, "x")).rejects.toBeInstanceOf(
-    PrePromptCancelled
+  const r = await rt.talk(reader, "id_1", "x", () => undefined);
+  expect(r.ref.startsWith(READS_THREAD)).toBe(true);
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    threadId: r.ref,
+  });
+  expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
+  expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+  const full = await rt.talk(
+    agent({ isMainSession: false }),
+    r.ref,
+    "y",
+    () => undefined
   );
-  await expect(rt.send(reader, "id_1", "x")).rejects.toBeInstanceOf(
-    PrePromptCancelled
-  );
-  expect(f.calls).toEqual([]);
+  expect(full.ref).not.toBe(r.ref);
+  expect(full.ref.startsWith(READS_THREAD)).toBe(false);
+  expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
 test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {

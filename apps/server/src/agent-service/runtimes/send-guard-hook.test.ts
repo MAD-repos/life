@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
-import { SEND_FACTS_ENV } from "./send-guard";
+import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
 import { guardToolHooksOf } from "./send-guard-env";
 import { OUTSIDE_NOTICE } from "./tool-results";
 
@@ -185,5 +185,35 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
         toolName: "Weird",
       })
     ).code
+  ).toBe(0);
+});
+
+test("on a read-only turn's thread, every call but Life's two tool servers' is refused; the same calls run on any other thread", async () => {
+  const reads = `${READS_THREAD}t1`;
+  for (const call of [
+    { input: { file_path: "/etc/hosts" }, kind: "file-read", toolName: "Read" },
+    shell("Bash", { command: "ls" }),
+    { input: { path: "x" }, kind: "file-change", toolName: "write" },
+    {
+      input: { task: "x" },
+      kind: "mcp",
+      toolName: "mcp__t3-code__delegate_task",
+    },
+    { input: {}, kind: "mcp", toolName: "mcp__probe__read_thing" },
+  ]) {
+    const refused = await run({ ...call, threadId: reads });
+    expect([call.toolName, refused.code]).toEqual([call.toolName, 2]);
+    expect(refused.stderr).toContain("(a read-only turn)");
+  }
+  for (const toolName of [
+    "mcp__life_connector__search",
+    "mcp__agent_service__finish_assignment",
+  ]) {
+    expect(
+      (await run({ input: {}, kind: "mcp", threadId: reads, toolName })).code
+    ).toBe(0);
+  }
+  expect(
+    (await run({ ...shell("Bash", { command: "ls" }), threadId: "t1" })).code
   ).toBe(0);
 });

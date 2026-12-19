@@ -93,17 +93,20 @@ his Mac and the web an agent of his own Life is free (his decision of 19 Nov 202
 no-ask mode, approves every ask, and gives it his environment. It can run any command, read, change or delete any
 file, install software, browse, read his mail and messages, and read his secrets (his shell's keys, 1Password), operating with full local autonomy by default to prepare finished local drafts and documents before surfacing a card (his ruling of 9 Dec 2026). On a full turn with a necessary sign-in, a missing password and access to that account’s mailbox, the worker may use password recovery or an email code and must save any replacement in 1Password (9 Dec 2026). The brief leaves recovery optional and tells the worker to honor a declined sign-in across routes for that task (17 Dec 2026). Life also enforces his decline in code on its own sign-in cards (a `signin` need, not asked until Life can sign in on this Mac): any answer but Sign in refuses every later sign-in card to that site for that task, whoever asks (a worker, a paired agent, the main session), with any account, code or reset page, until his Undo (`signInRefusalFor`); this binds only Life's tools, never a worker's independent access. This is an instruction to the worker. It cannot revoke independent access on the Mac. What he asks through Siri goes to neither: Apple's model wrote those words, so `ask_life` with `siri` (his phone's token alone) wakes the Siri session (`agent-service/main-session/siri-session.ts`), whose every turn has `reads` power because of its role (`isReadsOnlyRole`), whoever opened its work. Its agent tool server lists no tool at all, its servers take a live turn's key alone, and its words never count as his for an act of the main session. What he tells Life through Siri reaches no model on the Mac: his phone shows him the exact words, and on his yes calls `save_owner_words_to_memory` or adds one to-do (`change_todo_item`). A read-only turn is not free: the power of each turn follows who started its work (`powerOf`,
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
-its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
-its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
+its matter passes the check above, `reads` otherwise. A turn of `reads` power calls its two tool servers alone, no tool of
+its runtime's own. Agents run on the embedded T3
 alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
 `codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
-for his asks of the main session and for workers' full-power turns, each on its own T3 thread under the send guard:
-a `reads` turn (a stranger's work, Siri's questions) is refused on it before the prompt, its claim rolled
-back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent uses T3's own tools:
+for his asks of the main session, workers' turns and `reads` turns (a stranger's work, Siri's questions), each on its
+own T3 thread under the send guard. A `reads` turn runs on a fresh thread whose id Life starts with `life-reads-`
+(`READS_THREAD`), and the send guard refuses every call on such a thread but its two tool servers'
+(`readsRefusalOf`): no host file read, shell, write, web, provider subagent or T3 tool runs, whatever the provider offers
+it. It runs on the same T3 instance as a full turn, so its context still lists that instance's tools, instruction files
+and skills; it can call none of them. No agent uses T3's own tools:
 T3 gives every session its servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads,
 `delegate_task`, `t3_thread_wait`) and has no setting to withhold them, so the send guard refuses every T3 tool call
 (`mcp__t3-code__…`, `mcp__t3_code_direct__…`) on every driver, and work starts only through Life. A provider's own
-subagents run under the same hooks (T3 marks their calls), and never reach the agent tool server. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
+subagents run under the same hooks (T3 marks their calls), and never reach the agent tool server. A `reads` turn's agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.

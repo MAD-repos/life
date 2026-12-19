@@ -13,6 +13,7 @@ import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
+import { READS_THREAD } from "../send-guard";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
 import {
@@ -379,13 +380,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const talkOn =
     (name: T3RuntimeName): Runtime["talk"] =>
     async (agent, ref, message, onUpdate, signal, isNew) => {
-      // Each instance runs full turns (his skills, instructions and servers): a read-only turn has no place on them yet.
-      // A proven refusal before the prompt: its claim rolls back and its work waits, never closed for it.
-      if (agent.power === "reads") {
-        throw new PrePromptCancelled(
-          "a read-only turn does not run on the embedded T3 yet"
-        );
-      }
       if (ref && active.has(ref)) {
         throw new SessionLive(`session ${ref} runs a turn`);
       }
@@ -400,7 +394,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       if (signal?.aborted) {
         throw new PrePromptCancelled("cancelled");
       }
-      const threadId = ref && !isNew ? ref : deps.newId();
+      // A read-only turn runs on a fresh thread of its own kind, which the send guard holds to Life's tools alone
+      // (`readsRefusalOf`); a full turn never resumes one.
+      const isReads = agent.power === "reads";
+      const threadId =
+        ref && !isNew && !isReads && !ref.startsWith(READS_THREAD)
+          ? ref
+          : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
       if (active.has(threadId)) {
         throw new SessionLive(`session ${threadId} runs a turn`);
       }

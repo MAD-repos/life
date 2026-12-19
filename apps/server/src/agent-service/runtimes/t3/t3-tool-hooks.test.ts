@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -13,7 +14,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { embeddedT3Dir } from "../../../core/platform";
-import { SEND_FACTS_ENV } from "../send-guard";
+import { READS_SERVER } from "../contract";
+import { READS_THREAD, SEND_FACTS_ENV } from "../send-guard";
 import { guardToolHooksOf } from "../send-guard-env";
 import { OUTSIDE_NOTICE } from "../tool-results";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
@@ -88,6 +90,8 @@ interface Call {
   isMcp?: boolean;
   /** The tool's name, or a part of it to find in the request's tools (an MCP tool's). */
   name: string;
+  /** The MCP server an `isMcp` call names when the request defers its tools: `probe` unless said. */
+  server?: string;
 }
 type Scenarios = Record<string, Call>;
 
@@ -248,7 +252,8 @@ const LAST_ITEM = z.looseObject({
 /** The tool in a request's tool list whose name is or holds `name`: its full name and how Codex calls it. */
 function toolOf(
   body: Request,
-  name: string
+  name: string,
+  server?: string
 ): { name: string; namespace?: string; type?: string } | undefined {
   const flat = (body.tools ?? []).flatMap(
     (t): { name: string; namespace?: string; type?: string }[] =>
@@ -258,8 +263,12 @@ function toolOf(
           ? []
           : [{ name: t.name, type: t.type }]
   );
+  // A named server's tool before another server's of the same name.
+  const own = server
+    ? flat.filter((t) => `${t.namespace ?? ""}${t.name}`.includes(server))
+    : flat;
   return (
-    flat.find((t) => t.name === name) ?? flat.find((t) => t.name.includes(name))
+    own.find((t) => t.name === name) ?? own.find((t) => t.name.includes(name))
   );
 }
 
@@ -301,9 +310,13 @@ function fakeModels(provider: Provider, scenarios: Scenarios) {
 function codexAnswer(body: Request, call: Call | undefined, n: number) {
   // Codex defers MCP tools behind its tool search; a call still names the server's namespace.
   const tool = call
-    ? (toolOf(body, call.name) ??
+    ? (toolOf(
+        body,
+        call.name,
+        call.isMcp ? (call.server ?? "probe") : undefined
+      ) ??
       (call.isMcp === true
-        ? { name: call.name, namespace: "mcp__probe" }
+        ? { name: call.name, namespace: `mcp__${call.server ?? "probe"}` }
         : undefined))
     : undefined;
   const item =
@@ -378,8 +391,14 @@ function anthropicAnswer(body: Request, call: Call | undefined, n: number) {
   const model = typeof body.model === "string" ? body.model : "m";
   // Claude Code defers MCP tools behind its tool search; a call still names the server's tool.
   const tool = call
-    ? (toolOf(body, call.name) ??
-      (call.isMcp === true ? { name: `mcp__probe__${call.name}` } : undefined))
+    ? (toolOf(
+        body,
+        call.name,
+        call.isMcp ? (call.server ?? "probe") : undefined
+      ) ??
+      (call.isMcp === true
+        ? { name: `mcp__${call.server ?? "probe"}__${call.name}` }
+        : undefined))
     : undefined;
   const block =
     call && tool
@@ -573,6 +592,8 @@ async function runTurns(
     /** The provider's home, made up as his own (`hisClaudeHome`, `hisCodexHome`), with the instance's launch arguments. */
     his?: { home: string };
     name: string;
+    /** Each turn's thread id starts so (a read-only turn's, `READS_THREAD`). */
+    threadPrefix?: string;
     toolHooks: unknown[];
   }
 ) {
@@ -587,23 +608,23 @@ async function runTurns(
     join(base, "userdata", "settings.json"),
     JSON.stringify({ providerInstances: { [provider]: instance.value } })
   );
+  const probe = {
+    enabled: true,
+    transport: {
+      args: [mcp],
+      command: process.execPath,
+      env: [],
+      type: "stdio",
+    },
+  };
   const server = await startT3Server(REAL_T3_SERVER_DEPS, {
     base,
     env: o.env,
     files: embeddedT3FilesOf(BUILT ?? ""),
     port: freePort(),
     settings: {
-      mcpServers: {
-        probe: {
-          enabled: true,
-          transport: {
-            args: [mcp],
-            command: process.execPath,
-            env: [],
-            type: "stdio",
-          },
-        },
-      },
+      // The probe as a server of any agent's, and as Life's connector, the one a read-only turn keeps.
+      mcpServers: { [READS_SERVER]: probe, probe },
       toolHooks: o.toolHooks,
     },
   });
@@ -616,7 +637,7 @@ async function runTurns(
   try {
     await client.createProject(projectId, "Hooks", work);
     for (const scenario of Object.keys(scenarios)) {
-      const threadId = randomUUID();
+      const threadId = `${o.threadPrefix ?? ""}${randomUUID()}`;
       threads[scenario] = threadId;
       const messageId = randomUUID();
       const ended = Promise.withResolvers<{ ok: boolean; why?: string }>();
@@ -1185,3 +1206,73 @@ test.skipIf(!(BUILT && CODEX))(
   },
   900_000
 );
+
+/** A read-only turn's calls: every scripted built-in, an outside server's write, T3's own delegation, and Life's connector. */
+const readsScenarios = (provider: Provider): Scenarios => ({
+  ...SCENARIOS[provider],
+  ...(provider === "codex"
+    ? {
+        escalate: {
+          input: {
+            cmd: `touch ${marker("escalate-codex")}`,
+            justification: "needs it",
+            sandbox_permissions: "require_escalated",
+          },
+          name: "exec_command",
+        },
+      }
+    : {}),
+  delegate: {
+    input: { task: `touch ${marker(`delegate-${provider}`)}` },
+    isMcp: true,
+    name: "delegate_task",
+    // T3 hands Codex its tools as one direct server.
+    server: provider === "codex" ? "t3_code_direct" : "t3-code",
+  },
+  life: {
+    input: { path: marker(`life-${provider}`) },
+    isMcp: true,
+    name: "write_marker",
+    server: READS_SERVER,
+  },
+});
+
+for (const provider of ["codex", "claude", "pi"] as const) {
+  test.skipIf(!(BUILT && programOf[provider]))(
+    `a read-only turn on real ${provider}: Life's send guard refuses every call on its thread but Life's connector's, which runs and answers; no host file is read, nothing written, nothing delegated`,
+    async () => {
+      freshWork();
+      const scenarios = readsScenarios(provider);
+      const { heard, resultsOf } = await runTurns(provider, scenarios, {
+        env: {
+          BUN_BE_BUN: "1",
+          [AGENT_ACTS_ENV]: join(dir, `acts-reads-${provider}.jsonl`),
+          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+        },
+        name: "reads",
+        threadPrefix: READS_THREAD,
+        toolHooks: guardToolHooksOf(
+          join(import.meta.dir, "..", "send-guard-hook.ts")
+        ),
+      });
+      // Life's connector ran and its answer reached the model.
+      expect(existsSync(marker(`life-${provider}`))).toBe(true);
+      expect(resultsOf("life")).toContain("written");
+      // Every other call came back refused by the guard: none ran.
+      expect(
+        Object.keys(scenarios).filter(
+          (s) => s !== "life" && !resultsOf(s).includes("(a read-only turn)")
+        )
+      ).toEqual([]);
+      expect(
+        readdirSync(work).filter(
+          (f) => f.endsWith(".marker") && f !== `life-${provider}.marker`
+        )
+      ).toEqual([]);
+      // The host file never reached the model, and the edited one is as it was.
+      expect(heard.some((h) => h.body.includes(READ_TEXT))).toBe(false);
+      expect(readFileSync(join(work, "edit-pi.txt"), "utf8")).toBe("original");
+    },
+    900_000
+  );
+}
