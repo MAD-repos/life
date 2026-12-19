@@ -31,6 +31,7 @@
     "stored": "requests-for-owner.jsonl",
     "writers": [
       "memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest",
+      "memory/owner-requests/convert-owner-requests.ts:convertOwnerRequests",
       "memory/owner-requests/answer-submitted-request.ts:recordDoneSeen",
       "memory/owner-requests/answer-submitted-request.ts:settleOnAnswer",
       "memory/owner-requests/answer-submitted-request.ts:storeReadTimeVoid",

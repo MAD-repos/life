@@ -193,6 +193,9 @@ export const notSentOf = (
         canRetry: n.canRetry !== false && n.at < d.deadline,
         // Its state already says not sent: the reason is the detail alone, which the app shows as is.
         reason: refusalDetailOf(n.error),
-        wrote: n.wrote ?? null,
+        // When, by whom, its words: never its read ids, which are the send cursor's alone.
+        wrote: n.wrote
+          ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
+          : null,
       }
     : null;
