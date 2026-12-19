@@ -24,7 +24,7 @@ public enum DictationFailure: Error, Equatable {
 }
 
 extension ServerClient {
-    /// An older server must refuse the composer request, never route it through a paid field endpoint.
+    /// The composer's requests have their own endpoints, never the paid field endpoint.
     public enum DictationTarget: Sendable, Equatable { case composer, composerRemote, field }
 
     /// The words of one run of a field's dictation (Ogg Opus), heard ahead of all other work, once: the same bytes

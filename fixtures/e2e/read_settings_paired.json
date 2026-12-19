@@ -3,6 +3,7 @@
   "macSteps": [
     {
       "label": "Pair an app",
+      "canOpen": false,
       "caption": "Shows a code to connect another phone or app",
       "id": "pair",
       "section": "devicesAndPairing",
@@ -10,6 +11,7 @@
     },
     {
       "label": "Web address",
+      "canOpen": false,
       "caption": "Lets you reach Life from anywhere",
       "id": "reach",
       "section": "devicesAndPairing",
@@ -17,6 +19,7 @@
     },
     {
       "label": "Backup setup",
+      "canOpen": false,
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
       "section": "mac",
@@ -24,6 +27,7 @@
     },
     {
       "label": "Full Disk Access",
+      "canOpen": false,
       "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
       "id": "permission:full_disk_access",
       "section": "mac",
@@ -31,6 +35,7 @@
     },
     {
       "label": "Accessibility",
+      "canOpen": false,
       "caption": "Lets Life react, reply, and edit in Messages",
       "id": "permission:accessibility",
       "section": "mac",
@@ -38,6 +43,7 @@
     },
     {
       "label": "Calendars",
+      "canOpen": false,
       "caption": "Reads your schedule and saves appointments",
       "id": "permission:calendars",
       "section": "mac",
@@ -45,6 +51,7 @@
     },
     {
       "label": "Contacts",
+      "canOpen": false,
       "caption": "Matches phone numbers and emails to people",
       "id": "permission:contacts",
       "section": "mac",
@@ -52,6 +59,7 @@
     },
     {
       "label": "Photos",
+      "canOpen": false,
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
       "section": "mac",

@@ -14,7 +14,7 @@ internal struct PhoneDictationConsentTests {
 
         // 1. Life A + Voice A paired, Host enabled.
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
 
@@ -25,7 +25,7 @@ internal struct PhoneDictationConsentTests {
 
         // 3. Life A refreshes settings and still returns Host -> must NOT transfer consent to Voice B.
         let refresh: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.voiceOnlyB, coordinator: &coordinator, in: harness.suite)
         #expect(refresh.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.voiceOnlyB, in: harness.suite) == .appleOnDevice)
@@ -42,11 +42,11 @@ internal struct PhoneDictationConsentTests {
 
         // 4. After Life A resets to Apple and the user explicitly opts Voice B into Host, Host activates.
         let reset: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            phone: PhoneSettingValues(dictation: .appleOnDevice),
             for: harness.voiceOnlyB, coordinator: &coordinator, in: harness.suite)
         #expect(!reset.shouldResetHostOnLife)
         let freshConsent: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.voiceOnlyB, coordinator: &coordinator, in: harness.suite)
         #expect(!freshConsent.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.voiceOnlyB, in: harness.suite) == .pairedHost)
@@ -60,29 +60,29 @@ internal struct PhoneDictationConsentTests {
         var coordinator: PhoneSettingsCoordinator = harness.makeCoordinator()
 
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
 
         // Even without `noteVoiceServerChanged`, a refresh for a new Voice server under the same Life blocks transfer.
         let directSwap: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.voiceOnlyB, coordinator: &coordinator, in: harness.suite)
         #expect(directSwap.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.voiceOnlyB, in: harness.suite) == .appleOnDevice)
 
         // Reset, re-enable Host on A, forget Voice A, receive an unpaired refresh, then pair Voice B -> still blocked.
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            phone: PhoneSettingValues(dictation: .appleOnDevice),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         PhoneDictationMode.noteVoiceServerChanged(in: harness.suite)
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: nil, coordinator: &coordinator, in: harness.suite)
         let afterUnpaired: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.voiceOnlyB, coordinator: &coordinator, in: harness.suite)
         #expect(afterUnpaired.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.voiceOnlyB, in: harness.suite) == .appleOnDevice)
@@ -97,7 +97,7 @@ internal struct PhoneDictationConsentTests {
 
         // Enable Host on pairing A and confirm Host receives audio.
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         harness.route(for: harness.pairingA)
         harness.dictation.tap()
@@ -111,7 +111,7 @@ internal struct PhoneDictationConsentTests {
         // Start unrelated `noPendant` upload: coordinator defers carry-out, yet Apple revocation takes effect at once.
         #expect(coordinator.beginNoPendant(true) == true)
         let duringUpload: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            phone: PhoneSettingValues(dictation: .appleOnDevice),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(duringUpload.action == .none)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
@@ -148,13 +148,13 @@ internal struct PhoneDictationConsentTests {
         var coordinator: PhoneSettingsCoordinator = .init(movedKeys: [], noPendantUnsent: false)
 
         let firstRead: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: pairingA, coordinator: &coordinator, in: suite)
         if case .uploadFirstMove = firstRead.action { _ = () } else { Issue.record("expected uploadFirstMove") }
         #expect(PhoneDictationMode.kept(for: pairingA, in: suite) == .pairedHost)
 
         let revokeRead: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            phone: PhoneSettingValues(dictation: .appleOnDevice),
             for: pairingA, coordinator: &coordinator, in: suite)
         #expect(revokeRead.action == .none)
         #expect(PhoneDictationMode.kept(for: pairingA, in: suite) == .appleOnDevice)
@@ -170,7 +170,7 @@ internal struct PhoneDictationConsentTests {
         var coordinator: PhoneSettingsCoordinator = harness.makeCoordinator()
 
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
 
@@ -186,7 +186,7 @@ internal struct PhoneDictationConsentTests {
             settingKey: PhoneDictationMode.settingKey, value: .string("apple"),
             lifeOrigin: "https://host-a.example", lifeClientID: "client-a", in: harness.suite)
         let staleOverlap: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(staleOverlap.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
@@ -204,17 +204,17 @@ internal struct PhoneDictationConsentTests {
 
         // Once a fresh Apple `read_settings` lands, `awaitingConsent` clears; resetting to `.null` also resists stale Host.
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            phone: PhoneSettingValues(dictation: .appleOnDevice),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
         PhoneDictationMode.applyOwnerSelection(
             settingKey: PhoneDictationMode.settingKey, value: .null,
             lifeOrigin: "https://host-a.example", lifeClientID: "client-a", in: harness.suite)
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
     }
@@ -235,7 +235,7 @@ internal struct PhoneDictationConsentTests {
             origin: "https://host-b.example", clientID: "client-b",
             retainedVoiceServerID: "https://voice-a.example", in: harness.suite)
         let partialLifeOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: lifeBWithVoiceA, coordinator: &coordinator, in: harness.suite)
         #expect(partialLifeOutcome.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: lifeBWithVoiceA, in: harness.suite) == .appleOnDevice)
@@ -252,7 +252,7 @@ internal struct PhoneDictationConsentTests {
 
         // 2. When Voice B also succeeds (complete dual-QR swap to Computer B), Life B's choice applies cleanly.
         let fullSwapOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.olderPairingB, coordinator: &coordinator, in: harness.suite)
         #expect(!fullSwapOutcome.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .pairedHost)
@@ -263,7 +263,7 @@ internal struct PhoneDictationConsentTests {
                 lifeOrigin: "https://host-c.example", lifeClientID: "client-c",
                 voiceServerID: "https://voice-b.example"))
         let defenseOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: lifeCWithVoiceB, coordinator: &coordinator, in: harness.suite)
         #expect(defenseOutcome.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: lifeCWithVoiceB, in: harness.suite) == .appleOnDevice)

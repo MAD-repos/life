@@ -200,8 +200,8 @@ struct MessageRow: View {
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
-                    text: words, languages: life.messaging.list.read.value?.owner?.languages,
-                    translateInto: life.messaging.list.read.value?.owner?.translateInto,
+                    text: words, languages: life.messaging.list.read.value?.owner.languages,
+                    translateInto: life.messaging.list.read.value?.owner.translateInto,
                     visibility: $translationVisibility
                 ).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
             }
@@ -432,7 +432,7 @@ struct MessageRow: View {
         guard let words = translatable else { return false }
         return ChatLanguage.isTranslated(
             ChatLanguage.detect(words),
-            owner: life.messaging.list.read.value?.owner?.languages)
+            owner: life.messaging.list.read.value?.owner.languages)
     }
 
     private var canReply: Bool {

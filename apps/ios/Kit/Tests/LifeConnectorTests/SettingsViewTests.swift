@@ -11,7 +11,6 @@ import Testing
         #expect(!read.settings.isEmpty)
         #expect(read.settings.allSatisfy { $0.control != .unknown })
         #expect(read.settings.allSatisfy { s in read.sections.contains { $0.id == s.section } })
-        #expect(read.holdsPhoneSettings)
         // Where an assistant adds Life, the connector's /mcp on its web address.
         #expect(read.connectorAddress?.path() == "/mcp")
     }
@@ -120,13 +119,11 @@ import Testing
             == PhoneSettingValues(
                 appearance: .dark, dictation: .appleOnDevice, messagingRows: .person, pendantLight: 35,
                 pendantBatteryWarning: 20, pendantStorageWarning: 80, hasNoPendant: false))
-    let older = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
-    #expect(!older.holdsPhoneSettings)
-    #expect(older.phone == PhoneSettingValues())
+    let none = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
+    #expect(none.phone == PhoneSettingValues())
     let partial: SettingsView = try SettingsView.parsed(
         #"{"sections":[],"settings":[{"key":"phone.appearance","label":"Theme","section":"appearance","control":{"kind":"pills"},"default":"auto","value":"dark","isChanged":true,"rules":[]}]}"#
     )
-    #expect(partial.holdsPhoneSettings)
     #expect(partial.phone.appearance == .dark && partial.phone.dictation == nil)
 }
 
@@ -292,7 +289,7 @@ import Testing
     // #2922: first-move upload finishes while `setNoPendant` is still in flight -> no duplicate `setNoPendant`,
     // and deferred `carryOut` runs once the final upload completes.
     var coord = PhoneSettingsCoordinator(movedKeys: [], noPendantUnsent: false)
-    let firstAction = coord.onRead(holdsPhoneSettings: true, phone: initialPhone)
+    let firstAction = coord.onRead(phone: initialPhone)
     if case .uploadFirstMove(let keys) = firstAction {
         #expect(keys == Set(PhoneSettingValues.keys))
     } else {
@@ -304,7 +301,7 @@ import Testing
     #expect(coord.finishFirstMove(accepted: true) == .none)
     #expect(coord.movedKeys == Set(PhoneSettingValues.keys))
     // Refresh from `changePhoneSettings` lands while `noPendant` is still uploading: recorded for deferred carry-out.
-    #expect(coord.onRead(holdsPhoneSettings: true, phone: updatedPhone) == .none)
+    #expect(coord.onRead(phone: updatedPhone) == .none)
     // `noPendant` finishes: clears unsent and flushes deferred carry-out with latest read, without re-sending noPendant.
     #expect(
         coord.finishNoPendant(accepted: true)
@@ -325,14 +322,14 @@ import Testing
     #expect(coord.finishNoPendant(accepted: false) == .none)
     #expect(coord.noPendantUnsent == true)
     #expect(
-        coord.onRead(holdsPhoneSettings: true, phone: updatedPhone)
+        coord.onRead(phone: updatedPhone)
             == .carryOut(.init(phone: updatedPhone, shouldSendNoPendant: true)))
 
     // If `setNoPendant` starts before the first read lands while keys are still unmoved, finishing it runs
     // `uploadFirstMove` before `carryOut` so local settings are never overwritten before first-move uploads.
     var onboarding = PhoneSettingsCoordinator(movedKeys: [], noPendantUnsent: false)
     #expect(onboarding.beginNoPendant(true) == true)
-    #expect(onboarding.onRead(holdsPhoneSettings: true, phone: initialPhone) == .none)
+    #expect(onboarding.onRead(phone: initialPhone) == .none)
     #expect(onboarding.finishNoPendant(accepted: true) == .uploadFirstMove(Set(PhoneSettingValues.keys)))
     #expect(
         onboarding.finishFirstMove(accepted: true)

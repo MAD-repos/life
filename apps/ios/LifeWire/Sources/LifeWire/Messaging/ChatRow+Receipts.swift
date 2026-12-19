@@ -16,7 +16,7 @@ extension ChatRow {
     public var receipts: [ChatAct] {
         if let merged { return merged.compactMap(\.receipt) }
         let own: ChatAct? = ref.flatMap { chat in
-            ChatAct.read(lastIncoming?.id, in: chat, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
+            ChatAct.read(lastIncoming?.id, in: chat, isOn: signals.readReceipts, isTaken: takes.readReceipts)
         }
         return own.map { [$0] } ?? []
     }
@@ -25,6 +25,6 @@ extension ChatRow {
 extension ChatRow.Member {
     /// Its read receipt on its newest message from someone else, where he and the chat allow one.
     public var receipt: ChatAct? {
-        ChatAct.read(lastIncoming?.id, in: ref, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
+        ChatAct.read(lastIncoming?.id, in: ref, isOn: signals.readReceipts, isTaken: takes.readReceipts)
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import Wire
 
 // The parts of `read_settings` beside its settings: the Mac steps of each section and the words their rows share, his
-// paired apps, his profile and the repos his agents may post to. Each absent from an older Life reads as none.
+// paired apps, his profile and the repos his agents may post to. Each absent from a read narrowed past it reads as none.
 
 /// A sign-in, key or permission only his Mac takes (`core/mac-step-catalog.ts`), opened there from his tap.
 public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
@@ -29,7 +29,7 @@ public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
             try c.decode(String.self, forKey: .id), try c.decode(String.self, forKey: .label),
             try c.decode(String.self, forKey: .section)
         )
-        canOpen = try c.decodeIfPresent(Bool.self, forKey: .canOpen) ?? false
+        canOpen = try c.decode(Bool.self, forKey: .canOpen)
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         // A status Life could not read is left out: shown as no status.
         status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .unknown

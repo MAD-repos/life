@@ -98,14 +98,12 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let statusSince: Date?
     public let wakesOn: [WakeLine]
     public let amber: [String]
-    /// Whether it does its job, in plain words (`agentHealthOf`); nil from an older Life.
-    public let health: AgentHealth?
     public let name, model, effort: String?
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
-            amber, health, name, model, effort
+            amber, name, model, effort
         case runtimeSwitch = "switch"
     }
 
@@ -140,7 +138,7 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     public let version: String?
 
     private enum CodingKeys: String, CodingKey {
-        case version = "version", agents = "agents", health = "health", helper = "helper", why = "why"
+        case version = "version", agents = "agents", helper = "helper", why = "why"
         case agentServiceState = "agentService"
     }
     public enum AgentServiceState: String, UnknownTolerant, Sendable {
@@ -156,18 +154,6 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
 
     public let agents: [RegisteredAgent]
     public let agentServiceState: AgentServiceState
-    public let health: AgentHealth?
     public let helper: Helper
     public let why: String?
-}
-
-/// Agent or service problems, most urgent first.
-public struct AgentHealth: Decodable, Sendable, Equatable {
-    public enum Verdict: String, UnknownTolerant, Sendable {
-        case fine, attention, broken
-        case unknown
-    }
-
-    public let verdict: Verdict
-    public let why: [String]
 }

@@ -37,7 +37,6 @@ import SwiftUI
         }
         targets = (life, capture, onboarding)
         let outcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: view.holdsPhoneSettings,
             phone: view.phone,
             for: PhoneDictationMode.Pairing(
                 lifeOrigin: life.pairedOrigin?.absoluteString,

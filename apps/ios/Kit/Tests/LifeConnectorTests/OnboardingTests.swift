@@ -31,7 +31,7 @@ private func freshDefaults() -> UserDefaults {
     #expect(onboarding.next() == .setupInterview && onboarding.left.isEmpty)
 }
 
-@Test func whatHeAnsweredIsKeptOnThePhoneAndAnEarlierBuildsStepsAreDropped() {
+@Test func whatHeAnsweredIsKeptOnThePhoneAndAnUnreadableValueStartsOver() {
     let defaults = freshDefaults()
     var onboarding = Onboarding()
     onboarding.begin()
@@ -43,12 +43,6 @@ private func freshDefaults() -> UserDefaults {
     #expect(Onboarding.read(freshDefaults()) == Onboarding())
     defaults.set(Data("not json".utf8), forKey: Onboarding.key)
     #expect(Onboarding.read(defaults) == Onboarding())
-    // Earlier builds stored permissions and messaging as steps: what he answered still reads, without them.
-    let earlier =
-        #"{"isBegun":true,"answered":["notifications","bluetooth","messaging","setupInterview"],"left":["location","messaging"]}"#
-    defaults.set(Data(earlier.utf8), forKey: Onboarding.key)
-    let read = Onboarding.read(defaults)
-    #expect(read.isBegun && read.answered == [.setupInterview] && read.left.isEmpty && !read.hasNoPendant)
 }
 
 @Test func theIntroductionNamesWhatLifeReadsOnHisComputerAtMostThree() {

@@ -48,7 +48,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
     let answers = DraftAnswers(options: [send, none, mine, later])
     #expect(answers.send == send && answers.takeOver == mine && answers.closes == none && answers.others.isEmpty)
-    // An older Life marks neither: today's options stay, in •••.
+    // Options Life marks as neither stay in •••.
     let drop = try option(#"{"id":"drop","label":"I'll handle it"}"#)
     let old = DraftAnswers(options: [send, drop])
     #expect(old.takeOver == nil && old.closes == nil && old.others == [drop])

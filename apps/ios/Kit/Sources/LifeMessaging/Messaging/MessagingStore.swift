@@ -163,7 +163,7 @@ public final class MessagingStore {
     }
 
     /// This phone is not paired to send from Messaging (spec 5.1): every send and chat act waits for pairing again.
-    public var isUnpairedToSend: Bool { list.read.value?.owner?.sendsFromHere == false }
+    public var isUnpairedToSend: Bool { list.read.value?.owner.sendsFromHere == false }
 
     /// Check pairing, Life and network reach. Connecting permits an attempt, unknown does not.
     public func canSend(in target: ChatPageTarget, through source: String) -> Bool {

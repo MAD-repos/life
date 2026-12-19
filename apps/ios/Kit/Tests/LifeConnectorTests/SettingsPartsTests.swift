@@ -4,7 +4,7 @@ import Testing
 import Wire
 
 /// `read_settings`' parts beside its settings: Mac steps by section with their shared words, a setting's own step,
-/// paired apps and his profile; an older Life's read has none of them.
+/// paired apps and his profile; a read narrowed past them has none.
 @Test func settingsDecodeMacStepsPairedAppsAndProfile() throws {
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     let words = try #require(view.macStepWords)
@@ -18,16 +18,18 @@ import Wire
     #expect(profile.goals.first?.number == 1 && profile.called != nil)
     #expect(view.pairedApps.isEmpty)
 
-    let older = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
-    #expect(older.macSteps.isEmpty && older.macStepWords == nil && older.profile == nil && older.pairedApps.isEmpty)
+    let narrowed = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
+    #expect(
+        narrowed.macSteps.isEmpty && narrowed.macStepWords == nil && narrowed.profile == nil
+            && narrowed.pairedApps.isEmpty)
 }
 
 /// A step whose status Life left out reads as no status, never needing him; a waiting one needs nothing either.
 @Test func aMacStepWithNoStatusOrWaitingNeedsNothingOfHim() throws {
     let view = try SettingsView.parsed(
         #"""
-        {"sections":[],"settings":[],"macSteps":[{"id":"a","label":"A","section":"ai"},
-        {"id":"b","label":"B","section":"ai","status":"waiting"}],
+        {"sections":[],"settings":[],"macSteps":[{"id":"a","label":"A","section":"ai","canOpen":false},
+        {"id":"b","label":"B","section":"ai","status":"waiting","canOpen":false}],
         "pairedApps":[{"client":"c1","name":"Phone","isPhone":true},{"client":"c2","name":"Agent service","agent":"agt_1","isPhone":false}]}
         """#)
     #expect(view.macSteps.map(\.status) == [.unknown, .waiting])

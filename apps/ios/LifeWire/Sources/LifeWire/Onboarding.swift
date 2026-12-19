@@ -293,18 +293,6 @@ public struct Onboarding: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// Steps an earlier build kept (the permissions, once steps) are dropped, so what he answered still reads.
-    public init(from decoder: any Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        isBegun = try values.decode(Bool.self, forKey: .isBegun)
-        hasCompletedFlow = try values.decodeIfPresent(Bool.self, forKey: .hasCompletedFlow) ?? false
-        answered = try values.decode([String].self, forKey: .answered).compactMap(OnboardingStep.init)
-        left = try values.decode([String].self, forKey: .left).compactMap(OnboardingStep.init)
-        hasNoPendant = try values.decodeIfPresent(Bool.self, forKey: .hasNoPendant) ?? false
-        skippedAccesses = Set(
-            (try values.decodeIfPresent([String].self, forKey: .skippedAccesses) ?? []).compactMap(PhoneAccess.init))
-    }
-
     /// The defaults key it is kept under.
     public static let key = "onboarding"
 
