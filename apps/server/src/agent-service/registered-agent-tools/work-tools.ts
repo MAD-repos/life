@@ -256,7 +256,7 @@ export function workToolsOf(
           requestedWorkSince() === undefined ? undefined : turn?.id,
           requestedWakeOf(agentService.db, s).events
         ),
-      says: "Your subject (this turn's matter), its projects' context (each one's line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, the events waiting for you, your open requests for the owner and what became of earlier cards on this work.",
+      says: "Your subject (this turn's matter), its projects' context (each one's line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, waiting events, your open owner requests and earlier cards' outcomes.",
       turnRules: READS_PACKET,
     }),
     registeredAgentTool({
