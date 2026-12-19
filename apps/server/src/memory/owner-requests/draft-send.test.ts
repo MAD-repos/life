@@ -326,8 +326,9 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   const recorded: string[][] = [];
   const parts = {
     eventIds: ["ev4", "ev5", "ev6"],
-    onDeleted: async (ids: string[]) => {
+    onDeleted: (ids: string[]) => {
       recorded.push(ids);
+      return Promise.resolve();
     },
     sentAt: at,
   };
