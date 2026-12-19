@@ -99,7 +99,7 @@ export default async function install(
   ) => {
     const tool = event.toolName;
     if (!(env.LIFE_BUN && env.LIFE_SEND_GUARD)) {
-      return;
+      return null;
     }
     return spawnSync(env.LIFE_BUN, [env.LIFE_SEND_GUARD], {
       encoding: "utf8",
@@ -125,12 +125,12 @@ export default async function install(
   // Pi skips tool_result for blocked calls. Only an executed tool belongs in the action log.
   pi.on("tool_result", (event) => {
     const guard = runGuard(event, "PostToolUse");
-    if (guard?.status !== 0 || !guard.stdout) {
-      return;
-    }
     let notice: unknown;
     try {
-      notice = JSON.parse(guard.stdout).hookSpecificOutput?.additionalContext;
+      notice =
+        guard?.status === 0 && guard.stdout
+          ? JSON.parse(guard.stdout).hookSpecificOutput?.additionalContext
+          : undefined;
     } catch {
       // The tool already ran. A malformed hook reply must never cause a retry.
     }
