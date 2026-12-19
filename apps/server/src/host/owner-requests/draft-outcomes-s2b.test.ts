@@ -279,7 +279,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
         recommended: "send",
         subject: todo1,
       },
-      [{ ...storedAfter!, state: "answered" }],
+      [storedAfter!],
       { matter: matterId }
     );
     expect(repeat.problem).toContain("handle this reply himself");
@@ -299,7 +299,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
         recommended: "send",
         subject: todo1,
       },
-      [{ ...storedAfter!, state: "answered" }],
+      [storedAfter!],
       { matter: matterId }
     );
     expect(afterHandBack.problem).toBeFalsy();

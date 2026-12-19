@@ -473,6 +473,8 @@ export function readForwardedOwnerAsk(
             )
             .get(entry)?.screen
     ),
+    // The matter the main session handed it on (`forward_owner_ask_to_agent` `matter`).
+    matter: typeof a.after.matter === "string" ? a.after.matter : undefined,
     words: a.instruction.quote,
   };
 }

@@ -68,7 +68,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./submitted-request-events";
-import { isSendingOf, readAll } from "./submitted-request-state";
+import { isSendingOf, readAll, STEP_DELETED } from "./submitted-request-state";
 import {
   agentQuestionsNow,
   isOnMatter,
@@ -77,9 +77,6 @@ import {
 
 // A card's writes: his asker's new card (`submitOwnerRequest`: checked, its draft's chat resolved, its contest found, then
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
-
-/** Why Life withdraws a card whose step or words he deleted, as its asker reads it. */
-const STEP_DELETED = "he deleted what it rests on";
 
 /**
  * Withdraws the open cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's

@@ -595,9 +595,16 @@ export function tellAssignment(
   {
     entry,
     kind,
+    matter,
     ref,
     reportsTo,
-  }: { entry?: number; kind?: HandedKind; ref: string; reportsTo?: string }
+  }: {
+    entry?: number;
+    kind?: HandedKind;
+    matter?: string;
+    ref: string;
+    reportsTo?: string;
+  }
 ) {
   const subjectRef = currentSubjectOf(agentService.db, place)?.ref;
   const line = recordAsk(
@@ -608,6 +615,7 @@ export function tellAssignment(
       ...(subjectRef !== undefined && { subjectRef }),
       ...(entry !== undefined && { entry, kind }),
       ...(reportsTo !== undefined && { reportsTo }),
+      ...(matter !== undefined && { matter }),
     },
     "connector",
     "his words through Tell Life to one agent"

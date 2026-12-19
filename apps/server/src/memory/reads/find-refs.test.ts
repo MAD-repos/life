@@ -378,6 +378,16 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
       now
     )
   ).rejects.toThrow("the link life:unit_0000000000ff opens nothing (no unit");
+  // An arrival has no ref: the refusal says what to write instead.
+  await expect(
+    submitOwnerRequest(
+      "planner",
+      ask("He reached [the post office](life:places:p1/arrived)."),
+      now
+    )
+  ).rejects.toThrow(
+    "a place or an arrival has none: name it and its time in words and link its matter"
+  );
   // A link inside code is not checked; a live one passes.
   const asked = await submitOwnerRequest(
     "planner",

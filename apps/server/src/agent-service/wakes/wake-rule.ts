@@ -18,6 +18,7 @@ import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   ASSIGNMENT_RESUMED,
   HIS_WORDS,
+  hasCurrentWait,
   isClosedSubject,
   isPendingOwnerStart,
   requestedWakeOf,
@@ -112,7 +113,7 @@ export function waitOf(input: unknown, now: number) {
  * How long an assignment's events must be quiet before they wake it, so a burst of messages, or his own reply in the
  * chat, is in before the agent drafts: the longest `settle_seconds` a filter of its wait names (an agent's ask for one
  * chatty person or matter), for the whole wait, shorter or longer than his default; else his `wakeSettleSeconds`.
- * `nextWakeOf` keeps its 10 minutes after the last turn (`EVENT_GAP`); at most 20 minutes, under agent health's
+ * `nextWakeOf` adds its gap after the last turn (`turnGapOf`); at most 20 minutes, under agent health's
  * not-listening alarm (`DEAF_AFTER`). Pure.
  */
 export const settleMsOf = (filters: readonly WaitFilter[], seconds: number) => {
@@ -323,7 +324,7 @@ const earliestDeadlineOf = (
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
- * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and 10 after its last turn) and its
+ * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and `turnGap` after its last turn) and its
  * deadline. Whether its agent's session runs another turn is the clock's to check.
  */
 export function nextWakeOf(
@@ -332,7 +333,8 @@ export function nextWakeOf(
   events: EventRow[],
   settleMs = DEFAULT_SETTLE_MS,
   isDirect: (e: EventRow) => boolean = () => false,
-  activation?: string
+  activation?: string,
+  turnGap = EVENT_GAP
 ): { at: number; cause: WakeCause } | null {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -378,12 +380,29 @@ export function nextWakeOf(
         newest + settleMs,
         at(first.received_at) + Math.max(EVENT_GAP, settleMs)
       ),
-      last?.ended_at ? at(last.ended_at) + EVENT_GAP : 0
+      last?.ended_at ? at(last.ended_at) + turnGap : 0
     ),
     cause: "event" as const,
   };
   return deadline === null || event.at < deadline.at ? event : deadline;
 }
+
+/**
+ * How long after its last turn `last` an event may wake `s`: `EVENT_GAP`, except after a turn woken at once (`AT_ONCE`, cause
+ * `answer`) or by its deadline while its explicit wait is current (`hasCurrentWait`): then the first event wakes it once
+ * settled, one extra event turn at most per such turn.
+ * An event after an event's turn, or its retry, always waits the gap, whatever its settle (SECURITY.md, "Agents").
+ */
+const turnGapOf = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  last: TurnRow | undefined
+): number =>
+  (last?.cause === "answer" || last?.cause === "deadline") &&
+  s.wait_is_default === 0 &&
+  hasCurrentWait(db, s)
+    ? 0
+    : EVENT_GAP;
 
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
 export type IsDirect = ReturnType<typeof readIsDirect>;
@@ -474,7 +493,8 @@ export function assignmentWakeOf(
           events,
           settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
           (e) => isDirect(s.matter_id, e.payload),
-          isHandedOver ? undefined : deadlineBoundaryOf(db, s, activation)
+          isHandedOver ? undefined : deadlineBoundaryOf(db, s, activation),
+          turnGapOf(db, s, turns[0])
         );
   if (!d || isClosedSubject(s)) {
     return null;

@@ -916,10 +916,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
-    "after": ["sha256:7cd2af57c7c762c2"],
+    "after": ["sha256:c076ca2e952cd228"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description). Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: the result of handed work arrives in the conversation that asked for it."
+    "ruling": "Native agent baseline and prompt simplification approved 17 Dec 2026. Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description). Owner 17 Dec 2026, \"go\" on P0 and P2 of plan/2026-12-17-ask-life-native-continuity.md: the result of handed work arrives in the conversation that asked for it. Owner, 19 Dec 2026: anti-nag removal (\"shouldn't that be left to the intelligence?\": his silence and a withdrawal are facts the agent weighs) and handoff to an existing Matter (`matter`)."
   },
   {
     "after": ["Unsend for everyone"],
@@ -980,10 +980,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
-    "after": ["sha256:4100ccc2b14b224b"],
+    "after": ["sha256:62445b36361b31d0"],
     "before": ["sha256:9c7d9410809f5ecf"],
     "key": "tool:read_agent_turn_context",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14). Owner, 19 Dec 2026: anti-nag removal (\"shouldn't that be left to the intelligence?\": his silence and a withdrawal are facts the agent weighs) and handoff to an existing Matter (`matter`)."
   },
   {
     "key": "tool:read_model_spending",

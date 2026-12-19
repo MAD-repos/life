@@ -2645,7 +2645,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v1 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [event-revision-asked](#event-revision-asked) | v3 | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
-| [owner-request-rules](#owner-request-rules) | v2 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
+| [owner-request-rules](#owner-request-rules) | v3 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | [owner-request-self-check](#owner-request-self-check) | v1 | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
 
 #### ask-access-page
@@ -2805,7 +2805,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 | | |
 |---|---|
-| File | [prompts/owner-request-rules.v2.md](../prompts/owner-request-rules.v2.md), v2 |
+| File | [prompts/owner-request-rules.v3.md](../prompts/owner-request-rules.v3.md), v3 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live Claude, Sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
@@ -2817,7 +2817,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 <details><summary>Full text</summary>
 
 ````md
-{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what {{owner}} decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends) and `edits`; `changed` ({{changes}}: re-asking an unanswered subject; on a matter, only after a source changed); `plan`, steps after {{owner}}'s yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when {{owner}} may pick several (`fetch("ask/options")`). Read `fetch("ask/<name>")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). {{owner}} can always answer in {{owner}}'s own words (`note`).
+{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what {{owner}} decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends) and `edits`; `changed` ({{changes}}: what changed since an earlier card on this subject); `plan`, steps after {{owner}}'s yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when {{owner}} may pick several (`fetch("ask/options")`). Read `fetch("ask/<name>")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). {{owner}} can always answer in {{owner}}'s own words (`note`).
 ````
 
 </details>

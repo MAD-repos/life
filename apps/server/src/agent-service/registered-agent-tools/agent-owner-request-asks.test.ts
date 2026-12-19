@@ -1,21 +1,28 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { setSettings, settings } from "../../core/settings";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
+import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { SOURCES } from "../../memory/units/sources";
+import { Correction } from "../../records/correction";
 import {
   endAssignment,
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
 import { firstTurnOf } from "../assignments/first-turns";
+import { readPacketRecords } from "../assignments/packet-records";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   advance,
@@ -29,8 +36,8 @@ import {
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
-// optional body; his instructions refuse a draft; the same subject is never asked twice unanswered
-// without a real change (on a matter: one of its sources; off one: `changed`).
+// optional body; his instructions refuse a draft; his Drop or take-over refuses the same subject until a source
+// changes; his silence and a withdrawal refuse nothing; the same card twice is a duplicate.
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -259,7 +266,7 @@ test("the first turn points at his standing instructions, never a mode", () => {
   expect(firstTurnOf(s)).not.toContain("mode here");
 });
 
-test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {
+test("his `no-drafts` refuses a draft to that person; a card its asker withdrew refuses nothing after it", async () => {
   const { agent, agentService } = setupWorker();
   const s = assignmentOf(
     agentService.db,
@@ -304,14 +311,11 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
     why: "made-up",
     withdraw: first.id,
   });
-  await expect(
-    withMatters(views, () => submitAgentRequest(agentService, s, card()))
-  ).rejects.toThrow("ask again only with `changed`");
-  await expect(
-    withMatters(views, () =>
-      submitAgentRequest(agentService, s, card({ changed: ["deadline"] }))
-    )
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  // A withdrawal is a fact, never his answer (the owner's ruling of 19 Dec 2026).
+  const again = await withMatters(views, () =>
+    submitAgentRequest(agentService, s, card())
+  );
+  expect(again.id).not.toBe(first.id);
   setSystemTime();
 });
 
@@ -354,6 +358,7 @@ async function depositMatter() {
     ...over,
   });
   return {
+    agentService,
     ask: (s: On, over?: Record<string, unknown>) =>
       withMatters(views, () => submitAgentRequest(agentService, s, card(over))),
     first: onKit("Test brief: the watch"),
@@ -369,25 +374,131 @@ async function depositMatter() {
   };
 }
 
-test("a matter whose card lapsed unanswered is asked again, by any agent, only once one of its sources changed: `changed` alone is not enough", async () => {
-  const { ask, first, found, newSource, second, withdraw } =
+// The owner's ruling of 19 Dec 2026 ("shouldn't that be left to the intelligence?"): his silence and a withdrawal are
+// facts its asker weighs from its context, never a refusal. A reminder he asked for reaches him, once.
+test("a requested reminder reaches him once on unchanged sources after a lapsed and a withdrawn card; its context shows both, and the same card twice is still refused", async () => {
+  const { agentService, ask, first, found, second, withdraw } =
     await depositMatter();
   using _found = found;
-  const asked = await ask(first);
-  expect(
-    agentQuestionsNow().find((d) => d.id === asked.id)?.sourceVersions
-  ).toEqual(expect.any(String));
+  const lapsed = await ask(first);
   advance(2 * DAY); // It lapses unanswered.
-  await expect(ask(second, { changed: ["deadline"] })).rejects.toThrow(
-    "none of its sources changed since"
-  );
-  // A redraft on his edit is his word, not a repeat.
-  const redraft = await ask(second, { changed: ["edit:words"] });
-  await withdraw(second, redraft.id);
-  newSource();
-  await expect(ask(second)).resolves.toMatchObject({ id: expect.any(String) });
-  expect(found).toHaveBeenCalled();
+  const withdrawn = await ask(second);
+  await withdraw(second, withdrawn.id);
+  // Nothing changed in its sources: the agent, not code, decides whether to ask; here it asks.
+  const reminder = await ask(second, { question: "Pay the deposit now?" });
+  // The same card again while it is open is a duplicate.
+  await expect(ask(second)).rejects.toThrow(`already asks ${reminder.id}`);
+  // His list on this matter: the lapsed card (still his to answer) and the reminder, once; the withdrawn one is gone.
+  expect(
+    agentQuestionsNow()
+      .filter(
+        (d) =>
+          d.subject === "obs_test_deposit" &&
+          d.state === "open" &&
+          d.supersededBy === undefined
+      )
+      .map((d) => d.id)
+  ).toEqual([lapsed.id, reminder.id]);
+  // What the agent sees at its next decision: each earlier card, when, what became of it and by whom.
+  const [earlier] = readPacketRecords(agentService.db, second).earlier;
+  expect(earlier).toContain(`"id":"${withdrawn.id}"`);
+  expect(earlier).toContain('"by":"its asker or Life","outcome":"withdrawn"');
+  expect(earlier).toContain(`"id":"${lapsed.id}"`);
+  expect(earlier).toContain("lapsed unanswered, still his to answer");
+  // A card he deleted is never shown again.
+  const saved = existsSync(CORRECTIONS) ? readFileSync(CORRECTIONS) : null;
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [withdrawn.id],
+        said: "a".repeat(16),
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const [after] = readPacketRecords(agentService.db, second).earlier;
+    expect(after).not.toContain(`"id":"${withdrawn.id}"`);
+    expect(after).toContain(`"id":"${lapsed.id}"`);
+  } finally {
+    if (saved === null) {
+      rmSync(CORRECTIONS, { force: true });
+    } else {
+      writeFileSync(CORRECTIONS, saved);
+    }
+  }
   setSystemTime();
+});
+
+test("a message he deletes takes every card resting on it out of the agents' context, one answered before it included", async () => {
+  const { agentService, ask, first, found, second } = await depositMatter();
+  using _found = found;
+  const wa = SOURCES.find((x) => x.name === "whatsapp");
+  if (!(wa && "read" in wa)) {
+    throw new Error("whatsapp source missing");
+  }
+  const saved = {
+    messageAt: wa.messageAt,
+    read: wa.read,
+    sources: settings().sources,
+  };
+  const ev = {
+    at: new Date(Date.now() - DAY).toISOString(),
+    chat: "chat-kit",
+    fromMe: false,
+    id: "dep_m1",
+    sender: "p-kit",
+    source: "whatsapp" as const,
+    text: "The deposit is 40 euros",
+  };
+  wa.messageAt = (id) =>
+    id === ev.id ? { first: ev.at, last: ev.at } : undefined;
+  wa.read = () => [ev];
+  setSettings({ sources: ["whatsapp"] });
+  const savedCorrections = existsSync(CORRECTIONS)
+    ? readFileSync(CORRECTIONS)
+    : null;
+  try {
+    const context = "[Kit's quote](life:msg:whatsapp|dep_m1)";
+    const answered = await ask(first, { context });
+    await answerSubmittedRequest(answered.id, ["go"]);
+    const open = await ask(second, {
+      context,
+      question: "Pay the deposit today?",
+    });
+    const request = {
+      refs: ["msg:whatsapp|dep_m1"],
+      said: "Delete Kit's message",
+    };
+    const noAddOns = { addOnShownDerivedOf: () => Promise.resolve([]) };
+    const preview = await deleteFromMemory(request, noAddOns);
+    if (!("confirm" in preview)) {
+      throw new Error("expected deletion preview");
+    }
+    await deleteFromMemory({ ...request, confirm: preview.confirm }, noAddOns);
+    expect(agentQuestionsNow().find((d) => d.id === open.id)?.state).toBe(
+      "withdrawn"
+    );
+    for (const s of [first, second]) {
+      const [earlier = ""] = readPacketRecords(agentService.db, s).earlier;
+      expect(earlier).not.toContain(answered.id);
+      expect(earlier).not.toContain(open.id);
+    }
+  } finally {
+    wa.messageAt = saved.messageAt;
+    wa.read = saved.read;
+    setSettings({ sources: saved.sources });
+    if (savedCorrections === null) {
+      rmSync(CORRECTIONS, { force: true });
+    } else {
+      writeFileSync(CORRECTIONS, savedCorrections);
+    }
+    setSystemTime();
+  }
 });
 
 test("a matter whose card he dropped is asked again, by another agent, only once one of its sources changed: neither his edit nor `changed` is enough", async () => {

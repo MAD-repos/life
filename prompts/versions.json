@@ -185,8 +185,8 @@
     "sha256": "93b0c08c16ba716f555137654bc8c24dee08321d14d7e06dc3a571f10a70e01c",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "owner-request-rules.v2.md": {
-    "sha256": "c77f77ad0a743e9c45021f301586ebb11785ef31a10f064dc478b2f3c6e73dda",
+  "owner-request-rules.v3.md": {
+    "sha256": "a8de9389db282bd137f016713ce329c4fd1fdbc1d5b394de12a248742836afeb",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live Claude, Sonnet)",
     "receipt": "prompts/rechecks/owner-request-rules.json"
   },

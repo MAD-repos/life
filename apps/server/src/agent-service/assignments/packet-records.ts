@@ -12,6 +12,13 @@ import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-as
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import {
+  isCut,
+  isGone,
+  isObservationDeleted,
+} from "../../memory/corrections/deletions";
+import { readObservationsForRefs } from "../../memory/index/memory-reads";
 import { instructionsNow } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -20,7 +27,16 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isPending } from "../../memory/owner-requests/draft-contest";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  askerStateOf,
+  isDroppedOf,
+  isHiddenByDeletion,
+  isTakenOverOf,
+  STEP_DELETED,
+} from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { lifeRefsOf } from "../../memory/refs/refs";
 import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -229,17 +245,116 @@ export async function resumedRecordOf(
   ].join("\n");
 }
 
+/** What became of card `d`, when and by whom, as its asker reads it now: a fact, never an answer it did not get. */
+const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
+  if (d.answer !== undefined) {
+    const outcome =
+      (isDroppedOf(d) && "dropped") ||
+      (isTakenOverOf(d) && "taken over") ||
+      "answered";
+    return { at: d.answer.at, by: "owner", options: d.answer.options, outcome };
+  }
+  const w = d.withdrawn;
+  if (w !== undefined) {
+    // A withdrawal by its asker and one by Life (a Stop, a finish, a merge, a deletion) are stored alike: its `why` tells.
+    const by =
+      (w.byOwner === true && "owner") ||
+      (w.answeredInChatAt !== undefined && "Life: he wrote in its chat") ||
+      (w.replacedBy !== undefined && `Life: replaced by ${w.replacedBy}`) ||
+      "its asker or Life";
+    return { at: w.at, by, outcome: "withdrawn", why: w.why };
+  }
+  return { outcome: "lapsed unanswered, still his to answer" };
+};
+
+/**
+ * The newest settled cards (5) of `s` or on its matter, whoever asked, with what became of each
+ * (`cardOutcomeOf`): his silence and a withdrawal are facts the agent weighs, never a refusal (the owner's ruling of
+ * 19 Dec 2026).
+ */
+const earlierCardsOf = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  all: SubmittedRequestForOwner[]
+): string[] => {
+  const matterNow = readMergedInto();
+  const owners = requestAssignmentsOf(db, all);
+  const now = clock();
+  const deleted = deletionsNow();
+  // What a card rests on, as a deletion's cascade reads it (`dependentsOf`): its step and the refs its links name.
+  const restsOn = (d: SubmittedRequestForOwner) => [
+    ...(d.subject === undefined ? [] : [d.subject]),
+    ...lifeRefsOf(d.context ?? ""),
+  ];
+  const hasDeletions =
+    deleted.refs.size + deleted.cuts.size + deleted.oldHashes.size > 0;
+  const goneFacts = new Set(
+    (hasDeletions ? readObservationsForRefs : () => [])({
+      ids: all.flatMap((d) => restsOn(d).filter((r) => r.startsWith("obs_"))),
+      sourceRefs: [],
+      unitIds: [],
+    }).flatMap((o) => (isObservationDeleted(o, deleted) ? [o.id] : []))
+  );
+  const lines = all
+    // A card he deleted, or one resting on what he deleted (a fact read from deleted words included), is never shown
+    // again, whatever became of it; so is one Life withdrew for that.
+    .filter(
+      (d) =>
+        !(
+          isHiddenByDeletion(deleted.refs, d) ||
+          d.withdrawn?.why === STEP_DELETED ||
+          restsOn(d).some(
+            (r) => isGone(r, deleted) || isCut(r, deleted) || goneFacts.has(r)
+          )
+        )
+    )
+    // Settled for its asker: answered, withdrawn or lapsed (the open ones are its pending requests).
+    .filter(
+      (d) =>
+        d.answer !== undefined ||
+        d.withdrawn !== undefined ||
+        askerStateOf(d, now) === "lapsed"
+    )
+    .filter((d) => {
+      const on = s.matter_id === null ? undefined : matterNow(s.matter_id);
+      return (
+        owners.get(d.id) === s.id ||
+        (on !== undefined &&
+          (d.subject === s.matter_id ||
+            (d.matter !== undefined && matterNow(d.matter) === on)))
+      );
+    })
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 5)
+    .map((d) =>
+      JSON.stringify({
+        asked: d.at,
+        asker: d.agent,
+        id: d.id,
+        question: d.question,
+        ...cardOutcomeOf(d),
+      })
+    );
+  return lines.length > 0
+    ? [
+        `Earlier cards on this work, newest first (facts to weigh, not answers):\n${asDataOf("earlier_cards", lines.join("\n"))}`,
+      ]
+    : [];
+};
+
 /** A packet's card-related records from one snapshot, owned here alongside their readers. */
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
   { turn }: { turn?: number } = {}
 ): {
+  earlier: string[];
   marks: string[];
   pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
   const cards = agentQuestionsNow();
   return {
+    earlier: earlierCardsOf(db, s, cards),
     marks: marksLinesOf(db, s, turn, cards),
     pending: pendingOwnerRequestsOf(db, s, cards),
   };

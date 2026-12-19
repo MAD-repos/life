@@ -228,25 +228,15 @@ export async function submitAgentRequest(
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
   const link = agentOf(db, id)?.link;
-  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his
-  // silence); or he dropped it, whoever asked (`isDroppedOf`).
-  const all = agentQuestionsNow();
-  const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
+  // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
+  // judge from its context, never a refusal.
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
-      all
-        .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
-        .filter(
-          (d) =>
-            d.state === "lapsed" ||
-            own.has(d.id) ||
-            isDroppedOf(d) ||
-            isTakenOverOf(d)
-        ),
+      agentQuestionsNow().filter((d) => isDroppedOf(d) || isTakenOverOf(d)),
       { matter, chat }
     );
-    if (problem) {
+    if (typeof problem === "string") {
       throw new Error(`Not done: ${problem}.`);
     }
     return { instructions, sourceVersions };

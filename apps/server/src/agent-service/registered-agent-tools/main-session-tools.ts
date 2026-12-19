@@ -37,6 +37,7 @@ export function mainSessionToolsOf(
       input: z.object({
         agent: RegisteredAgentChange.shape.agent.unwrap(),
         kind: z.enum([...HANDED_KINDS, "question"]).optional(),
+        matter: z.string().min(1).max(200).optional(),
         reports_to: z.string().min(1).max(200).optional(),
         said: z.string().min(1).max(8000),
         to: z.string().min(1).max(200).optional(),
@@ -44,14 +45,21 @@ export function mainSessionToolsOf(
       isData: true,
       name: "forward_owner_ask_to_agent",
       run: async (
-        { agent, kind, reports_to: reportsTo, said, to },
+        { agent, kind, matter, reports_to: reportsTo, said, to },
         _,
         turn,
         caller
       ) => {
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
-          return await askAgent(agentService, agent, words, turn?.id, to);
+          return await askAgent(
+            agentService,
+            agent,
+            words,
+            turn?.id,
+            to,
+            matter
+          );
         }
         const told = await forwardOwnerAskToAgent(
           agentService,
@@ -60,7 +68,8 @@ export function mainSessionToolsOf(
           turn?.id,
           to,
           kind,
-          reportsTo
+          reportsTo,
+          matter
         );
         if (!("error" in told)) {
           caller.acted({
@@ -72,11 +81,12 @@ export function mainSessionToolsOf(
         return told;
       },
       says: [
-        "Main only. Forward `said` to one active registered `agent` as `ask.told` (read via `read_forwarded_owner_ask`). Choose `kind` from redraft, reply, research, booking, lookup or other. For a question about its work use `question`. The reply returns as data within a minute or follows in the thread. Meanwhile `read_matter` or `read_assignment` can show progress.",
-        "Pass `to` only with a verified open assignment ID from a handoff or question result. `read_matter` and `read_registered_agents` omit assignment IDs. In requests-only mode omit `to` for distinct new work. Otherwise defaults to its own assignment, else the active one.",
-        "Deduplicated per ask and destination. `handed` means assigned, not done. Report unassigned work.",
+        "Main only. Forward `said` to one active registered `agent` as `ask.told` (read via `read_forwarded_owner_ask`). `kind`: redraft, reply, research, booking, lookup or other; `question` asks about its work: its reply comes as data within a minute, else in the thread. `read_assignment` shows progress.",
+        "On an existing matter pass its open `matter` id: the work goes to its assignment or a new one on it, never a second matter.",
+        "`to`: only a verified open assignment ID from a handoff or question result (other reads omit them). In requests-only mode omit `to` for distinct new work; else it goes to its own assignment, else the active one.",
+        "Deduplicated per ask and destination. `handed` is assigned, not done; report unassigned work.",
         "The receipt says what is `next` and where the `result` goes: never check back. When several make one answer, pass the answering assignment as `reports_to` on others and corrections.",
-        "An agent can wait for an event such as arrival (`stay.arrived`). `change_todo_item` reminds by date only.",
+        "An agent can wait for an event e.g. arrival (`stay.arrived`). `change_todo_item` reminds by date only.",
       ].join(" "),
     }),
     registeredAgentTool({

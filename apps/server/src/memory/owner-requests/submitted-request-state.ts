@@ -331,6 +331,9 @@ const withRequiredOptionsOf = (
       };
 };
 
+/** Why Life withdraws a card whose step or words he deleted, as its asker reads it (`withdrawRequestsForDeletedSources`). */
+export const STEP_DELETED = "he deleted what it rests on";
+
 /** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, or the step it rests on. */
 export const isHiddenByDeletion = (
   deleted: ReadonlySet<string>,

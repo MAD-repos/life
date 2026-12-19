@@ -8,6 +8,10 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  activeAssignmentOfMatter,
+  stoppedCarrierOf,
+} from "../../agent-service-reads/matter-wake-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { requestedWorkSince } from "../../core/settings";
@@ -15,6 +19,10 @@ import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/owner-requests/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
+import {
+  isClosingMatter,
+  isOpenMatter,
+} from "../../memory/matters/matter-events";
 import {
   readMatterById,
   readMergedInto,
@@ -74,14 +82,22 @@ const handoffOf = (
 // Ask Life's handed-work and assignment-read agent tool server helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
 
+/** Why `agent` takes no handoff (not active, or the main session itself), or nothing. */
+function notActiveOf({ db }: AgentService, agent: string) {
+  const a = agentOf(db, agent);
+  return a?.status !== "active" || a.role !== null
+    ? { error: `Not done: ${agent} is not an active agent of his.` }
+    : undefined;
+}
+
 /**
  * Where his words to agent `agent` go: `to` when given (one of its open assignments), else its own, else the one it
  * works on now; or why not (an agent not active, the main session itself, an assignment it does not hold open).
  */
 function placeOf(agentService: AgentService, agent: string, to?: string) {
-  const a = agentOf(agentService.db, agent);
-  if (a?.status !== "active" || a.role !== null) {
-    return { error: `Not done: ${agent} is not an active agent of his.` };
+  const refused = notActiveOf(agentService, agent);
+  if (refused) {
+    return refused;
   }
   const open = openAssignmentsOf(agentService.db, agent);
   if (to && !open.some((s) => s.id === to)) {
@@ -92,6 +108,49 @@ function placeOf(agentService: AgentService, agent: string, to?: string) {
     ownAssignmentOf(agentService.db, agent) ??
     open[0]?.id ?? { error: `Not done: ${agent} holds no open assignment.` }
   );
+}
+
+/**
+ * Where his words on matter `matter` (open or closing) go for `agent`, read only: `held`, the matter's open assignment
+ * (`to`, when given, must be it), or none when one is to be opened on it; or why not (an unknown, closed or merged
+ * matter, or one another agent, stopped or not, carries).
+ */
+function matterWorkPlaceOf(
+  { db }: AgentService,
+  agent: string,
+  matter: string,
+  to?: string
+): { held: string | undefined } | { error: string } {
+  const m = readMatterById(matter);
+  const into = readMergedInto()(matter);
+  if (into !== matter) {
+    return {
+      error: `Not done: ${matter} was merged into ${into}: pass \`matter\` ${into}.`,
+    };
+  }
+  if (!(m && (isOpenMatter(m) || isClosingMatter(m)))) {
+    return {
+      error: `Not done: ${matter} is not an open matter. Check the id with \`read_matters\`, or omit \`matter\`.`,
+    };
+  }
+  const stopped = stoppedCarrierOf(db, matter);
+  if (stopped !== undefined) {
+    return {
+      error: `Not done: ${matter} is carried by stopped agent ${stopped}: resume it, or hand the matter over (\`change_registered_agent\`), first.`,
+    };
+  }
+  const held = activeAssignmentOfMatter(db, matter);
+  if (held && held.agent_id !== agent) {
+    return {
+      error: `Not done: ${matter} is carried by agent ${held.agent_id}: hand it to that agent.`,
+    };
+  }
+  if (to !== undefined && to !== held?.id) {
+    return {
+      error: `Not done: ${to} is not ${matter}'s open assignment: omit \`to\`.`,
+    };
+  }
+  return { held: held?.id };
 }
 
 /**
@@ -111,9 +170,32 @@ export async function forwardOwnerAskToAgent(
   turn: number | undefined,
   to?: string,
   kind: HandedKind = "other",
-  reportsTo?: string
+  reportsTo?: string,
+  matter?: string
 ) {
   const { db } = agentService;
+  const answering =
+    reportsTo === undefined ? undefined : assignmentOf(db, reportsTo);
+  if (
+    answering === null ||
+    (answering !== undefined && answering.closed_at !== null)
+  ) {
+    return {
+      error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
+    };
+  }
+  if (matter !== undefined) {
+    const on =
+      notActiveOf(agentService, agent) ??
+      matterWorkPlaceOf(agentService, agent, matter, to);
+    if ("error" in on) {
+      return on;
+    }
+    // Everything checked: only now is work opened on the matter.
+    to =
+      on.held ??
+      openAssignment(agentService, agent, { matter, openedBy: "owner" });
+  }
   const place = placeOf(agentService, agent, to);
   if (typeof place !== "string") {
     return place;
@@ -123,12 +205,7 @@ export async function forwardOwnerAskToAgent(
     place,
     to,
   });
-  if (
-    reportsTo !== undefined &&
-    (reportsTo === destination ||
-      !assignmentOf(db, reportsTo) ||
-      assignmentOf(db, reportsTo)?.closed_at)
-  ) {
+  if (reportsTo !== undefined && reportsTo === destination) {
     return {
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
@@ -138,6 +215,7 @@ export async function forwardOwnerAskToAgent(
       entryOfTurn(agentService, turn) === undefined
         ? undefined
         : (hisWordsEntryOf(agentService, turn, said) ?? undefined),
+    matter,
     ref,
     reportsTo,
   });
@@ -179,13 +257,20 @@ function handOn(
   kind: HandedKind,
   {
     entry,
+    matter,
     ref,
     reportsTo,
-  }: { entry: number | undefined; ref: string; reportsTo?: string }
+  }: {
+    entry: number | undefined;
+    matter?: string;
+    ref: string;
+    reportsTo?: string;
+  }
 ) {
   return tellAssignment(agentService, place, said, {
     entry,
     kind,
+    matter,
     ref,
     reportsTo,
   });
@@ -202,8 +287,23 @@ export async function askAgent(
   agent: string,
   said: string,
   turn: number | undefined,
-  to?: string
+  to?: string,
+  matter?: string
 ) {
+  if (matter !== undefined) {
+    const on =
+      notActiveOf(agentService, agent) ??
+      matterWorkPlaceOf(agentService, agent, matter, to);
+    if ("error" in on) {
+      return on;
+    }
+    if (on.held === undefined) {
+      return {
+        error: `Not done: no work on ${matter} to ask about: hand it the work instead (omit \`kind: question\`).`,
+      };
+    }
+    to = on.held;
+  }
   const place = placeOf(agentService, agent, to);
   if (typeof place !== "string") {
     return place;

@@ -15,19 +15,26 @@ export function activeAssignmentOfMatter(
   return canonicalAssignmentOf(db, matterNow(matterId), matterNow);
 }
 
+/** The stopped agent holding an open paused assignment on `canonical`, if any. */
+export const stoppedCarrierOf = (
+  db: Database,
+  canonical: string,
+  matterNow: (id: string) => string = readMergedInto()
+): string | undefined =>
+  db
+    .query<{ agent_id: string; matter_id: string }, []>(
+      `select s.agent_id, s.matter_id from assignment s join agent a on a.id = s.agent_id
+       where s.closed_at is null and a.status = 'stopped' and s.matter_id is not null`
+    )
+    .all()
+    .find((s) => matterNow(s.matter_id) === canonical)?.agent_id;
+
 /** Whether a stopped agent currently holds an open paused assignment on `canonical`. */
 export const isMatterPausedOnStoppedAgent = (
   db: Database,
   canonical: string,
   matterNow: (id: string) => string = readMergedInto()
-): boolean =>
-  db
-    .query<{ matter_id: string }, []>(
-      `select s.matter_id from assignment s join agent a on a.id = s.agent_id
-       where s.closed_at is null and a.status = 'stopped' and s.matter_id is not null`
-    )
-    .all()
-    .some((s) => matterNow(s.matter_id) === canonical);
+): boolean => stoppedCarrierOf(db, canonical, matterNow) !== undefined;
 
 /** The carrying assignment: owner-started before agent service, direct before alias, then oldest; active agents only. */
 export function canonicalAssignmentOf(
