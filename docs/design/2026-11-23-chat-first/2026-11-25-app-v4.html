@@ -601,7 +601,7 @@ function previewHTML(id){return '<div class="fr pvc'+(isInert(id)?' settled':'')
 function heroLine(id){var m=M[id];return m.done?'<span class="okt">Done</span> · '+m.ended:lineHTML(id);}
 /* a chat is the library's DraftBlock: its head, the messages that matter, the rest one quiet count, then the draft */
 var CHANNEL={wa:'whatsapp',im:'imessage'};
-function chatHTML(c,file,why){return L.DraftBlock({to:c.name,channel:CHANNEL[c.app||'wa']||c.app,why:why,recent:c.items.map(function(it){return it.u?{unrelated:it.u}:{text:it.t,at:it.at,sender:{ref:it.me?'me':c.name}};}),text:c.draft,file:file});}
+function chatHTML(c,file,why){return L.DraftView({to:c.name,channel:CHANNEL[c.app||'wa']||c.app,why:why,recent:c.items.map(function(it){return it.u?{unrelated:it.u}:{text:it.t,at:it.at,sender:{ref:it.me?'me':c.name}};}),text:c.draft,file:file});}
 /* the library's markup with App v4's hooks: f(element, i) on each match of sel */
 function hook(html,sel,f){var t=document.createElement('template');t.innerHTML=html;t.content.querySelectorAll(sel).forEach(f);var d=document.createElement('div');d.appendChild(t.content);return d.innerHTML;}
 function bodyHTML(id){var m=M[id];

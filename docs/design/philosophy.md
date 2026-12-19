@@ -727,7 +727,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `waiting-count` | superseded by `settings-from-the-read` | 3A · The round number opens the list locally. The broken connection mark opens connection. | [The count][into-chat] |
 | `settings-turn` | superseded by `settings-from-the-read` | 4A · The settings command opens the live settings block with every default group. | [Settings][into-chat] |
 | `tell-life-join` | superseded by `persistent-input-and-zoom-blur` | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
-| `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/LifeUI/DraftBlock.js) |
+| `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/LifeUI/DraftView.js) |
 | `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
 | `destination-words` | approved | A destination word names the maps app: a place offers a chip for each one the phone has, "Apple Maps", "Google Maps" or both (8 Dec 2026). | [Place tile](system/DesignSystem/PlaceBlock.js) |
 | `permission-reason` | superseded by `inline-setup-card` | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
