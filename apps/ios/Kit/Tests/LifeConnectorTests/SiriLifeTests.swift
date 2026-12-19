@@ -149,6 +149,8 @@ struct SiriLifeTests {
         life.toldAnswer = { throw MCPError.timedOut }
         #expect(try await SiriLife(api: life).remember("A thing", confirm: yes) == SiriLife.unsure)
         #expect(life.told.withLock { $0 }.count == 1)
+        life.toldAnswer = { "not Life's reply" }
+        #expect(try await SiriLife(api: life).remind(ferns(), confirm: yes) == SiriLife.unsure)
         life.toldAnswer = { throw MCPError.refused("To-do list is off.") }
         #expect(try await SiriLife(api: life).remind(ferns(), confirm: yes) == "To-do list is off.")
     }
