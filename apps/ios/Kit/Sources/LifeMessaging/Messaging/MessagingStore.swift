@@ -500,7 +500,7 @@ public final class MessagingStore {
             guard !Task.isCancelled else { return }
             let news: ChatChangedPoll
             do { news = try answer.get() } catch {
-                if case .refused = error {
+                if MCPError.of(error).isRefusal {
                     self.cursor = nil
                     await list.refresh(isWhole: true)
                 }

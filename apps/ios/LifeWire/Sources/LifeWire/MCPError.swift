@@ -65,6 +65,14 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
+    /// Whether Life said no (any refusal, its arguments' included): what it refused is final, nothing ran.
+    public var isRefusal: Bool {
+        switch self {
+        case .refused, .invalidArguments: true
+        default: false
+        }
+    }
+
     /// Whether this error is a transient connection drop worth retrying (`LifeActions`, `NotificationService`).
     public var isTransient: Bool { self == .unreachable || self == .streamDropped }
 

@@ -663,7 +663,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             isRevisable = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRevisable) } ?? false
             isRecipientGuessed =
                 Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRecipientGuessed) } ?? false
-            isPayment = try c.decodeIfPresent(Bool.self, forKey: .isPayment) ?? false
+            isPayment = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isPayment) } ?? false
         }
 
         /// A value this build can't read is none.

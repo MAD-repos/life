@@ -432,7 +432,7 @@ public final class ChatPageStore {
                     try await api.readMessagingChatPage(target, before: nil, after: resume, around: nil, limit: nil)
                 }), mine == opening, later == nil, !pages.isEmpty
         else { return }
-        if resume != nil, case .failure(.refused) = answer {
+        if resume != nil, case .failure(let error) = answer, error.isRefusal {
             self.resume = nil
             await readNewest()
             return

@@ -252,6 +252,36 @@ test("a batch or later line keeps its times and home; a batch naming none is one
       text: "Quand je rentre",
     }).effect
   ).toEqual({ about: "all", home: true, kind: "later" });
+  // An edit restating the effect without timing keeps the line's own; one naming timing replaces it whole.
+  const twice = appendOwnerInstruction({
+    ...base,
+    effect: "batch",
+    text: "Twice a day",
+    times: ["08:00", "17:30"],
+  });
+  expect(
+    appendOwnerInstruction({
+      ...base,
+      effect: "batch",
+      replaces: twice.id,
+      text: "Twice a day, on everything",
+    }).effect?.times
+  ).toEqual(["08:00", "17:30"]);
+  const home = appendOwnerInstruction({
+    ...base,
+    effect: "later",
+    home: true,
+    text: "When I'm home",
+  });
+  expect(
+    appendOwnerInstruction({
+      ...base,
+      effect: "later",
+      replaces: home.id,
+      text: "Tonight instead",
+      times: ["20:00"],
+    }).effect
+  ).toEqual({ about: "all", kind: "later", times: ["20:00"] });
   expect(() =>
     appendOwnerInstruction({
       ...base,

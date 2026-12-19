@@ -31,7 +31,7 @@ extension OwnerRequestNotification {
             case .unreachable, .offline: return .unreachable
             // A refusal (`edited_since_notified`: he edited the card since its notification) is a failure with Life's
             // words, never "not found": the tap still opens the card, and nothing is answered.
-            case .refused(let why): return .failed(why)
+            case .refused(let why), .invalidArguments(let why): return .failed(why)
             default: return .failed(MCPError.of(error).readReason)
             }
         }
