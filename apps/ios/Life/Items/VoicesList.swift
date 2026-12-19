@@ -136,10 +136,9 @@ struct VoicesList: View {
                 if isFetching {
                     Spinner(size: .small)
                 } else if hasFailed {
-                    Image(systemName: "exclamationmark").font(.lineStrong).accessibilityHidden(true)
+                    Glyph(.alert, size: 18)
                 } else {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong)
-                        .accessibilityHidden(true)
+                    Glyph(isPlaying ? .pause : .play, size: 18)
                 }
             }
             .foregroundStyle(hasFailed ? Palette.flag : Palette.fg)
