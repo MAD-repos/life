@@ -69,7 +69,7 @@ const verdict = (
     ...(more.effect ? { effect: more.effect } : {}),
   }).verdict;
 
-test("a failed call lets the card through; a good moment delivers", () => {
+test("no push asked lets the card through; a good moment delivers", () => {
   expect(verdict(null)).toBe("deliver");
   expect(verdict({})).toBe("deliver");
 });
@@ -245,7 +245,7 @@ test("his quiet beats the model's urgency: held, unless the deadline is within 3
   expect(verdict(urgent)).toBe("deliver");
 });
 
-test("a failed call still keeps his quiet, his batch moment and a bad moment; only with none does it fail open", () => {
+test("no push asked still keeps his quiet, his batch moment and a bad moment", () => {
   expect(verdict(null, { effect: "quiet" })).toBe("hold");
   expect(verdict(null, { batchAt: now.getTime() + 2 * HOUR })).toBe("hold");
   expect(
@@ -256,7 +256,7 @@ test("a failed call still keeps his quiet, his batch moment and a bad moment; on
       readings: null,
       wasSentBack: false,
     })
-  ).toMatchObject({ rules: ["failed", "bad moment"], until: at(1) });
+  ).toMatchObject({ rules: ["no push asked", "bad moment"], until: at(1) });
   expect(verdict(null, { effect: "interrupt" })).toBe("deliver");
   expect(verdict(null, { deadline: at(2), effect: "quiet" })).toBe("deliver");
 });
@@ -369,7 +369,7 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
 
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-test("a failing gate never keeps a card from him nor pushes it: a failed call delivers it with no push, and so does a card whose gating throws", async () => {
+test("a failing gate never keeps a card from him nor pushes it: a card with no push asked is delivered with no push, and so is a card whose gating throws", async () => {
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
@@ -416,7 +416,50 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
   );
   expect(lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])).toEqual([
     [a.id, { silent: true, state: "delivered" }, ["gate failed"]],
-    [b.id, { silent: true, state: "delivered" }, ["failed: no push"]],
+    [b.id, { silent: true, state: "delivered" }, ["no push asked"]],
+  ]);
+});
+
+test("the asker's push decides how a card far from its deadline is told: now and good_moment push, none and unset land with no push, never logged as failed", async () => {
+  const agentService = {
+    db: openAgentServiceStore(
+      join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
+    ),
+    runtimes: {},
+  };
+  // Regression (audit 2026-12-19 #4): with no way to say how much a card matters, every card due beyond 12 hours
+  // arrived silently, logged `failed: no push`.
+  const pushes = ["now", "good_moment", "none", undefined] as const;
+  const cards = await Promise.all(
+    pushes.map((push, n) =>
+      submitOwnerRequest("agent_service", {
+        agent: "agt_0123456789ab",
+        ask: `Pay the bill ${n}`,
+        context: "A made-up bill due in two days.",
+        deadline: iso(clock().getTime() + 48 * HOUR),
+        options: [
+          { id: "pay", label: "Pay it" },
+          { id: "later", label: "Not yet" },
+        ],
+        question: `Pay this bill now, ${n}?`,
+        ...(push ? { push } : {}),
+        recommended: "pay",
+        title: `Pay the bill ${n}`,
+      })
+    )
+  );
+  await checkPendingOwnerRequests(agentService);
+  const byId = new Map(agentQuestionsNow().map((d) => [d.id, d] as const));
+  expect(
+    cards.map((c) => {
+      const d = byId.get(c.id);
+      return d && [deliveryOf(d), d.delivered?.rules];
+    })
+  ).toEqual([
+    [{ state: "delivered" }, ["urgent"]],
+    [{ state: "delivered" }, ["good moment"]],
+    [{ silent: true, state: "delivered" }, ["low importance: no push"]],
+    [{ silent: true, state: "delivered" }, ["no push asked"]],
   ]);
 });
 

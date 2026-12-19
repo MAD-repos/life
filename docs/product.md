@@ -244,6 +244,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
+- An agent's card buzzes as its asker asked (`push`): `now` at once, `good_moment` once he is free (not in a meeting,
+  a Focus or asleep, outside his `quiet` and `batch` times), `none` never, landing in his inbox only. A card asking
+  nothing buzzes only within 12 hours of its deadline. His "interrupt" on it always buzzes it; a sensitive subject never does.
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

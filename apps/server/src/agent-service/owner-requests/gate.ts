@@ -45,8 +45,8 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 
 // Deterministic delivery gate on every agent's card (retiring the routine second-model `agent-service-gate` judge):
 // applies payment-evidence validation, his instructions (`interrupt`, `quiet`, `batch`), his current moment
-// (`ownerMomentNow`), his reply hour, and any explicit urgency/sensitivity carried by the proposing turn.
-// Missing or sensitive judgments default to silent delivery (never fail-open push).
+// (`ownerMomentNow`), his reply hour, and the asker's `push` on the card (else a deadline within 12 hours).
+// A card with no push asked, or on a sensitive subject, is delivered with no push (never a fail-open push).
 
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
@@ -96,7 +96,7 @@ export interface GateFacts {
   /** He marked its matter not useful (his bad mark on one of its cards). */
   isNotUseful?: boolean;
   now: Date;
-  /** Null: the call failed or was late: only his instructions and a bad moment hold it, else it goes through. */
+  /** Null: no push asked (`readingsOf`): only his instructions and a bad moment hold it, else it goes through with no push. */
   readings: GateReadings | null;
   /** A draft's: the next of his usual reply hours in its chat (`replyAtOf`), when he answers it in batches. */
   replyAt?: number;
@@ -112,9 +112,9 @@ const WEAK_NOTE =
  * once per piece of work; after it a sensitive card is delivered with no push. His `interrupt` delivers. A weakly
  * supported card, one of low importance, or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
  * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
- * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). A failed call (no
+ * within 12 hours, or not a good moment (or not one he can act in, and Life's app not open). No push asked (no
  * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
- * (never a fail-open push; his `interrupt` still pushes). A hold lasts
+ * (his `interrupt` still pushes). A hold lasts
  * 12 hours at most (or to the batch moment), never into the 3 hours before the deadline; one that would end now delivers,
  * with no push while a bad moment lasts.
  */
@@ -135,16 +135,16 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
   if (wanted.length === 0) {
     return r
       ? { rules: ["good moment"], verdict: "deliver" }
-      : { rules: ["failed: no push"], silent: true, verdict: "deliver" };
+      : { rules: ["no push asked"], silent: true, verdict: "deliver" };
   }
   // 12 hours at most, or to his next batch moment when one holds on it.
   const cap = Math.max((f.askedAt ?? now) + MAX_HOLD, f.batchAt ?? 0);
   const until = Math.min(Math.max(...wanted.map((w) => w.at)), cap, latest);
-  const rules = [...(r ? [] : ["failed"]), ...wanted.map((w) => w.rule)];
+  const rules = [...(r ? [] : ["no push asked"]), ...wanted.map((w) => w.rule)];
   if (until > now) {
     return { rules, until: iso(until), verdict: "hold" };
   }
-  // Past its longest hold or near its deadline: delivered, with no push while a bad moment lasts (or the call failed).
+  // Past its longest hold or near its deadline: delivered, with no push while a bad moment lasts (or none was asked).
   const isBad = wanted.some((w) => w.rule === "bad moment");
   return {
     rules: [...rules, until === latest ? "deadline near" : "longest hold"],
@@ -474,10 +474,21 @@ const didSendBackInvalidPaymentCard = async (
   return true;
 };
 
-const resolveGateReadings = (
+/** What the asker's `push` reads as: `none` is low importance (delivered with no push), `now` urgent. */
+const PUSH_READINGS = {
+  good_moment: { importance: "normal", urgency: "normal" },
+  none: { importance: "low", urgency: "normal" },
+  now: { importance: "high", urgency: "high" },
+} as const;
+
+/**
+ * A card's readings: those stored at its hold, read against the moment now; else its `push`'s; none on a sensitive
+ * subject or with no push.
+ */
+const readingsOf = (
   storedReadings: GateReadings | undefined,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
-  isUrgent: boolean,
+  push: SubmittedRequestForOwner["push"],
   isSensitive: boolean
 ): GateReadings | null => {
   if (storedReadings) {
@@ -488,24 +499,23 @@ const resolveGateReadings = (
       sensitive: storedReadings.sensitive || isSensitive,
     };
   }
-  if (isUrgent && !isSensitive) {
-    return {
-      canActNow: true,
-      evidence: "strong",
-      goodMoment: moment.badUntil === undefined,
-      importance: "high",
-      sendBack: null,
-      sensitive: false,
-      urgency: "high",
-    };
+  if (push === undefined || isSensitive) {
+    return null;
   }
-  return null;
+  return {
+    canActNow: true,
+    evidence: "strong",
+    goodMoment: moment.badUntil === undefined,
+    sendBack: null,
+    sensitive: false,
+    ...PUSH_READINGS[push],
+  };
 };
 
 /**
  * Deterministic gate on one pending card `d` (no routine second-model judge): validates payment evidence, delivers
  * follow-ups directly, applies instructions (`interrupt`, `quiet`, `batch`), bad moment, and reply-hour holds, and
- * defaults to silent delivery whenever urgency is absent or content is sensitive.
+ * delivers with no push when no push was asked or the subject is sensitive.
  */
 async function gateCard(
   d: SubmittedRequestForOwner,
@@ -533,12 +543,12 @@ async function gateCard(
   });
   const isReadAgain = d.delivered?.verdict === "hold";
   const isSensitive = instructions.some((i) => i.effect.kind === "sensitive");
-  const isUrgent = Date.parse(d.deadline) - now.getTime() <= MAX_HOLD;
-  const storedReadings = GateReadings.safeParse(d.delivered?.readings).data;
-  const readings = resolveGateReadings(
-    storedReadings,
+  const isDueSoon = Date.parse(d.deadline) - now.getTime() <= MAX_HOLD;
+  const readings = readingsOf(
+    GateReadings.safeParse(d.delivered?.readings).data,
     moment,
-    isUrgent,
+    // None asked: a card due within 12 hours pushes now.
+    d.push ?? (isDueSoon ? "now" : undefined),
     isSensitive
   );
   const wasSentBack = sentBackKeys.has(sentBackKeyOf(d, assignment));

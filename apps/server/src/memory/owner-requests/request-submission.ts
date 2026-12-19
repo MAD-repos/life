@@ -173,6 +173,13 @@ export const Ask = z
     options: z.array(Option).min(2).max(4),
     /** What happens after his yes, its steps in order (`fetch("ask/plan")`), on any card. */
     plan: z.array(PlanStep).min(1).max(12).optional(),
+    /** The asker's call on telling him (`gate.ts`): `now` pushes at once, `good_moment` when his moment allows, `none` lands in his inbox with no push. Unset: pushed only when due within 12 hours. His `interrupt`, `quiet`, `batch` and a bad moment still decide. */
+    push: z
+      .enum(["now", "good_moment", "none"])
+      .optional()
+      .describe(
+        "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: pushed only when due within 12 h. His interrupt, quiet, batch and a bad moment still decide."
+      ),
     question: oneLine(120),
     /** The id of the option Life recommends, drawn full width; required of a new card. */
     recommended: z.string().min(1).max(40).optional(),
