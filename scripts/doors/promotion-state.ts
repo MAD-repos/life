@@ -99,6 +99,11 @@ interface PromotionState extends HostedRun {
   lastStart?: number;
   note?: string;
   phase: Phase;
+  /**
+   * A repaired batch's own snapshot: the main commit its picked candidate is built on (C, before its fixes). Each round
+   * rebuilds the picks from it; `candidate` keeps the patched commit, persisted because commit-tree is not repeatable.
+   */
+  pinned?: string;
   /** Exact main snapshot awaiting version selection and approval after a repair. */
   recheck?: string;
   repair?: Repair;

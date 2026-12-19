@@ -37,7 +37,10 @@ promoter verified in full (see [Promotion](#promotion)); a public release is cut
 main snapshot. It runs production's own promoter (`scripts/doors/promotion.ts`) from a clean production checkout, one
 persisted step at a time, at most one batch every 30 minutes while main has unverified work:
 
-1. Folds any commit production has that main lacks (an emergency PR to production) into main as a two-parent merge.
+1. Folds any commit production has that main lacks into main as a two-parent commit. An emergency PR to production
+   folds by Git's own merge. When every such commit is a repaired batch's pick (a `Picked-from-main` trailer naming a
+   main commit), the fold keeps main's tree as is: main already holds those changes, and a merge of overlapping rounds
+   could conflict. The pre-push hook admits exactly these two shapes.
 2. Pins production P and main C. Lists commits no door admitted; they are verified like any other.
 3. If P..C changes the verifier (workflows, gates, hooks, doors, release, packaging, tools, `package.json`), waits for an
    independent reviewer's approval. If the promoter already verified a receipt for a first-parent ancestor A against
@@ -54,7 +57,8 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    run's workflow, event, branch, commit, repository and every job. A runner fault reruns the missing jobs once.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C. Private and live steps always run.
-6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. The
+6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
+   must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
    and accept only an evidence file in the promoter's own directory. That catches mistakes, not a bypass: the owner never pushes code, and every
    agent pushes with his credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
@@ -62,7 +66,8 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    emergency fix moved production, the candidate is dropped so the next batch folds and verifies afresh.
 
 **Versions.** Every promotion is the next patch: the promoter tags the promoted commit `vX.Y.Z` (one patch past the
-newest version tag), and every step re-tags an untagged promoted tip, so a lost tag request lands next time; a hotfix
+newest version tag), and every step re-tags an untagged promoted tip, so a lost tag request lands next time. A
+repaired batch's tag names its picked commit S, which joins main's history through the fold; a hotfix
 pushed past the promoter gets no version. A tag
 never moves. The hosted run title keeps the version proposed at dispatch. If a public release takes a newer
 minor version during the run, the promoter tags the next patch of that minor when it publishes. The tag and
@@ -92,7 +97,7 @@ as a repair.
 3. **Claim.** The coordinator first runs `tools/promote.sh claim <batch> <thread>`. A duplicate is refused. A launch
    that fails, never claims within 20 minutes, or claims and then stays silent for 6 hours is relaunched, three
    launches at most.
-4. **Repair.** It reproduces each failure on main, groups them by root cause (one repair per cause) and writes a scope
+4. **Repair.** It reproduces each failure on the batch's pinned snapshot, groups them by root cause (one repair per cause) and writes a scope
    map: each cause's worker owns its files, and a shared file has one owner. It starts every cause at once, at most
    eight isolated workers routed through the model router by tier (mechanical, real debugging, genuinely hard).
    Mechanical fixes land on their own proof, unreviewed: the recheck proves them. The coordinator checks any fix
@@ -100,16 +105,23 @@ as a repair.
    later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
    workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.
-5. **Recheck.** Report all main commits needed for this batch, including fixes others landed. Track unrelated
-   failures separately. The same step that accepts the fixes pins the earliest first-parent main snapshot containing
-   them all. Intervening changes come along. Later landings wait for the next batch. A restart keeps that snapshot.
-   The promoter immediately requests any required approval for that exact commit or starts its full hosted run.
-   An emergency fix keeps the coordinator and attempt counts intact. The recheck includes the first fold
-   containing both production and the fixes. Identical trees need no batch and keep the usual interval.
+5. **Recheck.** The coordinator reports every main commit that fixes a cause of this batch, including fixes others
+   landed, and tracks unrelated failures separately. Each fix lands on main as its own commit that applies to the
+   pinned snapshot, with no helper main gained since. The step that accepts the fixes rebuilds the recheck from the
+   batch's pinned snapshot C (state `pinned`): each fix not already in C is picked onto it in main's first-parent
+   order (`git merge-tree --write-tree --merge-base`, then `commit-tree` with the fix's message and a
+   `Picked-from-main: <sha>` trailer), and a fix whose parent is the commit so far is taken as is. Main's other
+   landings, broken or not, wait for the next batch. The patched commit S is persisted as the candidate, so a restart
+   keeps it. The promoter pushes S to its `promote/v<version>` branch before the run, then requests any required
+   approval or starts the full hosted run; an approval of C narrows the review to C..S. A pick that conflicts, a fix
+   that is a merge or off main's first-parent line, or production moving since the pin (an emergency fix) takes the
+   earlier path for that round instead: the earliest first-parent main snapshot holding all fixes, or the first fold
+   holding production too. Intervening changes then come along. An emergency fix keeps the coordinator and attempt
+   counts intact. Identical trees need no batch and keep the usual interval.
 
 Attempts are counted per cause. A cause reported unfixed, a fix that never reached main, or a fixed cause that recurs
 counts as a failed attempt on that cause. Unrelated failures from later work are new causes. Two failed attempts on
-one cause, or four rounds on one batch, escalate to the owner by mail with the evidence. Automated repair then stops until `tools/promote.sh resume promotion`. Repairs never weaken a check, drop a
+one cause, or eight rounds on one batch (a safety cap), escalate to the owner by mail with the evidence. Automated repair then stops until `tools/promote.sh resume promotion`. Repairs never weaken a check, drop a
 regression case or change intended behavior. `tools/promote.sh pause promotion|admissions` stops promotion or new main
 PR admissions independently. `tools/promote.sh status` shows the batch.
 
