@@ -2,6 +2,7 @@
   "agents": [
     {
       "amber": [],
+      "branch": "fix-the-gate",
       "doing": null,
       "eta": null,
       "health": {
@@ -52,6 +53,7 @@
     },
     {
       "amber": [],
+      "branch": null,
       "doing": null,
       "eta": null,
       "health": {
@@ -198,5 +200,5 @@
     "why": ["No main session: Ask Life can't answer."]
   },
   "helper": "running",
-  "version": "dc92c5704cf7ae3b"
+  "version": "96078a65a2ecf5ab"
 }

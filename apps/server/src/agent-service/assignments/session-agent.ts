@@ -1,5 +1,6 @@
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { agentSelectionOf } from "../../agent-service-reads/agent-service-read";
+import { withReasoningOf } from "../../agent-service-reads/agent-choices";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { sliceWellFormedOf } from "../../core/clip-words";
@@ -96,6 +97,9 @@ export function readAssignmentMatterTitle(
   }
 }
 
+/** The reasoning the main and Siri sessions run at when nothing he set names one (`withReasoningOf`). */
+const QUICK_REASONING = "low";
+
 /** Turn `start.turnId`'s credential, refused unless it is this agent's on this assignment; none outside a turn. */
 const turnGrantOf = (
   db: AgentService["db"],
@@ -151,8 +155,11 @@ export function sessionAgentFor(
   a: AgentRow,
   start: SessionStart = { session: a.session }
 ): SessionAgent {
-  const selection = agentSelectionOf(a);
-  const effort = selection.options?.find((o) => typeof o.value === "string");
+  const own = agentSelectionOf(a);
+  const isQuick = a.role === "main" || a.role === "siri";
+  // The main and Siri sessions stay quick: `low` reasoning when nothing he set names one and T3 offers it.
+  const selection = isQuick ? withReasoningOf(own, QUICK_REASONING) : own;
+  const effort = own.options?.find((o) => typeof o.value === "string");
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&
@@ -162,7 +169,13 @@ export function sessionAgentFor(
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
   return {
-    effort: typeof effort?.value === "string" ? effort.value : null,
+    // The runtime's seam until it takes `selection` alone: the same quick default, whatever T3 last listed.
+    effort:
+      typeof effort?.value === "string"
+        ? effort.value
+        : isQuick
+          ? QUICK_REASONING
+          : null,
     model: selection.model,
     selection,
     ...(a.role === "main"

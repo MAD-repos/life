@@ -204,6 +204,13 @@ export const STORE_STEPS: readonly StoreStep[] = [
       ].some((q) => db.query(q).get() !== null),
   },
   {
+    // Version 16 is Providers' (`t3/finish-02-providers`: it drops `native_session`), which lands first; this holds its
+    // place so the step below runs as 17, and is replaced by Providers' step when this branch rebases onto it.
+    change: () => undefined,
+    id: "reserved-for-providers",
+    isBefore: () => false,
+  },
+  {
     // Agents run on a T3 selection, as T3 names it (an instance, a model, its options; `core/model-selection.ts`), never a
     // runtime name of Life's, and nothing falls back (the owner's word of 19 Dec 2026: "hard migrations if needed").
     // Each stored runtime name becomes its T3 instance id; an effort becomes that instance's option; the fallback's

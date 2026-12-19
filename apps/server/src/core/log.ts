@@ -66,6 +66,7 @@ type LogKind =
   | "run.end"
   | "run.error"
   | "run.entered"
+  | "settings.agent_selection_converted"
   | "source.read"
   | "sync.pull"
   | "trigger.missed"

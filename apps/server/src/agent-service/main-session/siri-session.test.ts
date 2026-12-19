@@ -230,6 +230,8 @@ describe("the Siri session's limits", () => {
     const session = sessionAgentFor(db, a, start);
     expect(session.power).toBe("reads");
     expect(session.isMainSession).toBeUndefined();
+    // Quick like the main session: `low` when nothing he set names an effort (case main-session-quick).
+    expect(session.effort).toBe("low");
     expect(session.rules).toContain("You can only read.");
     issueTurnCredential(db, {
       agentId: a.id,

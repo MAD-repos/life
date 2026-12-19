@@ -42,6 +42,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
             ["start": .start, "organization": .organization, "later": .later, "not-yet": .notYet]))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
     #expect(agents.map(\.role) == [nil, nil])
+    #expect(agents.map(\.branch) == ["fix-the-gate", nil])
     let held = try #require(inbox.requestsForOwner.first { $0.agent == agents[0].id })
     #expect(!held.isLifesOwn)
     #expect(held.ownWordsTitle == "Tell the agent…")

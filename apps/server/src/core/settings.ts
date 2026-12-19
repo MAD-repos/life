@@ -10,7 +10,7 @@ import { withSyncLock } from "./lock";
 import { LIFE_STATE_DIR } from "./paths";
 import { HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
-import { ModelSelection } from "./model-selection";
+import { InstanceId, ModelSelection, SelectionOption } from "./model-selection";
 import { SourceName } from "./source-name";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
@@ -153,7 +153,9 @@ export const Settings = z
      * `roleSelections`: per standing role (`AgentRole`), what its agent starts on when the start names none; a role left
      * out, and every worker, takes `defaultSelection` (the owner's word of 22 Nov 2026). A selection T3 no longer offers
      * refuses visibly; nothing runs in its place. Changing either switches the standing agent it names a new instance
-     * for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
+     * for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026). `instanceDefaults`: per T3
+     * instance, the model and options an agent on it runs with when neither it nor the role's or default selection on
+     * that instance names one (his "Models and effort").
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
@@ -178,6 +180,17 @@ export const Settings = z
         defaultSelection: ModelSelection.optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
+        instanceDefaults: z
+          .record(
+            InstanceId,
+            z
+              .object({
+                model: z.string().trim().min(1).optional(),
+                options: z.array(SelectionOption).optional(),
+              })
+              .strict()
+          )
+          .optional(),
         initiative: z
           .object({
             since: z.iso.datetime(),

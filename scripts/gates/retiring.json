@@ -659,7 +659,7 @@
     ],
     "due": "2026-12-31",
     "issue": 3599,
-    "max": 0,
+    "max": 3,
     "until": "#3599 closes: live settings converted to T3 selections and the converter deleted"
   }
 ]

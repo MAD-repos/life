@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readJson } from "../core/files";
+import type { SelectionOption } from "../core/model-selection";
 import { InstanceId } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
 
@@ -54,7 +55,9 @@ export function selectionLabelOf(
   s: { instanceId: string; model?: string | null },
   choices: AgentChoices | undefined
 ) {
-  const instance = choices?.instances.find((i) => i.instanceId === s.instanceId);
+  const instance = choices?.instances.find(
+    (i) => i.instanceId === s.instanceId
+  );
   const model = instance?.models.find((m) => m.id === s.model);
   return [instance?.label ?? s.instanceId, model?.name ?? s.model]
     .filter(Boolean)
@@ -81,4 +84,28 @@ export function selectionChoicesOf(choices: AgentChoices | undefined) {
         : [{ label, value: base }];
     })
   );
+}
+
+/**
+ * Selection `s` with its model's reasoning option (T3's `role: "reasoning"`) at `value`, when `s` sets that option none
+ * and T3 offers `value` for it; else `s` as it is. Its model: the one it names, else the instance's default.
+ */
+export function withReasoningOf<
+  S extends {
+    instanceId: string;
+    model: string | null;
+    options?: SelectionOption[];
+  },
+>(s: S, value: string, choices = readAgentChoices()): S {
+  const models =
+    choices?.instances.find((i) => i.instanceId === s.instanceId)?.models ?? [];
+  const model =
+    s.model === null
+      ? (models.find((m) => m.isDefault) ?? models[0])
+      : models.find((m) => m.id === s.model);
+  const reasoning = model?.options.find((o) => o.role === "reasoning");
+  return reasoning?.values?.some((v) => v.id === value) &&
+    !s.options?.some((o) => o.id === reasoning.id)
+    ? { ...s, options: [...(s.options ?? []), { id: reasoning.id, value }] }
+    : s;
 }

@@ -77,6 +77,7 @@ const MUST_LEAVE = [
   "agentService.agentsRepo",
   "agentService.claudeLogin",
   "agentService.defaultSelection",
+  "agentService.instanceDefaults",
   "agentService.roleSelections",
   "engine",
   "githubRepos",

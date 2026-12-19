@@ -33,6 +33,7 @@ import {
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import type { AgentRole } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { readBranch } from "../../core/git";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
@@ -107,6 +108,8 @@ export interface AgentNow {
   /** When it said it expects the work done (ISO), with `doing`; null: not said. */
   eta: string | null;
   /** Whether it does its job, in plain words (`agentHealthOf`). */
+  /** The branch its folder has checked out (`readBranch`: a coding worker's worktree), whatever its runtime; null: none. */
+  branch: string | null;
   health: Health;
   id: string;
   lastTurn: {
@@ -352,6 +355,7 @@ function nowOf(
   const selection = agentSelectionOf(a);
   return {
     ...subject,
+    branch: readBranch(a.folder),
     health: healthOf(db, a, around, now, {
       amber: subject.amber,
       notStarted: subject.notStarted,

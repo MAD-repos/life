@@ -976,6 +976,18 @@
       "default": "Every role follows Agents run on."
     }
   },
+  {
+    "key": "agentService.instanceDefaults",
+    "label": "Models and effort",
+    "section": "agents",
+    "rules": ["leaves"],
+    "info": {
+      "title": "Models and effort",
+      "what": "Sets the preferred model and reasoning effort for each agent program.",
+      "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
+      "default": "Each program's own default model and effort."
+    }
+  },
 
   {
     "key": "agentService.agentsRepo",

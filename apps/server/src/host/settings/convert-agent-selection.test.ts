@@ -12,42 +12,78 @@ const old = {
   agentService: {
     defaultRuntime: "codex",
     off: true,
-    roleRuntimes: { main: "claude", siri: "pi" },
+    roleRuntimes: { main: "claude", siri: "codex" },
     runtimes: {
       claude: { model: "made-up-claude" },
       codex: { effort: "medium", model: "made-up-codex" },
+      pi: { effort: "high" },
     },
   },
 };
 
-test("runtime settings become T3 selections; a runtime with no model set is dropped, to be picked again", () => {
-  expect(agentSelectionSettingsOf(old)).toStrictEqual({
+test("runtime settings become T3 selections, losslessly: default, roles, each runtime's model and effort", () => {
+  const { next, unconverted } = agentSelectionSettingsOf(old);
+  expect(next).toStrictEqual({
     agentService: {
       defaultSelection: {
         instanceId: "codex",
         model: "made-up-codex",
         options: [{ id: "reasoningEffort", value: "medium" }],
       },
+      instanceDefaults: {
+        claudeAgent: { model: "made-up-claude" },
+        codex: {
+          model: "made-up-codex",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        },
+        pi: { options: [{ id: "thinking", value: "high" }] },
+      },
       off: true,
       roleSelections: {
         main: { instanceId: "claudeAgent", model: "made-up-claude" },
+        siri: {
+          instanceId: "codex",
+          model: "made-up-codex",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        },
       },
     },
   });
-  const converted = agentSelectionSettingsOf(old);
-  expect(agentSelectionSettingsOf(converted)).toBe(converted);
+  expect(unconverted).toEqual([]);
+  expect(agentSelectionSettingsOf(next).next).toBe(next);
+});
+
+test("a value with no exact T3 equivalent is never guessed: left out, with its reason", () => {
+  const { next, unconverted } = agentSelectionSettingsOf({
+    agentService: {
+      defaultRuntime: "pi",
+      roleRuntimes: { main: "elsewhere" },
+      runtimes: { elsewhere: { model: "made-up" }, pi: { effort: "high" } },
+    },
+  });
+  expect(next.agentService).toStrictEqual({
+    instanceDefaults: { pi: { options: [{ id: "thinking", value: "high" }] } },
+  });
+  expect(unconverted).toEqual([
+    "runtimes.elsewhere: T3 has no instance for elsewhere",
+    "defaultRuntime pi: no model set, so none to keep",
+    "roleRuntimes.main elsewhere: T3 has no instance for it",
+  ]);
 });
 
 test("the file is converted once, whole, beside a dated copy", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-convert-selection-"));
   const path = join(dir, "settings.json");
   writeFileSync(path, JSON.stringify(old));
-  expect(convertAgentSelectionSettings(path)).toBe(true);
-  expect(convertAgentSelectionSettings(path)).toBe(false);
+  expect(convertAgentSelectionSettings(path)).toEqual([]);
+  expect(convertAgentSelectionSettings(path)).toBeUndefined();
   expect(JSON.parse(readFileSync(path, "utf8")).agentService).toMatchObject({
     defaultSelection: { instanceId: "codex" },
+    instanceDefaults: { claudeAgent: { model: "made-up-claude" } },
   });
   expect(
-    readdirSync(dir).filter((f) => f.startsWith("settings.json.before-agent-selection-"))
+    readdirSync(dir).filter((f) =>
+      f.startsWith("settings.json.before-agent-selection-")
+    )
   ).toHaveLength(1);
 });

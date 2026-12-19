@@ -4,11 +4,13 @@ import { dirname } from "node:path";
 import {
   agentInRole,
   agentOf,
+  agentSelectionOf,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
-import { setSettings } from "../../core/settings";
+import { writeJson } from "../../core/files";
+import { AGENT_CHOICES, AGENT_SERVICE_STORE } from "../../core/paths";
+import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { AgentChange } from "../../records/registered-agent";
@@ -156,6 +158,105 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
+// Regression case main-session-quick: the main and Siri sessions kept their `low` default through the T3 selection.
+test("the main and Siri sessions run at low reasoning when nothing he set names one and T3 offers it; workers and his own pick never change", () => {
+  const a = agentInRole(agentService.db, "main");
+  if (!a) {
+    throw new Error("no main session");
+  }
+  const option = (values: string[]) => ({
+    id: "effort",
+    label: "Effort",
+    role: "reasoning" as const,
+    type: "select" as const,
+    values: values.map((id) => ({ id, label: id })),
+  });
+  writeJson(AGENT_CHOICES, {
+    at: clock().toISOString(),
+    instances: [
+      {
+        instanceId: "claude",
+        label: "Made-up",
+        models: [
+          {
+            id: "default",
+            name: "Default",
+            options: [option(["low", "high"])],
+          },
+          { id: "terse", name: "Terse", options: [option(["high"])] },
+        ],
+      },
+    ],
+  });
+  try {
+    const quick = sessionAgentFor(agentService.db, a);
+    expect([quick.effort, quick.selection.options]).toEqual([
+      "low",
+      [{ id: "effort", value: "low" }],
+    ]);
+    const his = sessionAgentFor(agentService.db, {
+      ...a,
+      options: JSON.stringify([{ id: "effort", value: "high" }]),
+    });
+    expect(his.selection.options).toEqual([{ id: "effort", value: "high" }]);
+    // A model T3 offers no `low` for runs as he set it; the runtime's effort seam keeps the old default meanwhile.
+    const terse = sessionAgentFor(agentService.db, { ...a, model: "terse" });
+    expect([terse.selection.options, terse.effort]).toEqual([undefined, "low"]);
+    const worker = sessionAgentFor(agentService.db, { ...a, role: null });
+    expect([worker.selection.options, worker.effort]).toEqual([
+      undefined,
+      null,
+    ]);
+  } finally {
+    rmSync(AGENT_CHOICES, { force: true });
+  }
+});
+
+test("his model and effort for an instance (instanceDefaults) reach an agent on it that names none; its own and its setting's win", () => {
+  const before = settings().agentService;
+  setSettings({
+    agentService: {
+      ...before,
+      instanceDefaults: {
+        pi: {
+          model: "made-up-pi",
+          options: [{ id: "thinking", value: "high" }],
+        },
+        studio: {
+          model: "made-up-studio",
+          options: [{ id: "depth", value: "deep" }],
+        },
+      },
+    },
+  });
+  try {
+    const of = (
+      runtime: string,
+      own: { model?: string; options?: string } = {}
+    ) =>
+      agentSelectionOf({
+        model: own.model ?? null,
+        options: own.options ?? null,
+        role: null,
+        runtime,
+      });
+    expect(of("studio")).toEqual({
+      instanceId: "studio",
+      model: "made-up-studio",
+      options: [{ id: "depth", value: "deep" }],
+    });
+    expect(of("studio", { model: "own" }).model).toBe("own");
+    // The default selection names pi with its own model: that setting wins over the instance's.
+    expect(of("pi")).toEqual({
+      instanceId: "pi",
+      model: "default",
+      options: [{ id: "thinking", value: "high" }],
+    });
+  } finally {
+    setSettings({ agentService: before ?? null });
+  }
+});
+
 test("a fresh install with no agent choice: no main session stands and a start is refused visibly; an unknown instance refuses too", async () => {
   setSettings({ agentService: {} });
   const { db } = agentService;
@@ -164,10 +265,14 @@ test("a fresh install with no agent choice: no main session stands and a start i
   standUp(agentService, "main", "answer his words");
   expect(agentInRole(db, "main")).toBeNull();
   expect(runtimeOf({})).toBeUndefined();
-  expect(roleAssignmentOf(agentService, "main", "answer his words", undefined)).toMatchObject({
+  expect(
+    roleAssignmentOf(agentService, "main", "answer his words", undefined)
+  ).toMatchObject({
     why: expect.stringContaining("no agent choice is set"),
   });
-  expect(await startBlockOf(agentService, {})).toContain("no agent choice is set");
+  expect(await startBlockOf(agentService, {})).toContain(
+    "no agent choice is set"
+  );
   expect(await startBlockOf(agentService, { runtime: "unknownInstance" })).toBe(
     "unknownInstance is not an instance the agent service runs: pick another in Settings › Agents"
   );

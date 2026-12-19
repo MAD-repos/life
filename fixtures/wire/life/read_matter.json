@@ -49,6 +49,7 @@
   "agents": [
     {
       "amber": [],
+      "branch": "fix-the-gate",
       "doing": null,
       "eta": null,
       "health": {
@@ -83,6 +84,7 @@
     },
     {
       "amber": [],
+      "branch": null,
       "doing": null,
       "eta": null,
       "health": {

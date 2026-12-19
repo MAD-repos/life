@@ -43,6 +43,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   setSettings({ payments: { backend: "money" } });
   const agent = {
     amber: [],
+    branch: "fix-the-gate",
     doing: null,
     eta: null,
     health: { verdict: "fine" as const, why: [] as string[] },
@@ -70,6 +71,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   // Waiting: one line of each kind (`wakesOnOf`).
   const waiting = {
     ...agent,
+    branch: null,
     health: {
       verdict: "attention" as const,
       why: ["Its last turn failed."],

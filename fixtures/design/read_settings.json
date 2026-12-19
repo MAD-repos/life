@@ -1225,6 +1225,77 @@
       "value": null
     },
     {
+      "control": {
+        "editor": {
+          "items": {
+            "fields": [
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "model",
+                "label": "Model",
+                "required": false
+              },
+              {
+                "editor": {
+                  "items": {
+                    "fields": [
+                      {
+                        "editor": {
+                          "kind": "text"
+                        },
+                        "key": "id",
+                        "label": "Id",
+                        "required": true
+                      },
+                      {
+                        "editor": {
+                          "kind": "union",
+                          "variants": [
+                            {
+                              "kind": "text"
+                            },
+                            {
+                              "kind": "boolean"
+                            }
+                          ]
+                        },
+                        "key": "value",
+                        "label": "Value",
+                        "required": true
+                      }
+                    ],
+                    "kind": "object"
+                  },
+                  "kind": "list"
+                },
+                "key": "options",
+                "label": "Options",
+                "required": false
+              }
+            ],
+            "kind": "object"
+          },
+          "kind": "map"
+        },
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Each program's own default model and effort.",
+        "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
+        "title": "Models and effort",
+        "what": "Sets the preferred model and reasoning effort for each agent program."
+      },
+      "isChanged": false,
+      "key": "agentService.instanceDefaults",
+      "label": "Models and effort",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
       "caption": "Full folder path",
       "control": {
         "kind": "text"

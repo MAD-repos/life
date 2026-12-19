@@ -62,6 +62,15 @@ struct MatterCodingStrip: View {
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let branch = agent.branch {
+                Text(branch)
+                    .font(.codeInline)
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, Metrics.Spacing.s)
+                    .padding(.vertical, Metrics.Spacing.xs)
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+            }
+
             if let detailText {
                 MarkdownView(text: detailText, paragraph: .body15)
             }

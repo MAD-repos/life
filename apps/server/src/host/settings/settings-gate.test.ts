@@ -590,6 +590,7 @@ test("structured-settings-editors: mail and every composite value exposes editab
     "payments.payWith",
     "deviceNames",
     "agentService.roleSelections",
+    "agentService.instanceDefaults",
     "agentService.claudeLogin",
     "personal.histories",
   ]) {
@@ -660,6 +661,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
       agentsRepo: "/tmp/agents",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
       defaultSelection: { instanceId: "codex", model: "default" },
+      instanceDefaults: { pi: { options: [{ id: "thinking", value: "high" }] } },
       roleSelections: {
         main: { instanceId: "codex", model: "sample", options: [{ id: "reasoningEffort", value: "low" }] },
       },

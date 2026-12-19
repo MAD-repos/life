@@ -553,7 +553,10 @@ const settingOf = (role?: AgentRole | null) =>
   (role ? settings().agentService?.roleSelections?.[role] : undefined) ??
   settings().agentService?.defaultSelection;
 
-/** What a start runs on: the instance it names (`runtime`), else its role's setting, else the default; none when nothing is set. */
+/**
+ * What a start runs on: the instance it names (`runtime`), else its role's setting, else the default; none when nothing
+ * is set. Its model and options: its own, else that setting's on the same instance, else his `instanceDefaults` for it.
+ */
 export function selectionOf(
   c: Pick<AgentChange, "model" | "options" | "runtime"> & {
     role?: AgentRole | null;
@@ -565,10 +568,12 @@ export function selectionOf(
     return undefined;
   }
   const isSet = set?.instanceId === instanceId;
-  const options = c.options ?? (isSet ? set.options : undefined);
+  const own = settings().agentService?.instanceDefaults?.[instanceId];
+  const options =
+    c.options ?? (isSet ? set.options : undefined) ?? own?.options;
   return {
     instanceId,
-    model: c.model ?? (isSet ? set.model : null),
+    model: c.model ?? (isSet ? set.model : undefined) ?? own?.model ?? null,
     ...(options ? { options } : {}),
   };
 }
@@ -578,7 +583,7 @@ export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
 ) => selectionOf(c)?.instanceId;
 
-/** What agent `a` runs on: its instance, its own model and options, else its role's or the default setting's when that names the same instance, else the instance's default. */
+/** What agent `a` runs on: its instance, its own model and options, else its role's or the default setting's when that names the same instance, else his `instanceDefaults` for it, else the instance's default. */
 export function agentSelectionOf(
   a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
 ): AgentSelection {
