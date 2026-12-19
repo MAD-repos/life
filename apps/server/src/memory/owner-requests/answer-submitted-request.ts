@@ -505,6 +505,9 @@ async function actOnAnswer(
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
     }
   );
-  await preemptChatAfter(stored, preempted, send, now);
+  // His message's outcome is his answer's whatever follows: a busy turn here leaves the other cards open, logged.
+  await preemptChatAfter(stored, preempted, send, now).catch((e: Error) =>
+    log("draft.send", { id: stored.id, preemptError: e.message })
+  );
   return [send];
 }
