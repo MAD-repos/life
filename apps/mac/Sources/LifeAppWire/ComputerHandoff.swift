@@ -21,7 +21,7 @@ public struct ComputerHandoff: Decodable, Equatable, Identifiable, Sendable {
         case messagesAutomation
         case networkSignIn(network: String, label: String)
         case setupPage(page: String)
-        case none
+        case nothingToOpen
 
         private enum CodingKeys: String, CodingKey {
             case kind, check, status, network, label, page
@@ -45,7 +45,7 @@ public struct ComputerHandoff: Decodable, Equatable, Identifiable, Sendable {
             case "setup-page":
                 self = .setupPage(page: try container.decode(String.self, forKey: .page))
             default:
-                self = .none
+                self = .nothingToOpen
             }
         }
     }

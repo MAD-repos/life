@@ -121,7 +121,7 @@ struct MenuBar: View {
         case .access: "Open permission"
         case .messagesAutomation: "Check Messages"
         case .setupPage: "Open setup"
-        case .none: nil
+        case .nothingToOpen: nil
         }
     }
 
@@ -133,7 +133,7 @@ struct MenuBar: View {
             SetupWindow.show(supervisor: supervisor, step: page)
         case .access, .messagesAutomation:
             Task { await supervisor.openHandoff(handoff.id) }
-        case .none:
+        case .nothingToOpen:
             break
         }
     }
