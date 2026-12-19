@@ -103,6 +103,8 @@ interface Following {
 }
 
 export interface T3Client {
+  /** Current server configuration, including its live instance catalog. */
+  config: () => Promise<unknown>;
   /** Closes the socket for good: calls in flight fail, followed threads stop. */
   close: () => void;
   /** Creates project `projectId` on folder `workspaceRoot`; an existing one is kept. */
@@ -368,6 +370,7 @@ export function t3ClientOf(
   };
 
   return {
+    config: () => call("server.getConfig", {}),
     close() {
       isClosed = true;
       following.clear();
