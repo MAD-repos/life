@@ -224,6 +224,43 @@ const requestsOf = (heard: Heard[], k: string) =>
       h.body.includes(`MSG-${k}-`) && /\/(responses|messages)$/.test(h.path)
   );
 
+/** Every string inside a parsed request body, depth first. */
+const stringsOf = (value: unknown): string[] => {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).flatMap(stringsOf);
+  }
+  return [];
+};
+
+/** What a request gave the model with authority: Codex's developer items, Claude's system prompt. */
+const developerTextOf = (body: string): string => {
+  const parsed: unknown = JSON.parse(body);
+  if (typeof parsed !== "object" || parsed === null) {
+    return "";
+  }
+  if ("system" in parsed) {
+    return stringsOf(parsed.system).join("\n");
+  }
+  const input =
+    "input" in parsed && Array.isArray(parsed.input) ? parsed.input : [];
+  return input
+    .filter(
+      (item: unknown) =>
+        typeof item === "object" &&
+        item !== null &&
+        "role" in item &&
+        item.role === "developer"
+    )
+    .flatMap(stringsOf)
+    .join("\n");
+};
+
+const CODEX_REPLACES = "They replace all earlier host instructions.";
+const CLAUDE_REPLACES = "They replace any earlier host instructions";
+
 for (const provider of ["codex", "claude"] as const) {
   const program = provider === "codex" ? CODEX : CLAUDE;
   test.skipIf(!(isBuilt && program !== null))(
@@ -347,6 +384,8 @@ for (const provider of ["codex", "claude"] as const) {
         for (const r of own) {
           expect(r.body).toContain(sentinel(k));
           expect(r.body).toContain(`TAIL-${k}-END`);
+          // Its instructions come with authority: developer items on Codex, the system prompt on Claude.
+          expect(developerTextOf(r.body)).toContain(sentinel(k));
           for (const o of others) {
             expect(r.body).not.toContain(sentinel(o));
           }
@@ -356,7 +395,24 @@ for (const provider of ["codex", "claude"] as const) {
         r.body.includes("MSG-A-3")
       );
       expect(lastA.length).toBeGreaterThan(0);
-      expect(lastA.at(-1)?.body).toContain("PRIORITY-FLIGHT-FIRST");
+      const changed = lastA.at(-1)?.body ?? "";
+      expect(changed).toContain("PRIORITY-FLIGHT-FIRST");
+      // Codex: the newest set, as developer context, says it replaces older ones still in the history.
+      // Claude: the resumed session keeps its first system prompt, so the change goes with the prompt.
+      expect(changed).toContain(
+        provider === "codex" ? CODEX_REPLACES : CLAUDE_REPLACES
+      );
+      expect(developerTextOf(changed).includes("PRIORITY-FLIGHT-FIRST")).toBe(
+        provider === "codex"
+      );
+      // An unchanged follow-up on a resumed Claude session repeats nothing.
+      const followUps = requestsOf(models.heard, "B").filter((h) =>
+        h.body.includes("MSG-B-2")
+      );
+      expect(followUps.length).toBeGreaterThan(0);
+      expect(followUps.some((r) => r.body.includes(CLAUDE_REPLACES))).toBe(
+        false
+      );
     },
     240_000
   );

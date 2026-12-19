@@ -156,21 +156,26 @@ export const STORE_STEPS: readonly StoreStep[] = [
     // identity. So no session opened before resumes; each agent's next turn starts a fresh one, told its work from the
     // store. The owner's word of 19 Dec 2026: "hard migrations if needed". Delete once run on his installations.
     change: (db) => {
+      // Open sessions, and those a runtime switch parked to reopen later (`parkedSessionOf`); a move's rollback
+      // reopens its `from_session`, so none is kept.
       db.run(
-        "update session set ended_at = ?, why_ended = 'shared instructions' where ended_at is null",
+        "update session set ended_at = coalesce(ended_at, ?), why_ended = 'shared instructions' where ended_at is null or why_ended in ('runtime', 'fallback')",
         [clock().toISOString()]
       );
       db.run(
         "update agent set session = null, link = null where session is not null"
       );
+      db.run(
+        "update move set from_session = null, from_link = null where from_session is not null"
+      );
     },
     id: "end-shared-instruction-sessions",
     isBefore: (db) =>
-      db
-        .query("select 1 from agent where session is not null limit 1")
-        .get() !== null ||
-      db.query("select 1 from session where ended_at is null limit 1").get() !==
-        null,
+      [
+        "select 1 from agent where session is not null limit 1",
+        "select 1 from session where ended_at is null or why_ended in ('runtime', 'fallback') limit 1",
+        "select 1 from move where from_session is not null limit 1",
+      ].some((q) => db.query(q).get() !== null),
   },
 ];
 

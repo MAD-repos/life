@@ -389,7 +389,7 @@ export const instructionsOf = (agent: Pick<Agent, "inForce" | "rules">) =>
 /** The last instructions revision this process gave T3: each turn's is later than any before, across restarts too. */
 let lastRevision = 0;
 const nextRevision = () => {
-  lastRevision = Math.max(lastRevision + 1, Date.now());
+  lastRevision = Math.max(lastRevision + 1, clock().getTime());
   return lastRevision;
 };
 
@@ -673,6 +673,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
             `the embedded T3 server did not take the turn's instructions: ${whyOf(error)}`
           );
         }
+      }
+      // Another turn may have taken the thread while the instructions were set.
+      if (active.has(threadId)) {
+        throw new SessionLive(`session ${threadId} runs a turn`);
       }
       // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
       const isManaged = agent.agentToolConnection.key.startsWith(

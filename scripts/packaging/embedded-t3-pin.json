@@ -47,8 +47,8 @@
     },
     {
       "file": "0003-host-thread-instructions.patch",
-      "purpose": "Give each thread its own instructions from the host session alone (host.setThreadInstructions): Codex as per-turn developer context, Claude in its system prompt and, once they change, with each prompt (Claude Code keeps a resumed session's first system prompt). Remove when upstream T3 offers a host-authenticated per-thread instruction channel.",
-      "sha256": "45c6fb42883bdcc675d9d3e03b5808afe01809a04797d8fba0ca57d6d3502ec5"
+      "purpose": "Give each thread its own instructions from the host session alone (host.setThreadInstructions): Codex as per-turn developer context that replaces earlier sets, Claude in its system prompt and then once with the next prompt after a change (Claude Code keeps a resumed session's first system prompt). Remove when upstream T3 offers a host-authenticated per-thread instruction channel.",
+      "sha256": "7a5653e20e384b27620e8791cc513734828470665870d341a2a766a753cefa8c"
     }
   ],
   "production": {

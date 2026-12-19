@@ -362,7 +362,11 @@ describe("the old shape", () => {
       `insert into session (agent_id, runtime, ref, link, started_at, ended_at, why_ended) values
         ('agt_a', 'codex', 'thr_a', 't3-thread:thr_a', '2026-12-18T15:00:00Z', null, null),
         ('agt_a', 'codex', 'thr_old', 't3-thread:thr_old', '2026-12-18T10:00:00Z', '2026-12-18T11:00:00Z', 'fresh'),
+        ('agt_a', 'claude', 'thr_parked', 't3-thread:thr_parked', '2026-12-18T12:00:00Z', '2026-12-18T13:00:00Z', 'runtime'),
         ('agt_b', 'claude', 'thr_b', 't3-thread:thr_b', '2026-12-18T16:00:00Z', null, null)`
+    );
+    db.run(
+      "insert into move (ask, agent_id, from_runtime, from_session, from_link, asked_at, moved_at) values ('ask_1', 'agt_a', 'claude', 'thr_parked', 't3-thread:thr_parked', '2026-12-18T12:59:00Z', '2026-12-18T13:00:00Z')"
     );
     db.close();
 
@@ -372,6 +376,9 @@ describe("the old shape", () => {
     const upgraded = openWritable(path, WAIT_MS, { strict: true });
     try {
       expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded.query("select from_session, from_link from move").all()
+      ).toStrictEqual([{ from_link: null, from_session: null }]);
       expect(
         upgraded.query("select id, session, link from agent order by id").all()
       ).toStrictEqual([
@@ -388,6 +395,7 @@ describe("the old shape", () => {
         { isEnded: 1, ref: "thr_a", why_ended: "shared instructions" },
         { isEnded: 1, ref: "thr_b", why_ended: "shared instructions" },
         { isEnded: 1, ref: "thr_old", why_ended: "fresh" },
+        { isEnded: 1, ref: "thr_parked", why_ended: "shared instructions" },
       ]);
       expect(
         readdirSync(dir).filter((f) =>
