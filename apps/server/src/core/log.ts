@@ -184,27 +184,28 @@ export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
 }
 
 const HEAP_STEP_MB = 100;
-/** The mark after a heap reading, and whether it grew `HEAP_STEP_MB` past the last one: a fall lowers the mark. */
+/** The mark after a heap reading, and whether it moved `HEAP_STEP_MB` or more from the last one, up or down. */
 export const heapMarkOf = (markMb: number, nowMb: number) =>
-  nowMb - markMb >= HEAP_STEP_MB
+  Math.abs(nowMb - markMb) >= HEAP_STEP_MB
     ? ([nowMb, true] as const)
-    : ([Math.min(markMb, nowMb), false] as const);
+    : ([markMb, false] as const);
 
 const MB = 1024 * 1024;
 /**
- * One `perf.heap` line each time this process's JavaScript heap has grown 100 MB past its last mark, read each second:
- * the lines logged around it name the step that grew it. Numbers and the command's name only.
+ * One `perf.heap` line each time this process's JavaScript heap has moved 100 MB from its last mark, read each second:
+ * the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive. Numbers and
+ * the command's name only.
  */
-export function logHeapGrowth(command: string | undefined) {
+export function logHeapMoves(command: string | undefined) {
   if (TEST) {
     return;
   }
   let mark = 0;
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
-    const [next, hasGrown] = heapMarkOf(mark, Math.round(heapUsed / MB));
+    const [next, hasMoved] = heapMarkOf(mark, Math.round(heapUsed / MB));
     mark = next;
-    if (hasGrown) {
+    if (hasMoved) {
       log("perf.heap", { command, heapMb: next, rssMb: Math.round(rss / MB) });
     }
   }, SECOND).unref();
