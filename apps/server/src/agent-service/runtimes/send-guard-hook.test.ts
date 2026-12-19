@@ -188,7 +188,7 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
   ).toBe(0);
 });
 
-test("on a read-only turn's thread, every call but Life's two tool servers' is refused; the same calls run on any other thread", async () => {
+test("on a read-only turn's thread, every call but Life's two tool servers' and the provider's schema lookup is refused; the same calls run on any other thread", async () => {
   const reads = `${READS_THREAD}t1`;
   for (const call of [
     { input: { file_path: "/etc/hosts" }, kind: "file-read", toolName: "Read" },
@@ -206,6 +206,8 @@ test("on a read-only turn's thread, every call but Life's two tool servers' is r
     expect(refused.stderr).toContain("(a read-only turn)");
   }
   for (const toolName of [
+    "ToolSearch",
+    "tool_search",
     "mcp__life_connector__search",
     "mcp__agent_service__finish_assignment",
   ]) {

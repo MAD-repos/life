@@ -181,22 +181,24 @@ interface Running {
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
 
-/** What a read-only turn is told of its limit up front, so it never learns it only from a refusal; the guard enforces it. */
-export const READS_LIMIT =
-  "On this turn you can call only the `agent_service` and `life_connector` tools; every other tool, instruction file or skill that names one is refused here, so answer with those two.";
+/** What a read-only turn is told of its limit up front, by the tool servers it has; the guard enforces it. Pure. */
+export const readsLimitOf = (servers: string[]) =>
+  `On this turn you can call only the tools of ${servers.map((n) => `\`${n}\``).join(" and ")}; any other tool call is refused here.`;
 
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
- * voice, his standing instructions), then a read-only turn's limit (`READS_LIMIT`). All go at instruction priority,
+ * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
+ * tool servers, `toolBridgesOf`'s). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
 export const instructionsOf = (
-  agent: Pick<Agent, "inForce" | "power" | "rules">
+  agent: Pick<Agent, "inForce" | "power" | "rules">,
+  servers: string[] = []
 ) =>
   [
     agent.rules?.trim(),
     agent.inForce?.trim(),
-    agent.power === "reads" ? READS_LIMIT : undefined,
+    agent.power === "reads" ? readsLimitOf(servers) : undefined,
   ]
     .filter((part): part is string => Boolean(part))
     .join("\n\n");
@@ -405,11 +407,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       if (signal?.aborted) {
         throw new PrePromptCancelled("cancelled");
       }
-      // A read-only turn runs on a fresh thread of its own kind, which the send guard holds to Life's tools alone
-      // (`readsRefusalOf`); a full turn never resumes one.
+      // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
+      // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
       const isReads = agent.power === "reads";
       const threadId =
-        ref && !isNew && !isReads && !ref.startsWith(READS_THREAD)
+        ref && !isNew && isReads === ref.startsWith(READS_THREAD)
           ? ref
           : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
       if (active.has(threadId)) {
@@ -422,7 +424,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         await r.client.setInstructions({
           revision: nextRevision(),
           subject: agent.id,
-          text: instructionsOf(agent),
+          text: instructionsOf(agent, Object.keys(toolBridgesOf("", ""))),
           threadId,
         });
       } catch (error) {

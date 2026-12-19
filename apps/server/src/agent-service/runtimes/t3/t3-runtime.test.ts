@@ -15,8 +15,8 @@ import type { T3RuntimeDeps } from "./t3-runtime";
 import {
   instructionsOf,
   lifeTitleOf,
-  READS_LIMIT,
   REAL_T3_RUNTIME_DEPS,
+  readsLimitOf,
   t3RuntimeOf,
   t3RuntimesOf,
   toolBridgesOf,
@@ -869,7 +869,7 @@ test("every session gets the agent tool server's bridge, by the names its tools 
   });
 });
 
-test("a read-only turn runs on a fresh thread the send guard holds to Life's tools, even when asked to resume; a full turn never resumes such a thread", async () => {
+test("a read-only turn runs on a thread the send guard holds to Life's tools: a full thread is never resumed by it, its own is (its reminder), and a full turn never resumes it", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const reader = agent({ isMainSession: false, power: "reads" });
@@ -879,13 +879,17 @@ test("a read-only turn runs on a fresh thread the send guard holds to Life's too
     threadId: r.ref,
   });
   expect(f.instructionsSet.at(-1)).toMatchObject({
-    text: `Test rules.\n\n${READS_LIMIT}`,
+    text: `Test rules.\n\n${readsLimitOf(["agent_service"])}`,
     threadId: r.ref,
   });
   expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
   expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
   f.run(r.ref, "id_2", "completed");
   await r.ended;
+  const again = await rt.talk(reader, r.ref, "remind", () => undefined);
+  expect(again.ref).toBe(r.ref);
+  f.run(r.ref, "id_3", "completed");
+  await again.ended;
   const full = await rt.talk(
     agent({ isMainSession: false }),
     r.ref,
@@ -894,7 +898,7 @@ test("a read-only turn runs on a fresh thread the send guard holds to Life's too
   );
   expect(full.ref).not.toBe(r.ref);
   expect(full.ref.startsWith(READS_THREAD)).toBe(false);
-  expect(f.instructionsSet.at(-1)?.text).not.toContain(READS_LIMIT);
+  expect(f.instructionsSet.at(-1)?.text).toBe("Test rules.");
   expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 

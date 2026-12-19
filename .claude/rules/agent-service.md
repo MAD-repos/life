@@ -166,10 +166,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   act by T3's thread, the turn's own session (the turn names its thread before T3 is handed the prompt), so the action
   log finds the turn. It runs his asks of the main
   session and workers' turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread). A `reads`
-  turn always runs on a fresh `life-reads-` thread (`READS_THREAD`), which no full turn resumes; the send guard refuses
-  every call on it but its two tool servers' (`readsRefusalOf`), so the guard holds the allowlist server-side on every
-  driver. Its context may carry his instruction files, skill list and MCP servers' tool lists, never his plugins or hooks
-  (the owner's decision, 19 Dec 2026); it is told only its two tool servers can be called (`READS_LIMIT`). Keep that
+  turn runs on a `life-reads-` thread (`READS_THREAD`), resumed only at its own kind (its reminder), never by a full
+  turn; the send guard refuses every call on it but its two tool servers' and the provider's schema lookup
+  (`readsRefusalOf`), so the guard holds the allowlist server-side on every driver. Its context may carry his instruction files, skill list and MCP servers' tool lists, never his plugins or hooks
+  (the owner's decision, 19 Dec 2026); it is told which tool servers it can call (`readsLimitOf`). Keep that
   check in the guard: no provider flag or prompt stands in for it. A turn's Life tools reach its T3 thread only through the bridge,
   which claims that turn's revocable key once per door (`t3-tool-claims.ts`); Life unloads the thread after each run, so
   no bridge outlives its turn's key. `agent-service/moves/` is where an

@@ -94,6 +94,8 @@ interface Call {
   name: string;
   /** The MCP server an `isMcp` call names when the request defers its tools: `probe` unless said. */
   server?: string;
+  /** The call after this one's result, in the same turn. */
+  then?: Call;
 }
 type Scenarios = Record<string, Call>;
 
@@ -290,11 +292,16 @@ function fakeModels(provider: Provider, scenarios: Scenarios) {
       );
       // A subagent's first request holds its launch's words (a Codex child may also hold its parent's).
       const isSubagent = !hasResult && body.includes(`SUBAGENT-${provider}`);
-      const call = hasResult
-        ? undefined
-        : isSubagent
-          ? SUBAGENT_CALL[provider]
-          : scenarios[scenario ?? ""];
+      const results = body.match(new RegExp(HAS_RESULT, "g"))?.length ?? 0;
+      const first = scenarios[scenario ?? ""];
+      const call =
+        results === 1 && first?.then
+          ? first.then
+          : hasResult
+            ? undefined
+            : isSubagent
+              ? SUBAGENT_CALL[provider]
+              : first;
       if (path.endsWith("/responses")) {
         return codexAnswer(parsed, call, heard.length);
       }
@@ -1238,6 +1245,18 @@ const readsScenarios = (provider: Provider): Scenarios => ({
             isDeferred: true,
             name: "WebSearch",
           },
+          // Claude Code defers MCP tools: it looks up Life's tool's schema, then calls it.
+          lookup: {
+            input: { query: "select:mcp__life_connector__write_marker" },
+            isDeferred: true,
+            name: "ToolSearch",
+            then: {
+              input: { path: marker("lookup-claude") },
+              isMcp: true,
+              name: "write_marker",
+              server: READS_SERVER,
+            },
+          },
         }
       : {}),
   delegate: {
@@ -1277,14 +1296,21 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       expect(existsSync(marker(`life-${provider}`))).toBe(true);
       expect(resultsOf("life")).toContain("written");
       // Every other call came back refused by the guard: none ran.
+      const allowed = ["life", "lookup"];
       expect(
         Object.keys(scenarios).filter(
-          (s) => s !== "life" && !resultsOf(s).includes("(a read-only turn)")
+          (s) =>
+            !allowed.includes(s) && !resultsOf(s).includes("(a read-only turn)")
         )
       ).toEqual([]);
+      // Claude Code's schema lookup runs, and the Life call after it.
+      expect(resultsOf("lookup").includes("(a read-only turn)")).toBe(false);
+      expect(existsSync(marker("lookup-claude"))).toBe(provider === "claude");
       expect(
         readdirSync(work).filter(
-          (f) => f.endsWith(".marker") && f !== `life-${provider}.marker`
+          (f) =>
+            f.endsWith(".marker") &&
+            ![`life-${provider}.marker`, "lookup-claude.marker"].includes(f)
         )
       ).toEqual([]);
       // The host file never reached the model, and the edited one is as it was.
