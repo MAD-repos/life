@@ -76,8 +76,9 @@ test("`time` and `kind` are the writer's: a caller's own are overwritten or kept
   });
 });
 
-test("a heap that grew 100 MB past its mark is logged and becomes the mark; a fall lowers the mark silently", () => {
+test("a heap that moved 100 MB from its mark, up or down, is logged and becomes the mark", () => {
   expect(heapMarkOf(200, 299)).toEqual([200, false]);
   expect(heapMarkOf(200, 300)).toEqual([300, true]);
-  expect(heapMarkOf(300, 120)).toEqual([120, false]);
+  expect(heapMarkOf(300, 201)).toEqual([300, false]);
+  expect(heapMarkOf(300, 120)).toEqual([120, true]);
 });
