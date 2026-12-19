@@ -19,8 +19,8 @@ import { writePrivate } from "../../../core/secret";
 import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
 import { windowsJob } from "../../../host/windows/job-object";
 
-// The embedded T3 server: Life's private T3 backend, launched by the agent service as an attached foreground child
-// (plan/2026-12-18-t3-cutover/connection.md, "One permission experience"). One launcher at a time holds its base folder;
+// The embedded T3 server: Life's private T3 backend, launched by the agent service as an attached foreground child.
+// One launcher at a time holds its base folder;
 // it runs the bundled Node on the pinned server (`scripts/packaging/embedded-t3-build.ts`) in desktop mode, on loopback at
 // its own port, in a private base folder under Life's state, with an allowlisted environment, and hands it its secrets
 // through a bootstrap pipe, never the command line or the environment. It counts as started only once it proves, over

@@ -3,9 +3,8 @@ import { same } from "../../../core/secret";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_TOOL_DOORS } from "./t3-tool-wire";
 
-// Which turn's tools a thread's tool bridge may claim (the embedded T3's per-turn authority, plan step 1.3): T3 hands
-// no turn identity to an MCP server and keeps a warm thread's MCP config between turns
-// (`plan/2026-12-18-t3-cutover/connection.md`), so Life's two tool
+// Which turn's tools a thread's tool bridge may claim (the embedded T3's per-turn authority): T3 hands
+// no turn identity to an MCP server and keeps a warm thread's MCP config between turns, so Life's two tool
 // servers reach a T3 agent through a stdio bridge (`t3-tool-shim.ts`) that T3 configures once and starts afresh each
 // time it loads a thread (`T3CODE_THREAD_ID` in its environment). Before each turn the runtime arms its thread with
 // that turn's revocable credential (`session-tool-credentials.ts`); the bridge the turn's load starts claims it once

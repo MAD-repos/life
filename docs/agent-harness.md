@@ -4,9 +4,9 @@ How Life runs tool-using sessions, durable Matter state, waits, exact alerts, an
 
 ## Changing the runtime
 
-Target one agent runtime. The agent in T3 chooses the work, tools, helpers and response. Life connects [Attention, memory and Matters](../plan/2026-12-18-t3-cutover/attention-and-memory.md) to the agent and keeps authority, owner interaction and durable outcomes. Before adding a rule, ask what evidence or capability a capable agent is missing. Test the same goal with different wording, powers and available tools.
+Target one agent runtime. The agent in T3 chooses the work, tools, helpers and response. Life connects Attention, memory and Matters to the agent and keeps authority, owner interaction and durable outcomes. Before adding a rule, ask what evidence or capability a capable agent is missing. Test the same goal with different wording, powers and available tools.
 
-The guarantees below apply to the current implementation. Use [the responsibility split](architecture.md#who-runs-an-agent) for new work. The [parity checks](../plan/2026-12-18-t3-cutover/parity.md) name the evidence required before each capability returns. A backend receipt can prove that a command was accepted. Life records separately whether the work ran, a result arrived and the owner received it.
+The guarantees below apply to the current implementation. Use [the responsibility split](architecture.md#who-runs-an-agent) for new work. [Finishing the migration](../plan/2026-12-18-finish-t3.md) names the evidence required before each capability returns. A backend receipt can prove that a command was accepted. Life records separately whether the work ran, a result arrived and the owner received it.
 
 ## Authority & Safety
 
@@ -18,7 +18,7 @@ The guarantees below apply to the current implementation. Use [the responsibilit
 ## Durable State vs Disposable Sessions
 
 - **Matter working Markdown:** Each Matter stores its working Markdown document directly on `memory/matter-log.jsonl` (`body` on `opened`/`revised`, independent `owner_note` events, rendered via `renderMatterDocument`). Deleting an event that carried `body` suppresses prose (`bodySuppressed: true`) rather than reverting to older text, while `owner_note` entries survive.
-- **Disposable sessions:** agents run on the embedded T3 with Codex, Claude or pi, his asks of the main session and workers' full-power turns alike (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). A T3 thread reaches Life's tools through its tool bridge, which claims the turn's key once per door; Life unloads the thread after every run. A claim belongs to one database, agent and assignment. Only a live turn claim authenticates; a missing or revoked one gets nothing. After restart, a parked reminder gets a fresh grant only when its original session, agent, open assignment and subject still match. Ending compute (`finish_assignment`) releases the session without clearing a Matter's durable watch or open cards.
+- **Disposable sessions:** agents run on the embedded T3 with Codex, Claude or pi, his asks of the main session and workers' full-power turns alike (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"). A T3 thread reaches Life's tools through its tool bridge, which claims the turn's key once per door; Life unloads the thread after every run. A claim belongs to one database, agent and assignment. Only a live turn claim authenticates; a missing or revoked one gets nothing. After restart, a parked reminder gets a fresh grant only when its original session, agent, open assignment and subject still match. Ending compute (`finish_assignment`) releases the session without clearing a Matter's durable watch or open cards.
 - **Unified Ask Life:** Questions on a Matter read `read_matter` (including working document & history) directly via `askLife` without mutating Matters or withdrawing drafts; files and Matter context travel together.
 
 ## Discovery, Waits, Alerts & Store Epoch

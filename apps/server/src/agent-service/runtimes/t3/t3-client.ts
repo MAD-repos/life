@@ -13,7 +13,7 @@ import {
   T3Projection,
 } from "./t3-wire";
 
-// Life's one client of the embedded T3 server (plan/2026-12-18-t3-cutover/connection.md, "One executable, one client"):
+// Life's one client of the embedded T3 server:
 // it signs in with this launch's desktop bootstrap token, holds one WebSocket to the orchestration RPC and speaks the
 // pinned protocol (`t3-wire.ts`): launch a thread, dispatch a command (a message, a steer, Stop, a provider session's
 // detach), read a projection, follow a thread's stream. A lost socket fails the calls in flight (never retried: a

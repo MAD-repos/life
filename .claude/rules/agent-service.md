@@ -14,7 +14,14 @@ paths:
 
 ## Running agents on the embedded T3
 
-Follow [the owner decision](../../docs/architecture.md#who-runs-an-agent) and [cutover plan](../../plan/2026-12-18-t3-cutover.md). Use `unhobble` for every change. The agent in T3 chooses what to do. Life supplies [context and effects](../../plan/2026-12-18-t3-cutover/agent-experience.md). Preserve current protections through the switch. No parallel legacy executor or silent execution fallback. A runtime feature grants no authority to start a turn, expand access or send. Keep provider execution out of prompts and routing heuristics.
+Follow [the owner decision](../../docs/architecture.md#who-runs-an-agent) and [the finish plan](../../plan/2026-12-18-finish-t3.md). Use `unhobble` for every change. The agent in T3 chooses what to do. Life supplies context and effects. Preserve current protections through the switch. No parallel legacy executor or silent execution fallback. A runtime feature grants no authority to start a turn, expand access or send. Keep provider execution out of prompts and routing heuristics.
+
+The owner's rulings of 18 Dec 2026:
+
+- Agents run on the embedded T3 alone. The old drivers are deleted. Agent downtime and a clean start for disposable execution state are fine. No parallel runtime, cutover flag, compatibility reader or fallback to old code.
+- No legacy (standing). Pre-release, delete stale settings keys, compatibility paths and code kept for later outright, without asking; it comes back when a route needs it. Data in `memory/`, the archive, imports and `truth/` still follows the invariants.
+- Regression cases: migrate what can be migrated, keep no legacy code. Life's Claude sessions load none of his personal Claude hooks or plugins (case `main-session-runs-his-hooks`). Full Codex asks keep his personal skills, instructions and MCP servers (his decision of 17 Dec 2026).
+- Takeover is retired now and comes back later through T3 ([#3502](https://github.com/eric-edouard/life/issues/3502)).
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`) or Pi's turn grant, never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
@@ -67,7 +74,8 @@ The dated rulings below say what each step may and may not do.
 - Recorded text never makes Life's code act. Model calls see no tools and no instruction files (`models/llm.ts`).
 - An agent reads what it pulls through the connector as data.
 - A wake hands the event's facts (who, where, when; a payment's or an arrival's fields), never its
-  words. One assignment of each agent per event (`routeOf`). On a matter it opens with Life's own record
+  words. One assignment of each agent per event (`routeOf`), except that a matter's freshly claimed worker takes its
+  wake even if that agent already heard the raw event elsewhere (`isFreshlyClaimed`, `wakes/arrival-route.ts`). On a matter it opens with Life's own record
   (`resumedRecordOf`), never the event's text.
 - Words choose a wake in two ways only; code only tests the text and queues the wake, never runs or hands it over:
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
@@ -147,7 +155,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, Life's Codex home, Life's Claude instance, Pi's extension; the owner's ruling
-  of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`). Life's Claude sessions read none of his Claude settings, hooks, plugins or account connectors (his instruction file, skills and user-scope MCP servers only, below), run on
+  of 18 Dec 2026, above). Life's Claude sessions read none of his Claude settings, hooks, plugins or account connectors (his instruction file, skills and user-scope MCP servers only, below), run on
   the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check follows Life's `--setting-sources=` through the pin's setting sources patch, the owner's ruling of 18 Dec 2026; T3's adapter still reads that folder's settings for its own choices, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up while an act finds no turn; the turn names its thread before T3 is handed the prompt) so the action log finds the turn. It runs his asks of the main
   session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
   `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a

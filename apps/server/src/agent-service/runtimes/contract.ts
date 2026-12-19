@@ -1,5 +1,5 @@
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
-// T3 implements it for `codex`, `claude` and `pi` (`runtimes/t3/t3-runtime.ts`, `plan/2026-12-18-t3-cutover.md`); any
+// T3 implements it for `codex`, `claude` and `pi` (`runtimes/t3/t3-runtime.ts`); any
 // other name answers absence (`runtimeFor`). Each turn is one run the runtime starts, whose turn end (`ended`) the agent
 // service's turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main
 // session's runs (`talk`) share one session kept open across them.

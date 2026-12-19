@@ -233,6 +233,19 @@ installer is in `dist/windows/releases`. On other hosts, install the pinned Wind
 `bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave `LIFE_RELEASES_REPO`
 unset for a manual-update copy.
 
+### Moving the embedded T3 pin
+
+Life's T3 patches stay Life's own and are not offered upstream (the owner's decision of 19 Dec 2026). To move the pin:
+
+1. Fetch the new upstream revision and rebase each patch in order in a T3 checkout, then regenerate the patch files in
+   `scripts/packaging/embedded-t3-patches/`.
+2. Update the commit, source and lockfile digests and each patch's `sha256` in `scripts/packaging/embedded-t3-pin.json`.
+3. Run `scripts/packaging/embedded-t3-*.test.ts`, then the live T3 suites in `apps/server/src/agent-service/runtimes/t3/`
+   (isolation, tool hooks, Pi parity and reads) on real Codex, Claude Code and Pi, then the
+   [Windows install & Codex proof](../.github/workflows/windows-codex.yml).
+
+Drop a patch once upstream offers its capability; each patch's `purpose` says when.
+
 ### Release privacy audit
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this

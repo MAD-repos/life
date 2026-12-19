@@ -204,7 +204,7 @@ someone else is capped at 0.6 confidence.
 
 For example, the delivery date changes. Life can connect the update to a launch, supply the owner's latest deadline and identify who is already investigating. The T3 agent decides whether to verify it, involve a helper, revise a plan, ask the owner or stay quiet. Life enforces access, records what was promised and delivers the result. Only Life can turn an approved draft into a send.
 
-Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex, Claude and pi on the embedded T3. It runs his asks of the main session and workers' full-power turns; read-only turns (a stranger's work, Siri's questions) wait until T3 holds a reader to its allowlist. The [replacement plan](../plan/2026-12-18-t3-cutover.md) tracks the change.
+Owner decision, 18 December 2026. Target one private, embedded T3 backend for tool-using sessions. The [service](../apps/server/src/agent-service/agent-service.ts) runs Codex, Claude and pi on the embedded T3. It runs his asks of the main session and workers' full-power turns; read-only turns (a stranger's work, Siri's questions) wait until T3 holds a reader to its allowlist. [Finishing the migration](../plan/2026-12-18-finish-t3.md) tracks what remains. The owner's rulings are in [the agent service rules](../.claude/rules/agent-service.md#running-agents-on-the-embedded-t3).
 
 | Owner | Responsibility |
 | --- | --- |
@@ -214,8 +214,6 @@ Owner decision, 18 December 2026. Target one private, embedded T3 backend for to
 | Life host | Package, sign, supervise and update the private backend. Enforce isolation, account choice, data destinations and Life's presentation. Leave a personal T3 installation independent. |
 
 Keep the existing tool-free source processing and Attention observer in Life. Their inferences are evidence. The agent in T3 chooses the response. Apply `unhobble` to every boundary, including prompts, defaults and tool descriptions. Give the agent the goal, applicable priorities, evidence, actions and observable results. Avoid another planner, evaluator or provider-specific agent loop in Life.
-
-See [what the agent receives](../plan/2026-12-18-t3-cutover/agent-experience.md), [how Attention and memory feed it](../plan/2026-12-18-t3-cutover/attention-and-memory.md) and [the connection contract](../plan/2026-12-18-t3-cutover/connection.md).
 
 A provider name selects a model and account. It must not select a second Life implementation of session execution after cutover. Protocol gaps belong in the shared backend where possible. Any exception needs a named consumer, a test and an explicit removal condition.
 

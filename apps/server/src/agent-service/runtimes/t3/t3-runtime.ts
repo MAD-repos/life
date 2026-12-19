@@ -63,7 +63,7 @@ import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
 // The `codex`, `claude` and `pi` runtimes: Codex, Claude Code and Pi through the embedded T3 server
-// (`plan/2026-12-18-t3-cutover.md`), Life's one executor of an agent's turn. T3 runs the agent; Life gives it its
+// (`docs/architecture.md`, "Who runs an agent"), Life's one executor of an agent's turn. T3 runs the agent; Life gives it its
 // rules, its message and its tools, and holds what is Life's: the per-turn tool authority (`t3-tool-claims.ts`), the
 // send guard (each provider's own hooks: Codex's at launch, `t3-codex-home.ts`; Claude Code's in its flag settings,
 // `t3-claude-home.ts`; Pi's extension, `t3-pi.ts`) and the in-turn spending stop (`spending-in-turn.ts`). One server for all, started on the

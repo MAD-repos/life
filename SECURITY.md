@@ -95,7 +95,7 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
-alone, with Codex, Claude Code or Pi (the owner's ruling of 18 Dec 2026, `plan/2026-12-18-t3-cutover.md`; `RUNTIMES` holds
+alone, with Codex, Claude Code or Pi (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
 `codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session and for workers' full-power turns, each on its own T3 thread under the send guard:
 a `reads` turn (a stranger's work, Siri's questions) is refused on it before the prompt, its claim rolled

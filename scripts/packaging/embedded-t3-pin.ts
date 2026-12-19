@@ -5,7 +5,7 @@ import pinData from "./embedded-t3-pin.json" with { type: "json" };
 
 // The embedded T3 pin: the one upstream T3 revision Life builds its private T3 server from, with every input the build
 // (`embedded-t3-build.ts`) checks before it uses it. Changing the server is a reviewed edit here, never a moving branch
-// or tag (plan/2026-12-18-t3-cutover/connection.md, "How to upgrade the pin"). Pure: the checks take what the build read.
+// or tag (`docs/releasing.md`, "Moving the embedded T3 pin"). Pure: the checks take what the build read.
 
 /** One upstream revision: its full commit, the source archive at it and the lockfile that archive must carry. */
 export interface T3Revision {

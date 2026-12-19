@@ -427,10 +427,10 @@
     "status-phone-uploads"
   ],
   "retired": {
-    "desk-web-fetch-shared-home": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md): runtimes/web-fetch.ts had no callers and was removed.",
-    "pi-session-repair-tail-bounded": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the code this held was removed; agents run on the embedded T3.",
-    "desk-pi-spend-incremental-cursor": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the code this held was removed; agents run on the embedded T3.",
-    "desk-spend-every-end-per-runtime": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md, step 0.3c): the code this held was removed; agents run on the embedded T3.",
+    "desk-web-fetch-shared-home": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): runtimes/web-fetch.ts had no callers and was removed.",
+    "pi-session-repair-tail-bounded": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): the code this held was removed; agents run on the embedded T3.",
+    "desk-pi-spend-incremental-cursor": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): the code this held was removed; agents run on the embedded T3.",
+    "desk-spend-every-end-per-runtime": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): the code this held was removed; agents run on the embedded T3.",
     "chat-row-suggestion-draft-decodes": "Owner approved 16 Dec 2026: quick suggestions retired; reply drafts are agent cards on reply matters.",
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",
     "matter-event-legacy-adapter-reads-as-old-reader": "Owner approved 10 Dec 2026 (#2978): legacy snapshot adapter deleted.",
@@ -447,7 +447,7 @@
     "answered-without-send-holds-nothing": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
     "chat-row-draft-shows-stored-suggestion": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
     "desk-compaction-turn-no-drift": "Owner approved 17 Dec 2026 (\"go\" on P2 of plan/2026-12-17-ask-life-native-continuity.md): Life runs no compaction turn any more, the runtime compacts its own conversation.",
-    "codex-subagent-tokens-count": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, regression cases: migrate, keep no legacy code): the helper-thread spending test left in #3508; re-held at the Life boundary in P1.3 (a T3 subagent's tokens count toward its turn's spending stop).",
-    "recover-agent-turns-counts-spend": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md): readSpentSince and readRecoveredUsage had no live runtime implementation on the embedded T3 and were removed."
+    "codex-subagent-tokens-count": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, regression cases: migrate, keep no legacy code): the helper-thread spending test left in #3508; re-held at the Life boundary in P1.3 (a T3 subagent's tokens count toward its turn's spending stop).",
+    "recover-agent-turns-counts-spend": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): readSpentSince and readRecoveredUsage had no live runtime implementation on the embedded T3 and were removed."
   }
 }
