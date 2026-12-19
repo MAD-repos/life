@@ -442,20 +442,19 @@ describe("chat sync 8", (): void => {
 });
 
 describe("chat sync 9", (): void => {
-  // Audit 07 #6: a failed join was tried again on every /sync answer, forever; it now closes the gate by code.
-  test("portal-joins-invite-before-cursor: an invite older than the stored next_batch is joined once the gate opens, and a failed join closes the gate", async (): Promise<void> => {
+  // A failed join was first tried again on every /sync answer, forever; then (#3603) it closed the whole gate, so one
+  // stale invite stopped joins on every network and the next heal turned double puppeting off. Now only that room is skipped.
+  test("portal-joins-skip-failed-room: an invite older than the stored next_batch is joined once the gate opens; a failed room is not retried while invited, other invites still join, and the heal keeps double puppeting on", async (): Promise<void> => {
     const answers: ((a: SyncAnswer) => void)[] = [];
-    let fails = 1;
+    const invited = ["!line-room"];
     const joins: string[] = [];
     const m = made({
-      invited: () => ["!line-room"],
+      invited: () => invited,
       join: (room) => {
         joins.push(room);
-        if (fails > 0) {
-          fails -= 1;
-          return Promise.reject(new Error("made-up refusal"));
-        }
-        return Promise.resolve();
+        return room === "!line-room"
+          ? Promise.reject(new Error("made-up refusal"))
+          : Promise.resolve();
       },
       sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
     });
@@ -471,17 +470,28 @@ describe("chat sync 9", (): void => {
     // The invite came before b1: no later answer lists it.
     await answer("b1");
     expect(joins).toStrictEqual([]);
-    recordPortalJoinProof(
+    const passed = recordPortalJoinProof(
       { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
       m.deps.portalJoins
     );
     await answer("b2");
     await answer("b3");
     expect(joins).toStrictEqual(["!line-room"]);
-    expect(readPortalJoins(m.deps.portalJoins)).toMatchObject({
-      doublePuppet: [],
-      failedWhy: "chat-sync join failed: made-up refusal",
-      passedAt: null,
+    invited.push("!wa-room");
+    await answer("b4");
+    await answer("b5");
+    expect(joins).toStrictEqual(["!line-room", "!wa-room"]);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate).toStrictEqual(passed);
+    // The daily heal rebuilds each bridge's config from this gate: double puppeting stays on.
+    expect(
+      bridges.bridgeConfigOf(
+        {},
+        { asToken: "made-up", gate, network: "linkedin" }
+      )
+    ).toMatchObject({
+      bridge: { mute_only_on_create: false, tag_only_on_create: false },
+      double_puppet: { secrets: expect.any(Object) },
     });
   });
 });

@@ -87,8 +87,9 @@ Models return JSON that zod validates; every quote is checked against its source
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
-  writer, `recordPortalJoinProof`, opens or widens it only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`), and `chat-sync` closes it by code on a failed join (`fail`); no file, or a
-  failure, means no join by `chat-sync`, ever. `scripts/gates/imports.test.ts` pins both callers.
+  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
+  `--fail`, means no join by `chat-sync`, ever. A failed join by `chat-sync` is skipped by code for that room alone: not
+  retried while it is still an invite (a restart tries it once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else

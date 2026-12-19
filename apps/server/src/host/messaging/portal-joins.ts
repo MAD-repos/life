@@ -45,7 +45,7 @@ export function readPortalJoins(path = PORTAL_JOINS): PortalJoins {
 export const isPortalJoinGateOpen = (g: PortalJoins) =>
   g.passedAt !== null && g.failedWhy === null;
 
-/** One change of the gate, by hand (`bun life chat-sync join-proof|double-puppet`), or `chat-sync`'s `fail` on a join that failed. */
+/** One change of the gate, by hand (`bun life chat-sync join-proof|double-puppet`). */
 export type PortalJoinChange =
   | { kind: "proof-room"; room: string }
   | { at: string; kind: "pass" }
