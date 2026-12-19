@@ -191,22 +191,37 @@ export const heapMarkOf = (markMb: number, nowMb: number) =>
     : ([markMb, false] as const);
 
 const MB = 1024 * 1024;
+const TRIM_EVERY_TICKS = 60;
+
+/** Collects this process's garbage off the main thread and hands the freed pages back to the system. */
+export function trimHeap() {
+  Bun.gc(false);
+  Bun.shrink();
+}
+
 /**
- * One `perf.heap` line each time this process's JavaScript heap has moved 100 MB from its last mark, read each second:
- * the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive. Numbers and
- * the command's name only.
+ * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
+ * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
+ * (numbers and the command's name only). Each minute a heap of 100 MB or more is trimmed (`trimHeap`): a busy process
+ * otherwise keeps a whole-history pass's garbage for many minutes.
  */
-export function logHeapMoves(command: string | undefined) {
+export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
   }
   let mark = 0;
+  let ticks = 0;
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
-    const [next, hasMoved] = heapMarkOf(mark, Math.round(heapUsed / MB));
+    const heapMb = Math.round(heapUsed / MB);
+    const [next, hasMoved] = heapMarkOf(mark, heapMb);
     mark = next;
     if (hasMoved) {
-      log("perf.heap", { command, heapMb: next, rssMb: Math.round(rss / MB) });
+      log("perf.heap", { command, heapMb, rssMb: Math.round(rss / MB) });
+    }
+    ticks += 1;
+    if (ticks % TRIM_EVERY_TICKS === 0 && heapMb >= HEAP_STEP_MB) {
+      trimHeap();
     }
   }, SECOND).unref();
 }
