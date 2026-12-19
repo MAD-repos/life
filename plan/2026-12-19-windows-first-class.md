@@ -20,7 +20,7 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - **One publish after both builds.** Today the Mac job publishes, then Windows builds (`release.yml:133-154`): a failed
   Windows job would leave `releases/latest` without `releases.win.json` and break every PC's update check. The Mac and
   Windows jobs only build and upload artifacts; one `publish` job needing both attests and creates the release with
-  all assets; it runs when the Windows job succeeded or was skipped (`LIFE_WINDOWS_RELEASE` off), never after a Windows failure. The Windows job verifies `Get-AuthenticodeSignature` on `Setup.exe` and `life.exe` before upload.
+  all assets; it runs when the Windows job succeeded or was skipped (`LIFE_WINDOWS_RELEASE` off), never after a Windows failure.
 - **Reuse the pilot's proven path, not a new one.** The Mac release job already builds the embedded T3 server
   (`app.ts` `bundleEmbeddedT3`). It runs `windows-t3.ts` on that build and uploads the verified Windows bundle as a
   workflow artifact (`include-hidden-files: true`). The Windows job downloads it into `LIFE_WINDOWS_T3_BUNDLE` and sets `LIFE_WINDOWS_LOCAL_SPEECH=1`.
@@ -73,7 +73,6 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - CI: `hosted-plan.test.ts` cases for a scoped branch dispatch touching Windows paths (job present), an unrelated one (absent), promotion (present).
 - Docs and secrets: `SECURITY.md` agents section, `docs/releasing.md` Windows section and secrets list.
 - Ask Life: the existing `prepareT3Providers` tests updated so Windows prepares providers; the real-turn proof above.
-- Signing: `Get-AuthenticodeSignature` on the installed `life.exe` and `Setup.exe` is `Valid`.
 
 ## Owner decisions (19 Dec 2026)
 

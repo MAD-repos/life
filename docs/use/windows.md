@@ -5,7 +5,7 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 
 1. Download the installer ending in `Setup.exe` from that link.
 2. Life's installer is not signed yet, so Windows may say **Windows protected your PC**. Check that the link came from the person who gave you Life, then choose **More info** and **Run anyway**.
-3. Open the verified installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
+3. Open the installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    step by step: it asks only for what your computer and your choices need.
 
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
