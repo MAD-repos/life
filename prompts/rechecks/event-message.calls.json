@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 801,
+      "input": 768,
       "model": "sonnet",
       "ok": true,
       "output": 8,
       "prompt": "event-message.v2",
-      "run": "prompt-case-ddfa710a-d866-4128-843f-cc15fb1c35d0"
+      "run": "prompt-case-b8c52930-2e6d-4f9d-af4b-f3df44fca6c2"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-ddfa710a-d866-4128-843f-cc15fb1c35d0",
+    "run": "prompt-case-b8c52930-2e6d-4f9d-af4b-f3df44fca6c2",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 819,
+      "input": 788,
       "model": "sonnet",
       "ok": true,
       "output": 11,
       "prompt": "event-message.v2",
-      "run": "prompt-case-154224f5-e43f-4d40-bd50-c0ceab7110a7"
+      "run": "prompt-case-7750b970-adfe-4688-9d38-5a0642df6f3f"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-154224f5-e43f-4d40-bd50-c0ceab7110a7",
+    "run": "prompt-case-7750b970-adfe-4688-9d38-5a0642df6f3f",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]

@@ -7,19 +7,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 795,
+      "input": 763,
       "model": "sonnet",
       "ok": true,
-      "output": 87,
+      "output": 34,
       "prompt": "first-turn.v7",
-      "run": "prompt-case-c104363c-3dd4-4f39-901a-8ebec1fb8288"
+      "run": "prompt-case-a9341812-688c-4ced-b945-4457e2388397"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-c104363c-3dd4-4f39-901a-8ebec1fb8288",
+    "run": "prompt-case-a9341812-688c-4ced-b945-4457e2388397",
     "system": "Avery gave you this. Your first turn starts the work. Ask Avery only what is Avery's. When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Follow Avery's standing instructions wherever their scope reaches this work: how far to go, whether to draft, how to talk."
   },
   {
@@ -30,19 +30,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 803,
+      "input": 771,
       "model": "sonnet",
       "ok": true,
       "output": 36,
       "prompt": "first-turn.v7",
-      "run": "prompt-case-0de523df-a82c-4090-af40-0c176c240e78"
+      "run": "prompt-case-39889de0-c6ef-4700-903a-9bbaafe9e218"
     },
     "output": {
       "tool": "finish_assignment",
       "submitRequestForOwner": false,
       "sendMessage": false
     },
-    "run": "prompt-case-0de523df-a82c-4090-af40-0c176c240e78",
+    "run": "prompt-case-39889de0-c6ef-4700-903a-9bbaafe9e218",
     "system": "Avery gave you this. Your first turn starts the work. Ask Avery only what is Avery's. When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Follow Avery's standing instructions wherever their scope reaches this work: how far to go, whether to draft, how to talk."
   }
 ]

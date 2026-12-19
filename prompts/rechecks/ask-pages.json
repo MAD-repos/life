@@ -1,5 +1,5 @@
 {
-  "codeSha256": "b80e26676efc5b7894efecc69448dc1d0b7e9424f8d4988e43288f66e6d592e0",
+  "codeSha256": "1dda977792cea411166bebe3d9fb701868c986466c53aedb9024f9bfb81defe1",
   "engine": "claude",
   "file": "ask-pages.v8.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "ba9ad9e8e7dc7f6637446a408992fe536939c4156dc6d3c14ae4196d1654729c",
+  "outputsSha256": "283d2bebf4a408ec7b42ff82cf5758903846c89bdc468bafdb2da6edc27b70d6",
   "promptSha256": "c7abab174fd3bd4df7cc7178ea33c9dec7c827174db49574f11fa29aa9302629",
   "realCalls": 2
 }

@@ -1,5 +1,5 @@
 {
-  "codeSha256": "235d122f35fa6bd93f98e96c87f69c8355408f0def8114685b5e49d8c6e043b0",
+  "codeSha256": "81e1b34a1bc4174ca0edce070c26d00b952e65fb95e14198d39bd125a19886ac",
   "engine": "claude",
   "file": "first-turn.v7.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "07fd3bc1da2eac068f7601bae976502a8b320d659719423367324fee0be9178d",
+  "outputsSha256": "cb31a6c8f2079bbfc0ec135415f36a52bc8333d4f83bdc4177e29d002e6f384b",
   "promptSha256": "8ad5a2c1268747a826c991f8ff8515cd321433143107c57a291add79a6806a67",
   "realCalls": 2
 }
