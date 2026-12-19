@@ -4,7 +4,9 @@ import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { setSettings, settings } from "../../core/settings";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
+import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
@@ -12,6 +14,7 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { SOURCES } from "../../memory/units/sources";
 import { Correction } from "../../records/correction";
 import {
   endAssignment,
@@ -429,6 +432,73 @@ test("a requested reminder reaches him once on unchanged sources after a lapsed 
     }
   }
   setSystemTime();
+});
+
+test("a message he deletes takes every card resting on it out of the agents' context, one answered before it included", async () => {
+  const { agentService, ask, first, found, second } = await depositMatter();
+  using _found = found;
+  const wa = SOURCES.find((x) => x.name === "whatsapp");
+  if (!(wa && "read" in wa)) {
+    throw new Error("whatsapp source missing");
+  }
+  const saved = {
+    messageAt: wa.messageAt,
+    read: wa.read,
+    sources: settings().sources,
+  };
+  const ev = {
+    at: new Date(Date.now() - DAY).toISOString(),
+    chat: "chat-kit",
+    fromMe: false,
+    id: "dep_m1",
+    sender: "p-kit",
+    source: "whatsapp" as const,
+    text: "The deposit is 40 euros",
+  };
+  wa.messageAt = (id) =>
+    id === ev.id ? { first: ev.at, last: ev.at } : undefined;
+  wa.read = () => [ev];
+  setSettings({ sources: ["whatsapp"] });
+  const savedCorrections = existsSync(CORRECTIONS)
+    ? readFileSync(CORRECTIONS)
+    : null;
+  try {
+    const context = "[Kit's quote](life:msg:whatsapp|dep_m1)";
+    const answered = await ask(first, { context });
+    await answerSubmittedRequest(answered.id, ["go"]);
+    const open = await ask(second, {
+      context,
+      question: "Pay the deposit today?",
+    });
+    const request = {
+      refs: ["msg:whatsapp|dep_m1"],
+      said: "Delete Kit's message",
+    };
+    const noAddOns = { addOnShownDerivedOf: () => Promise.resolve([]) };
+    const preview = await deleteFromMemory(request, noAddOns);
+    if (!("confirm" in preview)) {
+      throw new Error("expected deletion preview");
+    }
+    await deleteFromMemory({ ...request, confirm: preview.confirm }, noAddOns);
+    expect(agentQuestionsNow().find((d) => d.id === open.id)?.state).toBe(
+      "withdrawn"
+    );
+    for (const s of [first, second]) {
+      const [earlier = ""] = readPacketRecords(agentService.db, s).earlier;
+      expect(earlier).not.toContain(answered.id);
+      expect(earlier).not.toContain(open.id);
+    }
+  } finally {
+    wa.messageAt = saved.messageAt;
+    wa.read = saved.read;
+    setSettings({ sources: saved.sources });
+    if (savedCorrections === null) {
+      rmSync(CORRECTIONS, { force: true });
+    } else {
+      writeFileSync(CORRECTIONS, savedCorrections);
+    }
+    setSystemTime();
+  }
 });
 
 test("a matter whose card he dropped is asked again, by another agent, only once one of its sources changed: neither his edit nor `changed` is enough", async () => {

@@ -13,6 +13,12 @@ import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import {
+  isCut,
+  isGone,
+  isObservationDeleted,
+} from "../../memory/corrections/deletions";
+import { readObservationsForRefs } from "../../memory/index/memory-reads";
 import { instructionsNow } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -27,8 +33,10 @@ import {
   isDroppedOf,
   isHiddenByDeletion,
   isTakenOverOf,
+  STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { lifeRefsOf } from "../../memory/refs/refs";
 import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -272,10 +280,34 @@ const earlierCardsOf = (
   const matterNow = readMergedInto();
   const owners = requestAssignmentsOf(db, all);
   const now = clock();
-  const gone = deletionsNow().refs;
+  const deleted = deletionsNow();
+  // What a card rests on, as a deletion's cascade reads it (`dependentsOf`): its step and the refs its links name.
+  const restsOn = (d: SubmittedRequestForOwner) => [
+    ...(d.subject === undefined ? [] : [d.subject]),
+    ...lifeRefsOf(d.context ?? ""),
+  ];
+  const hasDeletions =
+    deleted.refs.size + deleted.cuts.size + deleted.oldHashes.size > 0;
+  const goneFacts = new Set(
+    (hasDeletions ? readObservationsForRefs : () => [])({
+      ids: all.flatMap((d) => restsOn(d).filter((r) => r.startsWith("obs_"))),
+      sourceRefs: [],
+      unitIds: [],
+    }).flatMap((o) => (isObservationDeleted(o, deleted) ? [o.id] : []))
+  );
   const lines = all
-    // A card he deleted is never shown again.
-    .filter((d) => !isHiddenByDeletion(gone, d))
+    // A card he deleted, or one resting on what he deleted (a fact read from deleted words included), is never shown
+    // again, whatever became of it; so is one Life withdrew for that.
+    .filter(
+      (d) =>
+        !(
+          isHiddenByDeletion(deleted.refs, d) ||
+          d.withdrawn?.why === STEP_DELETED ||
+          restsOn(d).some(
+            (r) => isGone(r, deleted) || isCut(r, deleted) || goneFacts.has(r)
+          )
+        )
+    )
     // Settled for its asker: answered, withdrawn or lapsed (the open ones are its pending requests).
     .filter(
       (d) =>
