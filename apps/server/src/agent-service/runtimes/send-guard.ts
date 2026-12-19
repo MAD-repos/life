@@ -33,14 +33,28 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 const UNIX_GUARD =
   '[ -f "$LIFE_SEND_GUARD" ] && BUN_BE_BUN=1 "$LIFE_BUN" "$LIFE_SEND_GUARD" || exit 2';
 
-/** The guard in PowerShell: anything but its own 0 refuses, with a reason (Codex blocks on exit 2 only with stderr). */
+/**
+ * The guard in PowerShell. PowerShell hands no stdin to a native command, so it reads the call's raw bytes and passes
+ * them to the guard itself (no re-encoding); the guard's stdout and stderr stay the hook's. Anything but the guard's own
+ * 0 refuses, with a reason (Codex blocks on exit 2 only with stderr).
+ */
 const WINDOWS_GUARD_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   "try {",
   "  if (-not (Test-Path -LiteralPath $env:LIFE_SEND_GUARD -PathType Leaf)) { throw 'its script is missing' }",
-  "  $env:BUN_BE_BUN = '1'",
-  "  & $env:LIFE_BUN $env:LIFE_SEND_GUARD",
-  "  $code = $LASTEXITCODE",
+  "  $call = New-Object System.IO.MemoryStream",
+  "  [Console]::OpenStandardInput().CopyTo($call)",
+  "  $start = New-Object System.Diagnostics.ProcessStartInfo $env:LIFE_BUN",
+  "  $start.Arguments = '\"' + $env:LIFE_SEND_GUARD + '\"'",
+  "  $start.UseShellExecute = $false",
+  "  $start.RedirectStandardInput = $true",
+  "  $start.EnvironmentVariables['BUN_BE_BUN'] = '1'",
+  "  $guard = [System.Diagnostics.Process]::Start($start)",
+  "  $bytes = $call.ToArray()",
+  "  $guard.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)",
+  "  $guard.StandardInput.Close()",
+  "  $guard.WaitForExit()",
+  "  $code = $guard.ExitCode",
   "} catch {",
   '  [Console]::Error.WriteLine("Life\'s send guard could not run, so this call is refused: $_")',
   "  exit 2",
@@ -50,13 +64,23 @@ const WINDOWS_GUARD_SCRIPT = [
   "exit 2",
 ].join("\n");
 
+/** Windows' guard as a program and its arguments: Claude Code starts it with no shell between (`args`). Pure. */
+export const windowsGuardArgsOf = (script = WINDOWS_GUARD_SCRIPT) => [
+  "-NoProfile",
+  "-NonInteractive",
+  "-ExecutionPolicy",
+  "Bypass",
+  "-EncodedCommand",
+  Buffer.from(script, "utf16le").toString("base64"),
+];
+
 /**
  * Windows' guard command. A hook there runs in Git Bash, PowerShell or cmd depending on the runtime and the PC, and any
  * exit but 2 lets the call through: so one command every shell reads the same way, nothing in it a shell interprets
  * (letters, digits, spaces and base64). Pure.
  */
 export const windowsGuardCommandOf = (script = WINDOWS_GUARD_SCRIPT) =>
-  `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+  ["powershell.exe", ...windowsGuardArgsOf(script)].join(" ");
 
 /**
  * The guard as a `PreToolUse` command hook: one text per platform (a runtime may trust it by its hash), any failure a

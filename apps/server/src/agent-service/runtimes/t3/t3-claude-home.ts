@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { AGENT_SERVICE_ID } from "../../../core/life-names";
-import { HOME } from "../../../core/platform";
+import { HOME, WINDOWS } from "../../../core/platform";
 import { writePrivate } from "../../../core/secret";
 import { isObject } from "../../../core/settings";
 import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { READS_SERVER } from "../contract";
-import { SEND_GUARD_HOOK } from "../send-guard";
+import { SEND_GUARD_HOOK, windowsGuardArgsOf } from "../send-guard";
 import { linkOnce, T3_OWN_SERVERS } from "./t3-codex-home";
 
 // Life's Claude Code instance on the embedded T3 (T3's `claudeAgent` driver, `ClaudeSettings` at the pin): his Claude
@@ -39,13 +39,15 @@ export const claudeFlagSettingsOf = () => {
   const guard = [
     {
       hooks: [
-        {
-          command: SEND_GUARD_HOOK.command,
-          type: "command",
-          ...(SEND_GUARD_HOOK.onFailure
-            ? { onFailure: SEND_GUARD_HOOK.onFailure }
-            : {}),
-        },
+        // On Windows, powershell.exe started directly: no shell between to misread it or lose its exit code.
+        WINDOWS
+          ? {
+              args: windowsGuardArgsOf(),
+              command: "powershell.exe",
+              onFailure: "block",
+              type: "command",
+            }
+          : { command: SEND_GUARD_HOOK.command, type: "command" },
       ],
       matcher: SEND_GUARD_HOOK.matcher,
     },

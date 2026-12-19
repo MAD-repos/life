@@ -126,10 +126,14 @@ jobs:
           $read = Join-Path $env:RUNNER_TEMP 'guard-read.json'
           Set-Content -LiteralPath $send -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"imsg send --to +15550100 hi"}}'
           Set-Content -LiteralPath $read -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}'
+          # As each runtime starts it: Codex's cmd and PowerShell (its exit-code lines), Git Bash, and Claude Code's
+          # no-shell form (powershell.exe with the arguments).
+          $codexPs = "$command`nif (`$?) { exit 0 }`nif (`$LASTEXITCODE) { exit `$LASTEXITCODE }`nexit 1"
           $shells = @{
-            cmd = @("$env:SystemRoot\System32\cmd.exe", "/d /c $command")
-            powershell = @('powershell.exe', "-NoProfile -NonInteractive -Command $command")
+            cmd = @("$env:SystemRoot\System32\cmd.exe", "/d /c `"$command`"")
+            powershell = @('powershell.exe', "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($codexPs)))")
             bash = @("$env:ProgramFiles\Git\bin\bash.exe", "-c `"$command`"")
+            direct = @('powershell.exe', ($command -replace '^powershell\.exe ', ''))
           }
           $failed = @()
           foreach ($shell in $shells.Keys) {
@@ -145,6 +149,7 @@ jobs:
               Write-Host "$shell / $($case.name): exit $($run.ExitCode)"
               if ($run.ExitCode -ne $case.code -or ($case.code -eq 2 -and [string]::IsNullOrWhiteSpace($stderr))) {
                 $failed += "$shell / $($case.name): exit $($run.ExitCode), expected $($case.code)"
+                Write-Host "  stderr: $stderr"
               }
             }
           }
