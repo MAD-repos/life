@@ -22,7 +22,7 @@ import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { ExchangeEntry } from "./moves";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
-// memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`replyOf`). The
+// memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`hasReplyFor`). The
 // one reader of that folder (or of a trial's); its one writer is `store-reply.ts`.
 
 /** The prompt of each read; the mentions read's moves are `MentionsMove`, `memory/people/moves.ts`, the summary's is `memory/people/conversation-summaries.ts`, the voice naming's `memory/people/voice-naming.ts`. */
