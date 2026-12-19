@@ -215,10 +215,9 @@ export function tendHeap(command: string | undefined) {
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
     const heapMb = Math.round(heapUsed / MB);
-    if (hasJustTrimmed) {
-      left = heapMb;
-      hasJustTrimmed = false;
-    }
+    // A lower reading proves less is alive: a trim that landed mid-pass must not raise the bar for good.
+    left = hasJustTrimmed ? heapMb : Math.min(left, heapMb);
+    hasJustTrimmed = false;
     const [next, hasMoved] = heapMarkOf(mark, heapMb);
     mark = next;
     if (hasMoved) {
