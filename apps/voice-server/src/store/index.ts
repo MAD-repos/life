@@ -146,7 +146,7 @@ export {
   markExcerptAttempted,
   settleInterruptedSends,
 } from "./job-lifecycle";
-export { heldSpeech, jobAudioCounts, jobPipeline } from "./job-status";
+export { heldSpeech, jobPipeline } from "./job-status";
 export {
   type AdmissionPrice,
   admit,
@@ -181,7 +181,6 @@ export {
   type SubmittedPosition,
   settledSpendingJobs,
   sourcePages,
-  storeOldJobAudio,
   submittedJobs,
   takeOpenFragment,
   unsettledSpendingJobs,

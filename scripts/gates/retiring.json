@@ -501,17 +501,6 @@
   },
   {
     "args": [
-      "\\bstoreOldJobAudio\\b",
-      "apps/voice-server/src/store/jobs.ts",
-      "apps/voice-server/src/backup/backup.ts"
-    ],
-    "due": "2026-12-31",
-    "issue": 2881,
-    "max": 3,
-    "until": "2026-12-11 owner-pinned compatibility: pre-block jobs retain their original audio until an approved archive upgrade replaces their references"
-  },
-  {
-    "args": [
       "isNull\\(voiceNoteHearings.words\\)",
       "apps/voice-server/src/store/voice-note-hearings.ts",
       "apps/voice-server/src/transcribe/voice-notes.ts"

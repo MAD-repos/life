@@ -2694,7 +2694,6 @@
   "route:PUT /backup/packs/{sourceId}/{name}": ["1"],
   "route:PUT /backup/source-db/{sourceId}": ["1"],
   "route:PUT /conversations/{id}/title": ["1"],
-  "route:PUT /jobs/{jobId}/audio": ["1"],
   "route:PUT /notifications/push-token": ["1"],
   "route:PUT /sources/{sourceId}/pages/{firstPage}": ["1"],
   "route:PUT /sources/{sourceId}/speech/{firstPage}": ["1"],

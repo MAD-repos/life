@@ -203,7 +203,7 @@ stretches a word over speech it didn't transcribe): `uncleanTurn` in `apps/voice
 from the job's own Ogg Opus, longest first up to 200 per job, each to its first 30 s. The audio and the turns' ranges
 go to `apps/voice-identity` once (`POST /embed-ranges`), which returns one embedding per range; they are stored as voice
 samples of source `server`, and the server recognizes. Identity gets the whole Ogg, so a block whose map touches a
-quiet range (dictation, playback) is never cut, nor is an old job's audio the phone sent again (`PUT /jobs/{id}/audio`):
+quiet range (dictation, playback) is never cut, nor is an old job's audio the phone sent again in the Dec 2026 backfill:
 it may hold dictation from before the Mac kept quiet ranges. A turn the phone sampled before the rebuild keeps that
 sample. The 5-minute tick retries unfinished jobs held by a live conversation, with no age limit. Each job keeps its
 last attempt time; least recently attempted goes first, so an identity outage on one job cannot starve the rest.

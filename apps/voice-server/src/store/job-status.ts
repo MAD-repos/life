@@ -35,14 +35,6 @@ export function heldSpeech(db: Db, since: number) {
   );
 }
 
-export function jobAudioCounts(db: Db) {
-  const [counts] = db.all<{ with: number | null; without: number | null }>(
-    sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
-      from transcription_jobs where state = 'completed'`
-  );
-  return counts;
-}
-
 export const jobPipelineSql = (since: number) => sql`
  with queued as (
   select count(*) as queued, total(prepared_duration_seconds) as queuedSeconds,

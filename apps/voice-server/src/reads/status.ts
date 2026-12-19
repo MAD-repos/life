@@ -79,13 +79,10 @@ export function status(db: Db, parts: Parts) {
 const iso = (ms: number | null | undefined) =>
   ms ? new Date(ms).toISOString() : null;
 
-// What is backed up: the phone's packs and snapshots in the audio store, completed jobs with and without
-// their audio there, and the daily restic snapshot (null without RESTIC_*). Readers see it: no
+// What is backed up: the phone's packs and snapshots in the audio store, and the daily restic snapshot (null without RESTIC_*). Readers see it: no
 // repository, no secret.
 export const BackupStatus = z
   .object({
-    jobsWithAudio: z.int(),
-    jobsWithoutAudio: z.int(),
     latestSnapshotAt: Instant.nullable(),
     packBytes: z.int(),
     packs: z.int(),

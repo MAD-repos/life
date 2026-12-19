@@ -2,7 +2,6 @@
 // biome-ignore lint/performance/noBarrelFile: the zone boundary exposes named APIs and is enforced by voice-zones.
 export { archiveHealth, type HealthWatch, healthWatch } from "./archive-health";
 export {
-  backfillAudio,
   backupStatus,
   keepRaw,
   MAX_BACKUP_BYTES,

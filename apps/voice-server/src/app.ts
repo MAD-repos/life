@@ -80,7 +80,6 @@ export const DEVICE = [
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",
   "PUT /conversations/{id}/title",
-  "PUT /jobs/{jobId}/audio",
   "PUT /notifications/push-token",
   "PUT /sources/{sourceId}/pages/{firstPage}",
   "PUT /sources/{sourceId}/speech/{firstPage}",

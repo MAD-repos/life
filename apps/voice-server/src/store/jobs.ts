@@ -713,13 +713,6 @@ export const heldPagesNear = (
     .all(),
 ];
 
-export const storeOldJobAudio = (db: Db, id: string, key: string) =>
-  db
-    .update(jobs)
-    .set({ objectKey: key })
-    .where(and(eq(jobs.id, id), isNull(jobs.objectKey)))
-    .run();
-
 export const readJobExcerptAudio = (db: Db, jobId: string) =>
   db
     .select({
