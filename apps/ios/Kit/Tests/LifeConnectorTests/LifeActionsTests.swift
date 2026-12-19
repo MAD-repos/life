@@ -61,9 +61,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         told.withLock { $0.append(said) }
         return try toldAnswer()
     }
-    func addTodoItem(_ item: TodoItemAdded) throws -> String {
+    func addTodoItem(_ item: TodoItemAdded) throws -> TodoItemAddResult {
         added.withLock { $0.append(item) }
-        return try toldAnswer()
+        return try JSONDecoder.wire.decode(TodoItemAddResult.self, from: Data(try toldAnswer().utf8))
     }
     func changeSetting(_: SettingChangeRequest) -> String { "[]" }
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {

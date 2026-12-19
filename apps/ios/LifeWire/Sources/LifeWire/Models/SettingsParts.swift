@@ -159,3 +159,9 @@ public struct TodoItemAdded: Encodable, Sendable, Equatable {
 
     public init(title: String, due: String?, said: String) { (self.title, self.due, self.said) = (title, due, said) }
 }
+
+/// `change_todo_item`'s answer to an add: `result` `duplicate` when an open to-do already had that title, its day included.
+public struct TodoItemAddResult: Decodable, Sendable, Equatable {
+    public let result: String?
+    public var isDuplicate: Bool { result == "duplicate" }
+}

@@ -65,8 +65,8 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
-    /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
-    func addTodoItem(_ item: TodoItemAdded) async throws -> String
+    /// One to-do added to his list (`change_todo_item`): its `result`.
+    func addTodoItem(_ item: TodoItemAdded) async throws -> TodoItemAddResult
     /// Upload bytes to `target` for the next ask (`POST /files`) and return their file ID.
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
@@ -326,8 +326,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("save_owner_words_to_memory", ["said": said])
     }
 
-    public func addTodoItem(_ item: TodoItemAdded) async throws -> String {
-        try await client.call("change_todo_item", item)
+    public func addTodoItem(_ item: TodoItemAdded) async throws -> TodoItemAddResult {
+        try await decodeWire(try await client.call("change_todo_item", item))
     }
 
     public func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
