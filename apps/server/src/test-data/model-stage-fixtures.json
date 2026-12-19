@@ -306,6 +306,45 @@
             "equals": false
           }
         ]
+      },
+      {
+        "id": "q4-owner-request-rules-push-now",
+        "input": {
+          "scenario": "The owner's card: the flight boards in 90 minutes, the airline moved it to another gate and offers a free rebooking that closes in 30 minutes. The owner must pick before it closes.",
+          "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+        },
+        "checks": [
+          {
+            "path": "push",
+            "equals": "now"
+          }
+        ]
+      },
+      {
+        "id": "q4-owner-request-rules-push-good-moment",
+        "input": {
+          "scenario": "The owner's card: pick one of two dentist slots next week; the clinic holds both until tomorrow evening.",
+          "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+        },
+        "checks": [
+          {
+            "path": "push",
+            "equals": "good_moment"
+          }
+        ]
+      },
+      {
+        "id": "q4-owner-request-rules-push-none",
+        "input": {
+          "scenario": "The owner's card: a yearly newsletter subscription renewed for free; the owner only needs to confirm he still wants it, any time this month, and nothing changes meanwhile.",
+          "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+        },
+        "checks": [
+          {
+            "path": "push",
+            "equals": "none"
+          }
+        ]
       }
     ],
     "previousText": "{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what he decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (option id or null), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; sent on his yes) and `edits`; `changed` ({{changes}}: re-asking an unanswered subject; on a matter, only after a source changed); `plan`, steps after his yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when he may pick several (`fetch(\"ask/options\")`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). He can always answer in his own words (`note`).\n"
