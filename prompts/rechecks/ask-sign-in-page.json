@@ -1,5 +1,5 @@
 {
-  "codeSha256": "62233cacedf1254b5c832ab2e4b15f23fab42e2b11b35ec8c2f71dee26adc561",
+  "codeSha256": "3d88832b49c6f85e2255a6546eec6f8c2f67e54f1d72fbb59b6903bb526777f6",
   "engine": "openrouter",
   "file": "ask-sign-in-page.v1.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "c093e013a5a34abee6b90a1a2d6386587c3908b804758a0750a6f3f2f5104d75",
+  "outputsSha256": "75efdd1da6b148854e680fc08c35c9d48e025a6dbff0f1c52bbafae39eba295c",
   "promptSha256": "2d0ea82c7d49974e3717c05e488b611530c87061ec464cd639ff447f1fb748bc",
   "realCalls": 2
 }

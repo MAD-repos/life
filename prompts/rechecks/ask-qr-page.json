@@ -1,5 +1,5 @@
 {
-  "codeSha256": "3cc94988f05731f16d0b00ecb9bc23223a3e5969dca12259db0d457c325a20ff",
+  "codeSha256": "ac3e5476779dab279331e7f2b19dea0439fb0e9d7b35791b2061c1ebc54168a5",
   "engine": "openrouter",
   "file": "ask-qr-page.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-qr-page.calls.json",
-  "outputsSha256": "204c35e34ed8031de3a67b75c8d46bd147ef3b748071123201264939861b122b",
+  "outputsSha256": "dd71b51829d1ad6e31aea4afa97788c9c869cf8d440dd9bafa5e07515ac1fe0b",
   "promptSha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
   "realCalls": 2
 }
