@@ -183,6 +183,14 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "drop-native-session",
     isBefore: (db) => hasTable(db, "native_session"),
   },
+  {
+    // What a turn's delegated tasks cost (`delegatedUsd`): a column no earlier turn had, null on them.
+    change: (db) => {
+      db.run("alter table turn add column delegated_usd real");
+    },
+    id: "turn-delegated-usd",
+    isBefore: (db) => !hasColumn(db, "turn", "delegated_usd"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

@@ -215,8 +215,34 @@ describe("the old shape", () => {
     }
   });
 
-  it("drop-native-session drops the runtimes' own session ids, keeping every turn", () => {
+  it("turn-delegated-usd gives a v16 store's turns a null delegated_usd, keeping every turn, at schema parity", () => {
     const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, tokens_in) values (1, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:00:00Z', 10)"
+    );
+    db.run("alter table turn drop column delegated_usd");
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded.query("select tokens_in, delegated_usd from turn").all()
+      ).toEqual([{ delegated_usd: null, tokens_in: 10 }]);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
+  });
+
+  it("drop-native-session drops the runtimes' own session ids, keeping every turn", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "create table native_session (native_id text primary key, session text not null, seen_at text not null)"
@@ -244,7 +270,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 5);
+    const { dir, path } = freshAt(STORE_VERSION - 6);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -288,7 +314,7 @@ describe("the old shape", () => {
   // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
   // `tokens_in` too. Made-up agents, sessions and counts.
   it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 3);
+    const { dir, path } = freshAt(STORE_VERSION - 4);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into session (agent_id, runtime, ref, link, started_at) values
@@ -353,7 +379,7 @@ describe("the old shape", () => {
   // Regression case shared-instructions-identity: sessions opened while every agent's brief shared one provider file
   // never resume. Made-up agents and sessions.
   it("end-shared-instruction-sessions ends every open session and clears each agent's, once, behind its own copy", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(STORE_VERSION - 3);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into agent (id, brief, runtime, folder, session, link, status, created_at) values

@@ -42,6 +42,8 @@ export interface Usage {
   billedUsd?: number | null;
   contextFirst: number | null;
   contextLast: number | null;
+  /** Dollars the tasks it delegated cost (each child's usage at its own list price, `t3-delegated-tasks.ts`); none when it delegated none. */
+  delegatedUsd?: number;
   tokensCached: number;
   /** Input tokens read fresh: cache reads (`tokensCached`) are never in it. */
   tokensIn: number;

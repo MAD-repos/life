@@ -109,6 +109,19 @@ export const T3ProviderThread = z.object({
   status: z.string(),
 });
 
+/** A task a thread delegated (`OrchestrationV2Subagent`): its child thread, the run that made it, how it stands, what runs it. */
+export const T3Subagent = z.object({
+  childThreadId: z.string().nullable(),
+  driver: z.string().optional(),
+  executedModel: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  providerInstanceId: z.string().nullable().optional(),
+  runId: z.string().nullable(),
+  status: z.string(),
+  threadId: z.string().optional(),
+});
+export type T3Subagent = z.infer<typeof T3Subagent>;
+
 /** A turn item: what the agent says, thinks and does (`OrchestrationV2TurnItem`), as far as Life maps it. */
 export const T3TurnItem = z
   .object({
@@ -149,6 +162,7 @@ export type T3Event =
       payload: z.infer<typeof T3ProviderThread>;
       type: "provider-thread.updated";
     }
+  | { payload: T3Subagent; type: "subagent.updated" }
   | { type: "other" };
 
 const T3_EVENT = z.discriminatedUnion("type", [
@@ -162,6 +176,7 @@ const T3_EVENT = z.discriminatedUnion("type", [
     type: z.literal("provider-turn.updated"),
   }),
   z.object({ payload: T3Run, type: z.literal("run.updated") }),
+  z.object({ payload: T3Subagent, type: z.literal("subagent.updated") }),
   z.object({ payload: T3TurnItem, type: z.literal("turn-item.updated") }),
 ]);
 
@@ -200,9 +215,23 @@ export const T3Projection = z.object({
   providerThreads: z.array(z.unknown()).default([]),
   providerTurns: z.array(z.unknown()).default([]),
   runs: z.array(z.unknown()).default([]),
-  /** The thread itself, as far as Life reads it: `deletedAt` once T3 deleted it (`thread.delete`; its row stays as a tombstone). */
+  /** The tasks this thread delegated (`OrchestrationV2Subagent`): each names its child thread and the run that made it. */
+  subagents: z.array(z.unknown()).optional(),
+  /**
+   * The thread itself, as far as Life reads it: `deletedAt` once T3 deleted it (`thread.delete`; its row stays as a
+   * tombstone); `lineage`, the thread it was made from and how (`OrchestrationV2AppThreadLineage`: a `delegate_task`
+   * child is its parent's `subagent`).
+   */
   thread: z
-    .object({ deletedAt: z.string().nullable().optional() })
+    .object({
+      deletedAt: z.string().nullable().optional(),
+      lineage: z
+        .object({
+          parentThreadId: z.string().nullable(),
+          relationshipToParent: z.string().nullable(),
+        })
+        .optional(),
+    })
     .nullable()
     .optional(),
   turnItems: z.array(z.unknown()).default([]),

@@ -225,19 +225,50 @@ describe("send restrictions", () => {
 });
 // Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no
 // agent launches, steers, waits on or reads a T3 thread, schedules, or changes T3's servers, under any form of the name.
-test("t3-orchestration-tools-listed: every T3 tool is refused on every runtime's name for it; Life's and other tools are not", () => {
-  for (const tool of [
-    "mcp__t3-code__t3_thread_launch",
-    "mcp__t3-code__delegate_task",
-    "mcp__t3-code__schedule_task",
-    "mcp__t3-code__t3_mcp_server_update",
-    "mcp__t3_code__t3_thread_read",
-    "mcp__t3_code_direct__delegate_task",
-    "mcp__t3-code-direct__t3_thread_wait",
-  ]) {
-    expect(sendRefusalOf({ tool_input: {}, tool_name: tool }, facts)).toContain(
-      "T3's own tools"
-    );
+test("t3-orchestration-tools-listed: every T3 tool but a local task is refused on every runtime's name for it; Life's and other tools are not", () => {
+  for (const [tool, input] of [
+    ["mcp__t3-code__t3_thread_launch", {}],
+    ["mcp__t3-code__schedule_task", {}],
+    ["mcp__t3-code__t3_mcp_server_update", {}],
+    ["mcp__t3_code__t3_thread_read", {}],
+    ["mcp__t3-code-direct__t3_thread_wait", {}],
+    // A task in another environment leaves the Mac; a target the guard can't read might.
+    [
+      "mcp__t3-code__delegate_task",
+      { mode: "wait", target: { environmentId: "env_1" }, task: "x" },
+    ],
+    [
+      "mcp__t3-code__delegate_task",
+      { mode: "wait", target: '{"environmentId":"env_1"}', task: "x" },
+    ],
+    ["mcp__t3-code__delegate_task", { target: "{not json", task: "x" }],
+    ["mcp__t3-code__orchestrator_capabilities", { environmentId: "env_1" }],
+  ] as const) {
+    expect(
+      sendRefusalOf({ tool_input: input, tool_name: tool }, facts)
+    ).toContain("T3's own tools");
+  }
+  for (const [tool, input] of [
+    [
+      "mcp__t3-code__delegate_task",
+      { mode: "wait", target: { providerInstanceId: "codex" }, task: "x" },
+    ],
+    // Async is the agent's choice: Life stops what the turn leaves. A brief may name the word.
+    ["mcp__t3_code_direct__delegate_task", { mode: "async", task: "x" }],
+    [
+      "mcp__t3-code__delegate_task",
+      {
+        task: "explain what environmentId means",
+        target: JSON.stringify({ providerInstanceId: "codex" }),
+      },
+    ],
+    ["mcp__t3-code__orchestrator_capabilities", {}],
+    ["mcp__t3_code__task_status", { taskId: "t1" }],
+    ["mcp__t3-code-direct__task_cancel", { taskId: "t1" }],
+  ] as const) {
+    expect(
+      sendRefusalOf({ tool_input: input, tool_name: tool }, facts)
+    ).toBeUndefined();
   }
   for (const tool of [
     "mcp__agent_service__finish_assignment",

@@ -91,6 +91,7 @@ create table if not exists turn (
   model text,
   move text,
   cost_usd real,
+  delegated_usd real,
   stopped_spending integer,
   matter_id text,
   runtime text,

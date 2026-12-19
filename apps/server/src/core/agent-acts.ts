@@ -1,4 +1,11 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { clock } from "./clock";
@@ -12,6 +19,54 @@ import { clock } from "./clock";
 
 /** The environment variable naming the acts' file to the guard outside the agent service's process (the send guard's hook). */
 export const AGENT_ACTS_ENV = "LIFE_AGENT_ACTS";
+
+/**
+ * The environment variable naming the file of delegated tasks' threads and the turn session each counts under
+ * (`{<child thread>: <root session>}`), kept by the runtime while it follows them (`linkRootSession`): T3's hook names
+ * only the thread a call ran in, so a child's act goes to its root turn's session, the one the action log joins on.
+ */
+export const ROOT_SESSIONS_ENV = "LIFE_ROOT_SESSIONS";
+
+const rootSessionsIn = (file: string): Record<string, string> => {
+  try {
+    return z
+      .record(z.string(), z.string())
+      .parse(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return {};
+  }
+};
+
+/** The session an act in `session` counts under: its root turn's when it is a followed child's thread, else its own. Never throws. */
+export const rootSessionOf = (
+  session: string,
+  file = process.env[ROOT_SESSIONS_ENV]
+) => (file ? (rootSessionsIn(file)[session] ?? session) : session);
+
+/** Forgets every pair in `file`. Never throws. */
+export function clearRootSessions(file: string) {
+  rmSync(file, { force: true });
+}
+
+/**
+ * Links thread `child` to root session `root` in `file`, or unlinks it (no `root`). One process writes it, whole.
+ * Never throws: a lost link loses only the child's acts' attribution.
+ */
+export function linkRootSession(file: string, child: string, root?: string) {
+  const sessions = rootSessionsIn(file);
+  if (root === undefined) {
+    delete sessions[child];
+  } else {
+    sessions[child] = root;
+  }
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(sessions));
+    renameSync(`${file}.tmp`, file);
+  } catch {
+    // best effort
+  }
+}
 
 export const AgentAct = z
   .object({

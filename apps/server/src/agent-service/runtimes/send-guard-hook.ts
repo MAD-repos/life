@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { recordAgentAct } from "../../core/agent-acts";
+import { recordAgentAct, rootSessionOf } from "../../core/agent-acts";
 import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
@@ -10,6 +10,7 @@ import {
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
+  DELEGATED_NOTICE,
   OUTSIDE_NOTICE,
 } from "./tool-results";
 
@@ -17,9 +18,10 @@ import {
 // (`guardToolHooksOf`, `send-guard-env.ts`). It reads T3's call on stdin and the row's facts from `SEND_FACTS_ENV`;
 // before a call it exits 2 with the refusal on stderr, which T3 shows the agent. Any failure refuses (fails closed).
 // Kept apart from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it).
-// After the call it never fails it: it records the call as an agent's act (`core/agent-acts.ts`) under T3's thread,
-// the turn's session, once it ran, never when it was asked; and gives a shell's or an MCP server's result but the agent
-// tool server's `OUTSIDE_NOTICE` beside it (`tool-results.ts`). The connector's reads come wrapped from their source: none.
+// After the call it never fails it: it records the call as an agent's act (`core/agent-acts.ts`) under the turn's
+// session (T3's thread, or a delegated task's root's: `rootSessionOf`), once it ran, never when it was asked; and gives
+// a shell's or an MCP server's result but the agent tool server's `OUTSIDE_NOTICE` beside it, and a delegated task's
+// `DELEGATED_NOTICE` (`tool-results.ts`). The connector's reads come wrapped from their source: none.
 
 /** A call as T3's tool hooks hand it (Life's T3 patch 0004), whatever the driver. */
 const T3ToolCall = z.object({
@@ -64,14 +66,20 @@ try {
     try {
       const act = agentActOf(call);
       if (act) {
-        recordAgentAct({ ...act, session: raw.threadId });
+        recordAgentAct({ ...act, session: rootSessionOf(raw.threadId) });
       }
     } catch {
       // It already ran: a record that fails never fails the call.
     }
-    if (isOutsideResult(call)) {
+    const notices = [
+      ...(isOutsideResult(call) ? [OUTSIDE_NOTICE] : []),
+      ...(/__(delegate_task|task_status)$/.test(call.tool_name)
+        ? [DELEGATED_NOTICE]
+        : []),
+    ];
+    if (notices.length > 0) {
       process.stdout.write(
-        JSON.stringify({ additionalContext: OUTSIDE_NOTICE })
+        JSON.stringify({ additionalContext: notices.join("\n\n") })
       );
     }
     process.exit(0);
