@@ -193,17 +193,16 @@ export const heapMarkOf = (markMb: number, nowMb: number) =>
 const MB = 1024 * 1024;
 const TRIM_EVERY_TICKS = 60;
 
-/** Collects this process's garbage off the main thread and hands the freed pages back to the system. */
-export function trimHeap() {
-  Bun.gc(false);
-  Bun.shrink();
-}
+/** Whether a heap is worth a trim: 100 MB or more, and at least twice what the last trim left, so live data is never collected over and over. */
+export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
+  heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
 
 /**
  * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
  * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
- * (numbers and the command's name only). Each minute a heap of 100 MB or more is trimmed (`trimHeap`): a busy process
- * otherwise keeps a whole-history pass's garbage for many minutes.
+ * (numbers and the command's name only). Each minute a heap worth it (`isTrimDue`) is trimmed: `Bun.shrink` collects
+ * and hands the freed pages back to the system, pausing this process for about 0.1 s per 500 MB still alive. A busy
+ * process otherwise keeps a whole-history pass's garbage for many minutes.
  */
 export function tendHeap(command: string | undefined) {
   if (TEST) {
@@ -211,17 +210,24 @@ export function tendHeap(command: string | undefined) {
   }
   let mark = 0;
   let ticks = 0;
+  let left = 0;
+  let hasJustTrimmed = false;
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
     const heapMb = Math.round(heapUsed / MB);
+    if (hasJustTrimmed) {
+      left = heapMb;
+      hasJustTrimmed = false;
+    }
     const [next, hasMoved] = heapMarkOf(mark, heapMb);
     mark = next;
     if (hasMoved) {
       log("perf.heap", { command, heapMb, rssMb: Math.round(rss / MB) });
     }
     ticks += 1;
-    if (ticks % TRIM_EVERY_TICKS === 0 && heapMb >= HEAP_STEP_MB) {
-      trimHeap();
+    if (ticks % TRIM_EVERY_TICKS === 0 && isTrimDue(heapMb, left)) {
+      hasJustTrimmed = true;
+      Bun.shrink();
     }
   }, SECOND).unref();
 }
