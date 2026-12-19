@@ -13,6 +13,7 @@ export {
   claudeProgram,
   readClaudeAuthStatus,
   readClaudeLoginDir,
+  readModelCliVersion,
 } from "./providers/claude";
 export {
   CODEX_HOME,

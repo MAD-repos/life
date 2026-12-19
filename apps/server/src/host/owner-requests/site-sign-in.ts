@@ -101,13 +101,14 @@ const DEBUG_IN_FD = 4;
  */
 const CODE_FIELD =
   /^code([^a-z]|$)|one.?time|(^|[^a-z0-9])(otp|totp|2fa|mfa|tfa|verification)([^a-z0-9]|$)|(verif|auth|sms|email|login|sign.?in|security|two.?factor|tfa|pass)[a-z_-]*code/;
+/** A camelCase boundary, split with `$1_$2`: one source for the server's test and the page's script. */
+const CAMEL_BOUNDARY = /([a-z0-9])([A-Z])/g;
 /** `n`'s words for `CODE_FIELD`, in the page's script. */
-const SNAKE_CASED_NAME =
-  'n.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()';
+const SNAKE_CASED_NAME = `n.replace(${CAMEL_BOUNDARY}, "$1_$2").toLowerCase()`;
 
 /** Whether a field named `name` (or with that id) asks a one-use code: `READ_PAGE`'s test, for tests. */
 const isCodeFieldNameOf = (name: string): boolean =>
-  CODE_FIELD.test(name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase());
+  CODE_FIELD.test(name.replace(CAMEL_BOUNDARY, "$1_$2").toLowerCase());
 
 /** Where the page stands, read by a script that returns booleans and a url only: never a field's value. */
 const READ_PAGE = `(() => {

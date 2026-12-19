@@ -2790,5 +2790,13 @@
     "before": ["sha256:7fa111217842ea88"],
     "key": "tool:read_open_todo_items",
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"command\":\"[ -f \\\"$LIFE_SEND_GUARD\\\" ] && BUN_BE_BUN=1 \\\"$LIFE_BUN\\\" \\\"$LIFE_SEND_GUARD\\\" || exit 2\",\"matcher\":\".*\"}"
+    ],
+    "key": "const:SEND_GUARD_HOOK",
+    "ruling": "Owner goal 19 Dec 2026, plan/2026-12-19-windows-first-class.md: \"every Windows row matches the Mac\", with a real Claude and Codex turn through Ask Life on Windows \"with the send guard holding\". #3643 made the hook one text per platform: macOS keeps this exact command as UNIX_GUARD (byte-identical), Windows gets the PowerShell guard with onFailure block. No behaviour change on the Mac."
   }
 ]

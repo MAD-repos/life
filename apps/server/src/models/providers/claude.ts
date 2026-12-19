@@ -199,6 +199,10 @@ async function askClaude(call: ModelCall) {
   };
 }
 
+/** A model CLI's own `--version` line (Claude Code or Codex): a version probe, never a model call. */
+export const readModelCliVersion = (program: string) =>
+  exec([program, "--version"], { timeout: 30_000 });
+
 /**
  * Who the Claude Code program `program` is signed in as, by its own `auth status` under `configDir` (none: its default
  * login); any failure is signed out.
