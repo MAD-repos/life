@@ -237,14 +237,20 @@ unset for a manual-update copy.
 
 Life's T3 patches stay Life's own and are not offered upstream (the owner's decision of 19 Dec 2026). To move the pin:
 
-1. Fetch the new upstream revision and rebase each patch in order in a T3 checkout, then regenerate the patch files in
+1. Read the upstream diff for new defaults, outbound hosts, wire types and storage changes. A new host needs its
+   `SECURITY.md` "What leaves the Mac" line in the same PR.
+2. Rebase each patch in order on the new revision in a T3 checkout and regenerate the files in
    `scripts/packaging/embedded-t3-patches/`.
-2. Update the commit, source and lockfile digests and each patch's `sha256` in `scripts/packaging/embedded-t3-pin.json`.
-3. Run `scripts/packaging/embedded-t3-*.test.ts`, then the live T3 suites in `apps/server/src/agent-service/runtimes/t3/`
-   (isolation, tool hooks, Pi parity and reads) on real Codex, Claude Code and Pi, then the
-   [Windows install & Codex proof](../.github/workflows/windows-codex.yml).
+3. In `scripts/packaging/embedded-t3-pin.json`, update `production`'s commit, source and lockfile digests and each
+   patch's `sha256`. Move the Node and pnpm blocks when upstream's do (`upstreamProblems` refuses otherwise).
+4. Run `scripts/packaging/embedded-t3-*.test.ts`, then build with
+   `bun scripts/packaging/embedded-t3-build.ts --out <dir>`.
+5. With `LIFE_EMBEDDED_T3_DIR=<dir>`, run the live T3 suites in `apps/server/src/agent-service/runtimes/t3/` on real
+   Codex, Claude Code and Pi: the isolation suites on main, and tool hooks and Pi parity once they arrive with #3644.
+   A suite skipped for want of a build or a CLI is not a pass.
+6. Run the [Windows install & Codex proof](../.github/workflows/windows-codex.yml).
 
-Drop a patch once upstream offers its capability; each patch's `purpose` says when.
+Drop a patch once upstream T3 offers its capability.
 
 ### Release privacy audit
 

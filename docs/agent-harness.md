@@ -6,7 +6,7 @@ How Life runs tool-using sessions, durable Matter state, waits, exact alerts, an
 
 Target one agent runtime. The agent in T3 chooses the work, tools, helpers and response. Life connects Attention, memory and Matters to the agent and keeps authority, owner interaction and durable outcomes. Before adding a rule, ask what evidence or capability a capable agent is missing. Test the same goal with different wording, powers and available tools.
 
-The guarantees below apply to the current implementation. Use [the responsibility split](architecture.md#who-runs-an-agent) for new work. [Finishing the migration](../plan/2026-12-18-finish-t3.md) names the evidence required before each capability returns. A backend receipt can prove that a command was accepted. Life records separately whether the work ran, a result arrived and the owner received it.
+The guarantees below apply to the current implementation. Use [the responsibility split](architecture.md#who-runs-an-agent) for new work. [Finishing the migration](../plan/2026-12-18-finish-t3.md) lists the milestones still open. A backend receipt can prove that a command was accepted. Life records separately whether the work ran, a result arrived and the owner received it.
 
 ## Authority & Safety
 

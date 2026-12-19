@@ -20,7 +20,7 @@ The owner's rulings of 18 Dec 2026:
 
 - Agents run on the embedded T3 alone. The old drivers are deleted. Agent downtime and a clean start for disposable execution state are fine. No parallel runtime, cutover flag, compatibility reader or fallback to old code.
 - No legacy (standing). Pre-release, delete stale settings keys, compatibility paths and code kept for later outright, without asking; it comes back when a route needs it. Data in `memory/`, the archive, imports and `truth/` still follows the invariants.
-- Regression cases: migrate what can be migrated, keep no legacy code. Life's Claude sessions load none of his personal Claude hooks or plugins (case `main-session-runs-his-hooks`). Full Codex asks keep his personal skills, instructions and MCP servers (his decision of 17 Dec 2026).
+- Regression cases: migrate what can be migrated, keep no legacy code.
 - Takeover is retired now and comes back later through T3 ([#3502](https://github.com/eric-edouard/life/issues/3502)).
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`) or Pi's turn grant, never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
