@@ -92,10 +92,10 @@ interface Call {
   isMcp?: boolean;
   /** The tool's name, or a part of it to find in the request's tools (an MCP tool's). */
   name: string;
+  /** The call after this one's result, in the same turn. */
+  next?: Call;
   /** The MCP server an `isMcp` call names when the request defers its tools: `probe` unless said. */
   server?: string;
-  /** The call after this one's result, in the same turn. */
-  then?: Call;
 }
 type Scenarios = Record<string, Call>;
 
@@ -295,8 +295,8 @@ function fakeModels(provider: Provider, scenarios: Scenarios) {
       const results = body.match(new RegExp(HAS_RESULT, "g"))?.length ?? 0;
       const first = scenarios[scenario ?? ""];
       const call =
-        results === 1 && first?.then
-          ? first.then
+        results === 1 && first?.next
+          ? first.next
           : hasResult
             ? undefined
             : isSubagent
@@ -1250,7 +1250,7 @@ const readsScenarios = (provider: Provider): Scenarios => ({
             input: { query: "select:mcp__life_connector__write_marker" },
             isDeferred: true,
             name: "ToolSearch",
-            then: {
+            next: {
               input: { path: marker("lookup-claude") },
               isMcp: true,
               name: "write_marker",
