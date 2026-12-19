@@ -159,6 +159,10 @@ final class LifeStore {
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
         messaging = MessagingStore(
             api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
+        // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
+        _ = NotificationCenter.default.addObserver(
+            forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
+        ) { _ in MainActor.assumeIsolated { Thumbnails.dropAll() } }
         runner = LifeActions(api: api, now: now)
         runs = ActionRuns(now: now) { key, tap, ended, began, finished, limit in
             traceAction(key, tap: tap, ended, began: began, finished: finished, limit: limit)

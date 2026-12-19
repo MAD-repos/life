@@ -118,8 +118,10 @@ struct SentFileTile: View {
     let file: ThreadFile
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var thumbnail: UIImage?
+    @State private var loaded: UIImage?
     @State private var zoomScope = UUID()
+    /// Decoded once while the app runs (`Thumbnails`): a tile scrolled back into view draws its photo at once.
+    private var thumbnail: UIImage? { loaded ?? Thumbnails.image(file.id) }
 
     var body: some View {
         Button {
@@ -166,13 +168,12 @@ struct SentFileTile: View {
         .pageZoomSource(zoomID(zoomScope, file.id))
         .accessibilityLabel(file.name)
         .task(id: file.id) {
-            let kept = await life?.fileOnPhone(file)
-            if file.isImage, let kept, let image = UIImage(contentsOfFile: kept.path) {
-                thumbnail = await image.byPreparingThumbnail(
-                    ofSize: CGSize(
-                        width: Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier,
-                        height: Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
-            }
+            guard file.isImage, thumbnail == nil, let kept = await life?.fileOnPhone(file),
+                let image = await ImageDecoding.image(
+                    at: kept, maxPixels: Int(Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
+            else { return }
+            Thumbnails.keep(image, for: file.id)
+            loaded = image
         }
     }
 }
