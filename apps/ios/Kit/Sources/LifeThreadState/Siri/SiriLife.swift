@@ -83,9 +83,8 @@ public struct SiriLife: Sendable {
         try await tell(shown: reminder.line, confirm: confirm) {
             let done = try await api.addTodoItem(
                 TodoItemAdded(title: reminder.title, due: reminder.due, said: reminder.line))
-            // Life changes nothing when an open to-do already has that title, its day included (`result` `duplicate`).
-            struct Changed: Decodable { let result: String }
-            return (try? JSONDecoder().decode(Changed.self, from: Data(done.utf8)))?.result == "duplicate"
+            // An unreadable reply throws: the to-do may have been added, so he hears `unsure`, never "Added".
+            return try TodoItemChanged.parse(done).result == "duplicate"
                 ? "“\(reminder.title)” is already on your list. Life changed nothing." : "Added to your list."
         }
     }
