@@ -234,7 +234,7 @@ let drafted = requestForOwnerJSON(
     let read = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) {
         try await api.readPendingOwnerRequests(pushId: "push-1", for: $0)
     }
-    #expect(read?.life == origin && read?.card.title.isEmpty == false)
+    #expect(read?.life == origin && read?.card?.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
     #expect(read?.badge == 6)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
@@ -248,7 +248,7 @@ let drafted = requestForOwnerJSON(
 // Regression: a card answered elsewhere before its push lands still corrects the badge from the inbox just read.
 @Test func anAnsweredCardsPushStillCarriesTheInboxBadge() async throws {
     let host = newHost()
-    let inbox = wireText("life/read_pending_owner_requests.json")
+    let inbox = try wireText("life/read_pending_owner_requests.json")
     let store = MemoryStore(credentials(host: host))
     let session = Stub.session(host: host) { _ in .json(resultMessage(inbox)) }
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
