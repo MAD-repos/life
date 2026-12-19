@@ -38,7 +38,10 @@ export async function embedQuery(
     return { vector };
   } catch (e) {
     return {
-      note: `(by words only: the embedder is down: ${(e as Error).message})`,
+      note:
+        (e as Error).name === "TimeoutError"
+          ? "(by words only: the embedder did not answer in time)"
+          : `(by words only: the embedder is down: ${(e as Error).message})`,
     };
   }
 }

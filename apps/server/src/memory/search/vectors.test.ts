@@ -46,6 +46,22 @@ test("with no embedder, or one down, search says it ranks by words alone", async
   ).toStartWith("(by words only: the embedder is down");
 });
 
+test("a hung embedder costs a search its query timeout, not the batch's 120 s", async () => {
+  const hung = Bun.serve({
+    fetch: () => new Promise<Response>(() => undefined),
+    port: 0,
+  });
+  try {
+    const started = performance.now();
+    expect(await embedQuery("window", embedderAt(hung.url.href, 50))).toEqual({
+      note: "(by words only: the embedder did not answer in time)",
+    });
+    expect(performance.now() - started).toBeLessThan(2000);
+  } finally {
+    hung.stop(true);
+  }
+});
+
 test("embedding caps a tick at 256 missing texts and reselects newest arrivals", async () => {
   const texts = Array.from({ length: 300 }, (_, i) => ({
     at: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),

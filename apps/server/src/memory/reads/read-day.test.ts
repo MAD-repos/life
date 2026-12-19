@@ -7,6 +7,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
+import { observationOf } from "../../test-data/index-history";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import {
   madeBy,
@@ -423,4 +424,62 @@ describe("read_day oversized section pagination", (): void => {
       await rm(INDEX, { force: true });
     }
   });
+});
+
+test("a busy episode shows its most important facts and says how many more, so another episode keeps its own", async () => {
+  const day = "2030-03-04";
+  const busy = voiceUnit({
+    date: day,
+    end: `${day}T09:30:00Z`,
+    id: "unit_0000000000c1",
+    start: `${day}T09:00:00Z`,
+  });
+  const quiet = voiceUnit({
+    date: day,
+    end: `${day}T15:30:00Z`,
+    id: "unit_0000000000c2",
+    start: `${day}T15:00:00Z`,
+  });
+  const episodeOf = (id: string, u: Unit, start: string) =>
+    minimalEpisode(id, { day, start, units: [u.id] });
+  const episodePath = join(EPISODES, `${day}.jsonl`);
+  const unitPath = join(UNITS, `${day}.jsonl`);
+  try {
+    mkdirSync(dirname(INDEX), { recursive: true });
+    appendJsonl(episodePath, Episode, [
+      episodeOf("ep_0000000000c1", busy, `${day} 10:00`),
+      episodeOf("ep_0000000000c2", quiet, `${day} 16:00`),
+    ]);
+    appendJsonl(unitPath, Unit, [busy, quiet]);
+    buildIndex(
+      [
+        ...Array.from({ length: 14 }, (_, i) =>
+          observationOf(busy, i + 1, { importance: 3 })
+        ),
+        observationOf(quiet, 15),
+      ],
+      INDEX,
+      {
+        corrections: [],
+        live: new Set(),
+        retired: new Map(),
+        standing: new Map(),
+      }
+    );
+    const parts = await readDayParts(day);
+    if (typeof parts === "string") {
+      throw new Error(parts);
+    }
+    const [first, second] = parts.episodes;
+    expect(first?.facts).toHaveLength(11);
+    expect(first?.facts.at(-1)).toBe(
+      `(+4 more: \`search\` with \`from\` and \`to\` ${day})`
+    );
+    expect(second?.facts).toHaveLength(1);
+    expect(parts.refs.facts).toHaveLength(11);
+  } finally {
+    await rm(episodePath, { force: true });
+    await rm(unitPath, { force: true });
+    await rm(INDEX, { force: true });
+  }
 });
