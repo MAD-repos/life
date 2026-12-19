@@ -26,7 +26,7 @@ export const readPhonePushFailing = () =>
 
 /** One push's outcome kept: a failure keeps its first `since`, a push that reached the phone clears it. */
 function recordPhonePush(answer: { reason?: string; sent?: boolean }) {
-  if (answer.sent !== false) {
+  if (answer.sent === true) {
     rmSync(PHONE_PUSH_FAILING, { force: true });
     return;
   }
@@ -37,7 +37,7 @@ function recordPhonePush(answer: { reason?: string; sent?: boolean }) {
 
 /**
  * A push to his phone through the voice server (`POST /notifications`), logged like a correction; nothing without the
- * voice server set up. Never throws: a failure is its log line. Whether it reached the phone (Apple took it, `sent`):
+ * voice server set up. Never throws: a failure is its log line. Whether Apple accepted it (Apple took it, `sent`):
  * the voice server takes a push it can't send too (no phone token, Apple's refusal), and says so (5-8 Dec 2026).
  */
 export async function notifyPhone(push: Push) {
@@ -53,10 +53,10 @@ export async function notifyPhone(push: Push) {
     .then((answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };
       recordPhonePush(a);
-      if (a.sent === false) {
+      if (a.sent !== true) {
         log("voice.write", { phase: "not-sent", reason: a.reason ?? null });
       }
-      return a.sent !== false;
+      return a.sent === true;
     })
     .catch((e) => {
       log("voice.write", { ...errorOf(e), phase: "failed" });

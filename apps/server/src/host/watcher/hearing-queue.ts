@@ -15,6 +15,7 @@ const REPLAY_S = 600;
 
 interface Hearing {
   at: number;
+  failedSince?: number;
   from: string;
   tries: number;
 }
@@ -43,6 +44,7 @@ export const fold = (
   for (const t of recent) {
     const p = pending.get(t.conversation);
     pending.set(t.conversation, {
+      ...p,
       at: now,
       from: p && p.from < t.at ? p.from : t.at,
       tries: p?.tries ?? 0,
@@ -71,8 +73,9 @@ export const hearings = (
   for (const [conversation] of due) {
     pending.delete(conversation);
   }
-  return due.map(([conversation, { from, tries }]) => ({
+  return due.map(([conversation, { from, tries, failedSince }]) => ({
     conversation,
+    ...(failedSince !== undefined && { failedSince }),
     from,
     tries,
   }));
@@ -87,24 +90,37 @@ export const holdFor = (pending: Pending, now: number, speech: Speech) =>
   );
 
 // Keep unresolved conversations through helper restarts, including outages beyond lastSeen's replay window.
-const checkpoint = (store: Store) => `${store.cursor}.hearings`;
+const checkpoint = (store: Pick<Store, "cursor">) => `${store.cursor}.hearings`;
 export function saveHearings(store: Store, pending: Pending) {
   writeJson(checkpoint(store), [...pending]);
 }
 
 export function retryHearing(
   pending: Pending,
-  h: { conversation: string; from: string; tries: number },
+  h: {
+    conversation: string;
+    failedSince?: number;
+    from: string;
+    tries: number;
+  },
   now: number
 ) {
   // Back off without abandoning the recording or treating unavailable words as silence.
   const tries = h.tries + 1;
   pending.set(h.conversation, {
     at: now + Math.min(5 * MIN, (2 ** Math.min(tries - 1, 9) - 1) * SECOND),
+    failedSince: h.failedSince ?? now,
     from: h.from,
     tries,
   });
 }
+
+export const readHearingOutage = (store: Pick<Store, "cursor">) =>
+  Math.min(
+    ...(readJson<[string, Hearing][]>(checkpoint(store)) ?? []).map(
+      ([, h]) => h.failedSince ?? Number.POSITIVE_INFINITY
+    )
+  );
 
 export const resumed = (store: Store, now: number) => {
   const pending: Pending = new Map(

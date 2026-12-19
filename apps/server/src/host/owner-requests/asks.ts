@@ -1,6 +1,7 @@
 import { clock, iso } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
+import { log } from "../../core/log";
 import {
   readLedgerAskById,
   readLedgerAsksByIds,
@@ -101,6 +102,9 @@ export function ask(
     old.instruction?.ref === instruction.ref;
   if (!old || confirmed) {
     appendJsonl(LEDGER, LedgerEntry, [line]);
+    if (via === "watch" && isSpokenOrForwardedOwnerAsk(line)) {
+      log("spoken.wake", { askId: line.id });
+    }
     return line;
   }
   return old;

@@ -284,6 +284,8 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   if (isEmptyPress || why !== undefined) {
     const id =
       before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
+    // A refusal or empty press goes straight to its outcome, with no receipt due.
+    log("spoken.direct", { askId: a.id, entryId: id });
     if (why === undefined) {
       const at = a.instruction?.at ?? a.at;
       const when = localDate(at) === dayNow() ? time(at) : localTime(at);

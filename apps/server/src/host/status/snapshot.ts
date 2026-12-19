@@ -34,6 +34,7 @@ import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";
 import { safe } from "./safe-read";
+import { spokenHealthCards } from "./spoken-health";
 
 // The status snapshot: each part of Life that can break as a card, its state now, read from Life's own records and stores,
 // nothing written. Only the nightly report reads it: it mails the cards in red (`redCards`). A card's colour is
@@ -98,6 +99,7 @@ async function reads(now: Date) {
     payments,
     // The watcher's own rule (`watcher-health.ts`), as `lifeStatus` reports it.
     polling: status.watcher.state === "ok",
+    spoken: spokenHealthCards(log, t),
     sent: of("email.sent", 2),
     status,
     truth,
@@ -330,5 +332,6 @@ export async function snapshot(now = clock()) {
     truthCard(r),
     ...outputCards(r),
     agentServiceCard(r.t),
+    ...r.spoken,
   ];
 }
