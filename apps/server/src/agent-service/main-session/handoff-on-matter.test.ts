@@ -2,20 +2,27 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
-import { clock, MIN } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { openAssignment, register } from "../assignments/assignment-writes";
+import {
+  openAssignment,
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-service-writes";
+import { stopAgent } from "../store/agent-session-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
+  ANA,
   advance,
   ahead,
   asgOf,
   callAgentToolOf,
   flush,
+  on,
   setup,
 } from "../test-support/test-agent-service";
 import { routeMatterWakes } from "../wakes/arrival-route";
@@ -30,6 +37,7 @@ import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake
 const TAP = "matter_00000000c0a1";
 const BIKE = "matter_00000000c0a2";
 const OLD_TAP = "matter_00000000c0a3";
+const LAMP = "matter_00000000c0a4";
 const TAP_ASK = "Tell me what to buy for the leaking tap by 10:03";
 const BIKE_ASK = "Find a bike shop open Sunday";
 
@@ -54,6 +62,7 @@ const opened = () => {
     { at, goal: "The tap stops leaking", id: TAP, title: "Leaking tap" },
     { at, goal: "The bike rides again", id: BIKE, title: "Bike repair" },
     { at, goal: "The tap", id: OLD_TAP, mergedInto: TAP, title: "Tap" },
+    { at, goal: "The lamp works", id: LAMP, title: "Lamp" },
   ]);
   advance(MIN);
   setSettings({
@@ -243,23 +252,61 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   expect(due?.at).toBeLessThan(ended + 10 * MIN);
 });
 
-test("outside requests-only, an event on a wait still waits 10 minutes after the last turn", async () => {
-  const { agentService, queue, waiting } = setup();
+test("an event after an event's turn waits 10 minutes after it, even with no settle; the first after the waiting turn does not", async () => {
+  const { agentService, end, queue, turns, waiting } = setup();
   const id = await waiting();
-  const ended = clock().getTime();
+  const dueOf = () => {
+    const s = assignmentOf(agentService.db, asgOf(agentService, id));
+    return (
+      s &&
+      assignmentWakeOf(
+        agentService.db,
+        s,
+        () => false,
+        () => false
+      )
+    );
+  };
   advance(2 * MIN);
   queue(id, "e1");
-  const s = assignmentOf(agentService.db, asgOf(agentService, id));
-  const due =
-    s &&
-    assignmentWakeOf(
-      agentService.db,
-      s,
-      () => false,
-      () => false
-    );
-  expect(due?.cause).toBe("event");
-  expect(due?.at).toBe(ended + 10 * MIN);
+  // The waiting turn was no event's: the first event wakes it once settled.
+  expect(dueOf()?.at).toBe(clock().getTime() + MIN);
+  advance(MIN);
+  await wakeDue(agentService);
+  expect(turns(id).at(-1)?.cause).toBe("event");
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
+    events: [{ ...ANA, settle_seconds: 0 }],
+    reason: "Ana's next message",
+    until: ahead(DAY),
+  });
+  await end(id);
+  const ended = clock().getTime();
+  queue(id, "e2");
+  expect(dueOf()).toMatchObject({ at: ended + 10 * MIN, cause: "event" });
+});
+
+test("a refused handoff opens nothing on the matter and starts no turn", async () => {
+  const { t, worker } = opened();
+  const told = await asked(
+    t,
+    TAP_ASK,
+    handOn(t, {
+      agent: worker,
+      matter: TAP,
+      reports_to: "asg_00000000dead",
+      said: TAP_ASK,
+    })
+  );
+  expect(told).toContain("is not another open assignment");
+  await tick(t);
+  expect(
+    t.agentService.db
+      .query<{ n: number }, [string]>(
+        "select count(*) as n from assignment where matter_id = ?"
+      )
+      .get(TAP)?.n
+  ).toBe(0);
+  expect(t.turns(worker)).toHaveLength(0);
 });
 
 test("with no assignment on the matter, the handoff opens one on it, and a second handoff of the same words goes there once", async () => {
@@ -295,7 +342,7 @@ test("with no assignment on the matter, the handoff opens one on it, and a secon
   ).toBe(1);
 });
 
-test("an unknown, merged or other agent's matter is refused with what to do instead", async () => {
+test("an unknown, merged, other or stopped agent's matter, or a question on one with no work, is refused with what to do instead", async () => {
   const { t, worker } = opened();
   const count = () =>
     t.agentService.db
@@ -306,17 +353,37 @@ test("an unknown, merged or other agent's matter is refused with what to do inst
   const before = count();
   const other = register(t.agentService, { brief: "Other", runtime: "claude" });
   openAssignment(t.agentService, other, { matter: BIKE, openedBy: "owner" });
-  const tries: [string, string][] = [
+  const parked = register(t.agentService, {
+    brief: "Parked",
+    runtime: "claude",
+  });
+  openAssignment(t.agentService, parked, {
+    matter: TAP,
+    openedBy: "owner",
+  });
+  stopAgent(t.agentService.db, parked, clock().toISOString());
+  const tries: [string, string, string?][] = [
     ["matter_00000000ffff", "Check the id with `read_matters`"],
     [OLD_TAP, `was merged into ${TAP}: pass \`matter\` ${TAP}`],
     [BIKE, `is carried by agent ${other}: hand it to that agent`],
+    [
+      TAP,
+      `carried by stopped agent ${parked}: resume it, or hand the matter over`,
+    ],
+    // A question on a matter no one works on asks nothing.
+    [LAMP, `no work on ${LAMP} to ask about`, "question"],
   ];
-  for (const [matter, why] of tries) {
+  for (const [matter, why, kind] of tries) {
     // biome-ignore lint/performance/noAwaitInLoops: one ask after the other
     const told = await asked(
       t,
-      `${TAP_ASK} (${matter})`,
-      handOn(t, { agent: worker, matter, said: `${TAP_ASK} (${matter})` })
+      `${TAP_ASK} (${matter} ${kind ?? ""})`,
+      handOn(t, {
+        agent: worker,
+        kind,
+        matter,
+        said: `${TAP_ASK} (${matter} ${kind ?? ""})`,
+      })
     );
     expect(told).toContain("Not done");
     expect(told).toContain(why);

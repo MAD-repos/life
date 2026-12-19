@@ -52,7 +52,14 @@ export function mainSessionToolsOf(
       ) => {
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
-          return await askAgent(agentService, agent, words, turn?.id, to);
+          return await askAgent(
+            agentService,
+            agent,
+            words,
+            turn?.id,
+            to,
+            matter
+          );
         }
         const told = await forwardOwnerAskToAgent(
           agentService,

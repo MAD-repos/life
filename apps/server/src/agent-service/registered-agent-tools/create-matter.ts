@@ -9,11 +9,7 @@ import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { shownEntryOf } from "../../host/owner-requests/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
-import { isOpenMatter } from "../../memory/matters/matter-events";
-import {
-  readMatterById,
-  readMatterByKey,
-} from "../../memory/matters/matter-index-reads";
+import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText, isAnswerWord } from "../../records/matter";
 import {
@@ -51,6 +47,7 @@ function verifiedAskOf(
   o: CreateMatterInput
 ): {
   at: string;
+  matter?: string;
   origin: "agent" | "ask";
   sourceRef: string;
   words: string;
@@ -69,14 +66,18 @@ function verifiedAskOf(
   if (!o.ask) {
     throw notDone("name `ask`, the `ask.told` event id holding his words.");
   }
-  const { at, entry, words } = readForwardedOwnerAsk(agentService, s, o.ask);
+  const { at, entry, matter, words } = readForwardedOwnerAsk(
+    agentService,
+    s,
+    o.ask
+  );
   if (
     entry !== undefined &&
     !shownEntryOf(agentService.db, entry)?.words?.includes(words)
   ) {
     throw notDone(`his words of ask ${o.ask} are no longer kept.`);
   }
-  return { at, origin: "agent", sourceRef: o.ask, words };
+  return { at, matter, origin: "agent", sourceRef: o.ask, words };
 }
 
 /**
@@ -90,7 +91,7 @@ export async function createMatter(
   turn: TurnRow | null | undefined,
   o: CreateMatterInput
 ) {
-  const { at, origin, sourceRef, words } = verifiedAskOf(
+  const { at, matter, origin, sourceRef, words } = verifiedAskOf(
     agentService,
     s,
     turn,
@@ -114,10 +115,9 @@ export async function createMatter(
   if (existing) {
     return { id: existing.id, state: "already_open" as const };
   }
-  // Work handed on a matter (`forward_owner_ask_to_agent` `matter`) already follows it: no second matter for it.
-  const bound = s.matter_id === null ? undefined : readMatterById(s.matter_id);
-  if (bound && isOpenMatter(bound)) {
-    return { id: bound.id, state: "already_open" as const };
+  // An ask handed on a matter (`forward_owner_ask_to_agent` `matter`) already has it: no second matter for it.
+  if (matter !== undefined) {
+    return { id: matter, state: "already_open" as const };
   }
   const truth = await loadTruth();
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));

@@ -8,7 +8,10 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { ASK_TOLD } from "../../events/events";
 import { ask } from "../../host/owner-requests/asks";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
-import { projectMatterLog } from "../../test-data/test-matters";
+import {
+  projectMatterLog,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
@@ -126,8 +129,10 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     brief: "Worker",
     runtime: "fake",
   });
+  // Its assignment follows an open matter; the new work told it is not that matter's, so it opens its own.
+  seedMatterEvents([{ goal: "The flat move", id: "matter_0000000000a1" }]);
   const asgId = openAssignment(agentService, worker, {
-    matter: "matter_parent",
+    matter: "matter_0000000000a1",
     openedBy: "owner",
   });
   const s = agentService.db
@@ -171,6 +176,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
   const opened = await createMatter(agentService, s, null, { ask: asked.id });
   expect(opened).toMatchObject({ state: "opened" });
   const id = "id" in opened ? opened.id : "";
+  expect(id).not.toBe("matter_0000000000a1");
   expect(await createMatter(agentService, s, null, { ask: asked.id })).toEqual({
     id,
     state: "already_open",
@@ -303,8 +309,10 @@ test("matter-title-no-answer-word: create_matter refuses bare confirmations as t
 
   // Worker path with a forwarded confirmation ask refuses without name/goal, succeeds with them.
   const worker = register(agentService, { brief: "Worker", runtime: "fake" });
+  // Its assignment follows an open matter; the new work told it is not that matter's, so it opens its own.
+  seedMatterEvents([{ goal: "The flat move", id: "matter_0000000000a1" }]);
   const asgId = openAssignment(agentService, worker, {
-    matter: "matter_parent",
+    matter: "matter_0000000000a1",
     openedBy: "owner",
   });
   const ws = agentService.db
