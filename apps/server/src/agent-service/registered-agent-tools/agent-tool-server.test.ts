@@ -28,12 +28,6 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentPower } from "../runtimes/contract";
 import { sendRefusalOf } from "../runtimes/send-guard";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
-import {
-  armT3Tools,
-  disarmT3Tools,
-  t3BridgeSecret,
-} from "../runtimes/t3/t3-tool-claims";
-import { T3_CLAIM_PATH } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -926,28 +920,5 @@ test("each role's agent tool server lists its own tools alone, within its descri
     const sizes = tools.map((t) => t.description.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
-  }
-});
-
-test("the Pi claim route returns only its provider and rules, once on the armed thread", async () => {
-  const grant = { provider: { apiKey: "fake" }, rules: "rules" };
-  const thread = "pi-test";
-  armT3Tools(thread, "agent", "turn-key", grant);
-  const claim = (secret: string) =>
-    handle(
-      new Request("http://127.0.0.1" + T3_CLAIM_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ thread, secret, door: "pi" }),
-      })
-    );
-  try {
-    expect((await claim("wrong")).status).toBe(401);
-    const response = await claim(t3BridgeSecret());
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(grant);
-    expect((await claim(t3BridgeSecret())).status).toBe(401);
-  } finally {
-    disarmT3Tools(thread);
   }
 });

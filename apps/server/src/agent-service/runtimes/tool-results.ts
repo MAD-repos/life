@@ -1,6 +1,6 @@
 import { READS_SERVER } from "./contract";
 
-// The outside-data notice the send guard's PostToolUse hook adds on every T3 runtime.
+// The outside-data notice the send guard's hook adds after a call, on every driver.
 
 /** The registered agent tools (`mcp__agent_service__…`). */
 export const AGENT_TOOL_PREFIX = "mcp__agent_service__";

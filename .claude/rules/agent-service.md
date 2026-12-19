@@ -23,7 +23,7 @@ The owner's rulings of 18 Dec 2026:
 - Regression cases: migrate what can be migrated, keep no legacy code.
 - Takeover is retired now and comes back later through T3 ([#3502](https://github.com/eric-edouard/life/issues/3502)).
 
-An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`) or Pi's turn grant, never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
+An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
 ## Improving agent behavior
 
@@ -143,7 +143,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - Life gives an agent a brief, the agent tool server and the send guard, nothing else. The rest is its runtime's permissions and his rules.
 - An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). An inferred reply matter passes only when everyone who wrote in it is known (`MatterNow.writers`, folded from each cited ref's `by`, never a model's; its steps and people never count), and the messages waking its turn count before the observer reads them; a full-power turn is never steered with what would run at `reads` (`leaveOutStrangers`), except his own words and answers on its own assignment (`isHisOwn`); what is held back keeps the assignment open, with no wait set, for its own `reads` turn (`isHoldingNews`). A `reads` turn gets its two tool servers alone on every runtime, the agent tool server's `reader` role, and always a fresh session; a full turn, or a restarted reminder, never resumes in full a session a `reads` turn started, whatever its work's power is now (`isReadsSession`: `session.why_ended` `'reads'` from its start).
 - A full-power agent of his own Life is one of his sessions in full, held back only
-  by the send guard (`agent-service/runtimes/send-guard.ts`, its `PreToolUse` command hook `send-guard-hook.ts`): no send outside a card's draft,
+  by the send guard (`agent-service/runtimes/send-guard.ts`, run as the embedded T3's tool hooks for every driver, `send-guard-hook.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No full-power agent starts without it; a `reads` turn has its tool servers' allowlist in its place.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
@@ -154,9 +154,17 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the runtime fallback) and its runtimes, `codex`, `claude` and `pi` on the one embedded T3 (`runtimes/t3/`: the client, the
-  run follower, the tool bridge and its claims, Life's Codex home, Life's Claude instance, Pi's extension; the owner's ruling
-  of 18 Dec 2026, above). Life's Claude sessions read none of his Claude settings, hooks, plugins or account connectors (his instruction file, skills and user-scope MCP servers only, below), run on
-  the login folder he chose (`agentService.claudeLogin`), and deny T3's own servers (`t3-claude-home.ts`; T3's capability check follows Life's `--setting-sources=` through the pin's setting sources patch, the owner's ruling of 18 Dec 2026; T3's adapter still reads that folder's settings for its own choices, `SECURITY.md`). A hook names an act by its runtime's own session id; the T3 runtime notes it (`native_session`, read again when T3 comes up while an act finds no turn; the turn names its thread before T3 is handed the prompt) so the action log finds the turn. It runs his asks of the main
+  run follower, the tool bridge and its claims, the catalog; the owner's ruling of 18 Dec 2026,
+  above). They run on T3's own provider instances, which T3 sets up, signs in, installs and
+  updates (the owner's direction of 19 Dec 2026: Life writes no instance), on native homes: his instruction files,
+  skills and MCP servers, as his own sessions see them (his "intelligence parity with personal T3", 18 Dec 2026), never
+  his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of 18 Dec 2026 for Claude, case
+  `main-session-runs-his-hooks`: Life holds `personalHooksAndPlugins: false`, which T3 patch 0006 enforces for every
+  driver). A turn runs only on an instance T3 lists ready, signed in and with every host hook (`readT3Catalog`): the send
+  guard as T3's `toolHooks` on every call of every driver, the agent's instructions on its thread, and his hooks and
+  plugins kept out; any other is refused before the prompt (Windows until a hosted run of the hooks passes). The hook names an
+  act by T3's thread, the turn's own session (the turn names its thread before T3 is handed the prompt), so the action
+  log finds the turn. It runs his asks of the main
   session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
   `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a
   reader to its allowlist. A turn's Life tools reach its T3 thread only through the bridge,
@@ -185,7 +193,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"):
-  on Codex on the embedded T3 it carries his Codex instruction file, skills and MCP servers, as his own sessions do (his decision of 17 Dec 2026, `runtimes/t3/t3-codex-home.ts`; Life's two server names reserved for Life's), never his own Codex settings, plugins or hooks, nor T3's own servers or Codex's subagents (no agent starts or steers a thread but through Life) (the web for a public fact he asks, his word of 8 Dec 2026). On Claude it carries the same, like Codex (the owner's ruling of 18 Dec 2026, `runtimes/t3/t3-claude-home.ts`): his `CLAUDE.md` (its imports read in by Life), his skills (a plugin folder of Life's) and his user-scope MCP servers (from his `.claude.json`), never his Claude settings, hooks, plugins, `apiKeyHelper`, endpoint or claude.ai connectors, nor T3's own servers.
+  on every driver it carries what his own sessions do, from the instance's native home (instruction files, skills
+  and MCP servers; none of his own hooks or plugins), never T3's own servers (no agent starts or steers a thread but through Life; the send guard
+  refuses them) (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - The Siri session (`agent-service/main-session/siri-session.ts`, role `siri`, the owner's yes of 17 Dec 2026) answers what Siri hands over:
   always `reads` by its role (`isReadsOnlyRole`), no registered agent tool, a live turn's key alone, a fresh session per

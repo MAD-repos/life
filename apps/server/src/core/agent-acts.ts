@@ -5,8 +5,8 @@ import { clock } from "./clock";
 
 // Agents' acts (`AGENT_ACTS`, `core/paths.ts`): what an agent of his did on his Mac beyond reading, one short line per
 // call: a shell's programs, the files it wrote, an outside tool it called. Never a command's arguments, a file's contents
-// or a tool's input. Written beside the send guard on each runtime, which sees every call (`agentActOf`,
-// `agent-service/runtimes/send-guard.ts`): the guard's hook run again on `PostToolUse`, once the call ran;
+// or a tool's input. Written beside the send guard, which sees every call (`agentActOf`,
+// `agent-service/runtimes/send-guard.ts`): the guard's hook run again after the call (T3's `postToolUse`), once it ran;
 // read by the action log, which finds the call's assignment by its session and instant. This file stays off
 // `core/paths.ts` and `core/files.ts`, so the hook's bundle stays small: the file is named by the caller or `AGENT_ACTS_ENV`.
 
@@ -17,7 +17,7 @@ export const AgentAct = z
   .object({
     at: z.iso.datetime({ offset: true }),
     schemaVersion: z.literal(1),
-    /** The runtime's session the call ran in, by the runtime's own id (its hook's `session_id`); the action log reads it back through `native_session`. */
+    /** The session the call ran in: T3's thread (its tool hook's `threadId`), the turn's own session ref. */
     session: z.string().min(1),
     /** What it acted on: the programs a shell ran, the files written; none for an outside tool. */
     target: z.string(),

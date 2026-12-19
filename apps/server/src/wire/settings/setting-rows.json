@@ -1037,8 +1037,8 @@
     "rules": ["leaves"],
     "info": {
       "title": "Claude login",
-      "what": "The Claude Code login folder Life's own Claude calls and your agents' Claude sessions run on.",
-      "effect": "Keeps Life's Claude calls and your agents' Claude sessions on that login instead of Claude Code's default one.",
+      "what": "The Claude Code login folder Life's own Claude calls run on.",
+      "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one. Agents sign in to Claude separately.",
       "default": "Claude Code's default login on your Mac.",
       "note": "Needs your Mac to sign in or switch accounts."
     },

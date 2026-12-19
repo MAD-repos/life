@@ -1,14 +1,16 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
+import { cliEnv } from "../../core/cli-env";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
+import { UNDER_AGENT } from "../../core/write-allowlists";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
 import type { SendFacts } from "./send-guard";
 import { SEND_FACTS_ENV } from "./send-guard";
 
-// What the send guard's hook (`send-guard-hook.ts`, `SEND_GUARD_HOOK`) reads in its environment, wherever a runtime
-// spawns it: the bun that runs it, the script, the facts beside a call (`SendFacts`) and the action log it appends to.
+// How the embedded T3 runs the send guard's hook (`send-guard-hook.ts`): as its `toolHooks`, before and after every tool
+// call of every driver (`guardToolHooksOf`), in the environment T3 and its instances run in (`agentEnvOf`).
 
 /** The guard's script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SEND_GUARD = ["js", "ts"]
@@ -31,15 +33,32 @@ const readSendFacts = (): SendFacts => {
   return { ownAddresses: [...ownMailAddressesNow(), ...(to ? [to] : [])] };
 };
 
-/** The environment the guard's hook reads, the facts as now. Throws with no script: no agent starts unguarded. */
-export function readGuardEnv(): Record<string, string> {
-  if (SEND_GUARD === undefined) {
+/** The guard as T3's tool hooks (T3's `settings.toolHooks`): this bun on the script, before and after each call. Throws with no script: no agent starts unguarded. */
+export function guardToolHooksOf(script = SEND_GUARD) {
+  if (script === undefined) {
     throw new Error("Life's send guard is missing: no agent starts unguarded");
   }
-  return {
-    [AGENT_ACTS_ENV]: AGENT_ACTS,
-    LIFE_BUN: process.execPath,
-    LIFE_SEND_GUARD: SEND_GUARD,
-    [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
-  };
+  const argv = [process.execPath, script];
+  return [
+    { argv, event: "preToolUse" },
+    { argv, event: "postToolUse" },
+  ];
 }
+
+/** The environment the guard's hook reads, the facts as now. */
+export const readGuardEnv = (): Record<string, string> => ({
+  [AGENT_ACTS_ENV]: AGENT_ACTS,
+  [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
+});
+
+/**
+ * What the embedded T3 server runs with beyond its own launch (`t3LaunchOf`), so its instances and hooks inherit it: his
+ * shell's (`cliEnv`: his home and PATH, so T3's own instances find his CLIs and native homes), the guard's, the agents'
+ * mark (`UNDER_AGENT`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script. No secret of Life's.
+ */
+export const agentEnvOf = (): Record<string, string> => ({
+  ...cliEnv(),
+  ...readGuardEnv(),
+  ...UNDER_AGENT,
+  BUN_BE_BUN: "1",
+});

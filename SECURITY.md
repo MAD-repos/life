@@ -95,17 +95,15 @@ file, install software, browse, read his mail and messages, and read his secrets
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power is to get its two tool servers alone, no tool of
 its runtime's own, none of his settings, plugins, hooks, instruction files or memory. Agents run on the embedded T3
-alone, with Codex, Claude Code or Pi (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
+alone, on T3's own provider instances (the owner's ruling of 18 Dec 2026, `.claude/rules/agent-service.md`, "Running agents on the embedded T3"; `RUNTIMES` holds
 `codex`, `claude` and `pi`, one server, `agent-service/runtimes/t3/t3-runtime.ts`),
 for his asks of the main session and for workers' full-power turns, each on its own T3 thread under the send guard:
 a `reads` turn (a stranger's work, Siri's questions) is refused on it before the prompt, its claim rolled
-back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent gets T3's own tools
-or Codex's subagents: Life's Codex home switches off T3's servers (`t3-code`, and `t3-code-direct` with `delegate_task`
-and `t3_thread_wait`: launching, steering and reading other threads) and Codex's agents (`[agents] enabled = false`:
-`spawn_agent` and its collaboration tools), so work starts only through Life (`T3_OWN_SERVERS`, `t3-codex-home.ts`), and Life's Claude settings deny both servers
-(`t3-claude-home.ts`);
-T3 has no setting to withhold its server, so the send guard also refuses every T3 tool call (`mcp__t3-code__…`,
-`mcp__t3_code_direct__…`) on every runtime. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
+back and its work kept waiting, since T3 does not yet hold a reader to that allowlist. No agent uses T3's own tools:
+T3 gives every session its servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads,
+`delegate_task`, `t3_thread_wait`) and has no setting to withhold them, so the send guard refuses every T3 tool call
+(`mcp__t3-code__…`, `mcp__t3_code_direct__…`) on every driver, and work starts only through Life. A provider's own
+subagents run under the same hooks (T3 marks their calls), and never reach the agent tool server. That allowlist stands in for the send guard below, which reads calls such a turn can no longer make. Its agent tool
 server lists the reader's tools alone (`reader` role: a card, its own assignment's wait, notes, turn context and finish,
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
@@ -114,15 +112,16 @@ started, even once its work is full (`isReadsSession`; its reminder after a rest
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
-guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) is to run before every tool call of an agent of his own Life, as a `PreToolUse` command hook
-(`agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,
+guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs before every tool call of an agent of his own Life, as the embedded T3's tool hooks
+for every driver, subagents and full access included (`settings.toolHooks`, Life's T3 patch 0004; `agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the agent tool server, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
 send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
-use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life settings set|reset|mac-step`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start`, `bun life voice key|sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark each of Life's T3 provider instances puts in its runtime's environment, so in every tool an agent runs (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. On Windows a hook runs in Git Bash, PowerShell or cmd and any exit but 2 lets
-the call through, so the guard's command there is one encoded PowerShell call by its full path that every shell reads alike,
-refusing on any failure with a reason, and its hook refuses when it cannot start (`onFailure`). Life refuses a Claude
-Code or Codex on Windows older than the versions that honor that (`WINDOWS_HOOK_FLOORS`). The Windows proof runs the
-installed guard through every shell form, without PATH too. The guard is
+use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life settings set|reset|mac-step`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start`, `bun life voice key|sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. On Windows a
+Codex hook runs in Git Bash, PowerShell or cmd and any exit but 2 lets the call through, so T3's Codex hook command there is one
+encoded PowerShell call by its full path that every shell reads alike, refusing on any failure with a reason, and its hook
+refuses when it cannot start (`onFailure`; T3 opens no Codex older than 0.173.0 with hooks on Windows); Claude Code and Pi
+run the hooks from T3's own process, with no shell between. The Windows proof (`windows-codex.yml`) runs T3's command through
+every shell form, without PATH too. The guard is
 partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
 or `curl` to a service's API (the agent tool server's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 or another program the agent starts get past it, and the agent can edit the guard's file in a
@@ -139,61 +138,33 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses, a send by a path the guard can't read included; past the guard, the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
-On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run of Codex, Claude or Pi.
-Pi uses Life's private Pi home and the installed CLI in offline mode with only explicit extensions. The pinned
-patch passes the session's resolved stdio servers to Life's extension. Using the bridge secret and thread, it
-claims the managed turn's rules and OpenRouter provider once over loopback. The key stays out of T3 settings.
-The extension refuses project trust and runs Life's send guard before every tool, including shell and MCP.
-Only after installing the guard and bridges does it register the selected provider. A missing grant cannot run it.
-Pi reports the provider's cost separately from T3's token counts. A missing charge stays unknown.
-Its Codex home is Life's own (`EMBEDDED_T3_BASE/codex`): his ChatGPT sign-in linked, never copied; on his own Life his
-instruction file, skills and MCP servers, as his full sessions have (the 17 Dec 2026 decision), with Life's two server
-names (`agent_service`, `life_connector`) reserved for Life's own; a second Life's gets none of his. The send guard runs
-there as Codex's `PreToolUse` hook, set by that runtime's launch arguments, never in his `~/.codex`, on every tool call
-whatever its server: an isolated run of real Codex on the embedded T3 with a made-up personal MCP server refused its
-`send_message` before the server received it (18 Dec 2026). His servers and skill switches are top-level keys of Life's
-`config.toml`, before its `[features]` table: a file Codex refuses gives the guard no trust hash, so no ask starts. Codex's code-mode
-calls a tool from generated code: the guard reads each tool call Codex makes, but a call built inside a script it runs
-is as unguarded as any other script. Life's two tool servers reach the thread through a stdio bridge T3 starts at each
+On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run on one of T3's own provider instances:
+T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
+none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run on native homes: his
+instruction files, skills and MCP servers, as his own sessions see them (the owner's "intelligence parity with
+personal T3", 18 Dec 2026), but none of his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of
+18 Dec 2026 for Claude, `.claude/rules/agent-service.md`, regression case `main-session-runs-his-hooks`). Life holds
+T3's `personalHooksAndPlugins: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
+driver while T3's own tool hooks keep running: Claude Code gets `disableAllHooks` and each plugin a settings file
+enables off by name; Codex each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
+Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by name, in sessions and probes (a Pi
+package's skills and prompt templates still load: Pi has no switch for them). Live: real Claude Code, Codex and Pi on
+the patched pin ran none of a made-up home's hooks, plugins or extensions, and still loaded its instruction file,
+skill and MCP server (`t3-tool-hooks.test.ts`, `t3-pi-parity.test.ts`, 19 Dec 2026). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+(`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with both of
+Life's host hooks (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread,
+his hooks and plugins kept out; `readT3Catalog`); any other is refused before the prompt. Windows runs none until a hosted Windows run of the guard as tool hooks passes. The send guard runs as
+T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server; a refusal, or any failure of the
+hook, refuses the call and T3 shows the reason to the model. Real Codex and Claude Code on the embedded T3, against a
+made-up model endpoint, had `gog gmail send` and a connector write refused before they ran, let a read run with the
+outside-content notice beside it, and recorded the act under T3's thread (`t3-tool-hooks.test.ts`, 19 Dec 2026). His
+own servers' tools pass the guard like any tool. A call built inside a script the agent runs is as unguarded as any
+other script. Life's two tool servers reach the thread through a stdio bridge T3 starts at each
 load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the agent tool server once per door
 (`t3-tool-claims.ts`, a secret only Life and T3's settings hold), and Life unloads the thread after every run, so a bridge
 outliving its turn holds a revoked key (401), never the next turn's. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
-His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports.
-
-A turn on Claude Code runs on T3's `claudeAgent` instance of the same server (`runtimes/t3/t3-claude-home.ts`): his
-Claude Code program on the login folder he chose (`agentService.claudeLogin`, T3's `homePath`; none, Claude Code's default
-login), whose account T3 reports. Life's launch flags and environment reach its sessions: Claude Code reads none of his
-settings files (`--setting-sources=`), so none of his hooks, plugins, permissions, `apiKeyHelper` or endpoint apply,
-nor his claude.ai account's connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`). On his own Life it carries, as Life's
-Codex does (the owner's ruling of 18 Dec 2026, "Yes, like Codex"): his instruction file (his `CLAUDE.md`, its `@`
-imports read in by Life, after the agent's rules), his skills (his `skills` folder linked into a plugin folder of
-Life's holding nothing else, shown as `personal:<skill>`; his words may then run his skills and Claude Code's built-in
-commands, as in his own sessions) and his user-scope MCP servers (his `.claude.json`'s `mcpServers`, written to a
-private file of Life's), never one named as Life's or T3's, nor his own `life` entry (it holds his key) or one at its
-address; every other MCP server stays out (`--strict-mcp-config`). Such a server sees what the agent sends it, and its
-calls pass the send guard like any tool. Beside them, only Life's two tool servers, through the same bridge and claim
-as Codex's. A second Life's agents get none of his. T3 itself still reads his user, project and local settings files each turn for its own
-choices (tool search, whether bypassed permissions are allowed, the Chrome default; `ClaudeAdapter.ts` at the pin). The send
-guard runs there as Claude Code's `PreToolUse` and `PostToolUse` command hooks, in the flag settings T3 hands the SDK
-(above every settings file, `disableAllHooks` held false), never in his `~/.claude`. Those settings also deny T3's own
-servers (`t3-code`, `t3-code-direct`), which T3 gives every session it runs: through it a session could launch or message
-threads, delegate, schedule tasks or change T3's servers, work Life never started. Real Claude Code on Life's launch
-flags, with made-up settings in every file it reads (user, project and local: hooks, MCP servers, an `apiKeyHelper` and
-an endpoint, his personal `life` server), ran the guard before and after a call, Life's tool server, his instruction file
-(through an import), his skill and his user-scope MCP server, and none of the rest (`t3-claude-isolation.test.ts`, on any
-Mac with Claude Code). An isolated run on the embedded T3 (a made-up Life) wrote through `create_matter`, had `echo imsg send …`
-refused by the guard before it ran, and found no `t3-code` tool (18 Dec 2026).
-T3's capability check of the instance (`probeClaudeCapabilities`, at its start and each status refresh) follows the
-same launch flag through Life's patch of the pin (`scripts/packaging/embedded-t3-patches/0002-claude-setting-sources.patch`,
-the owner's ruling of 18 Dec 2026): it loads no settings file, so no `apiKeyHelper` in one runs and no endpoint in one
-takes its account and usage reads. With it, T3's own reads of the settings `env` (the endpoint its status shows, the
-sessions' `CLAUDE_CODE_ENTRYPOINT`) skip the login folder's user settings file; they still read the project and local
-`.claude/settings*.json` of the folder they are given (the check's, in Life's state; a turn's working folder, for the
-endpoint an error names) and the machine's managed settings (`managed-settings.json`, an administrator's), for that
-status, entrypoint and error only: nothing there runs or is sent. The real embedded T3 server and Claude Code, with made-up user and local settings
-holding both, ran neither, and without the patch ran the helper and sent the check to that endpoint
-(`t3-claude-probe.test.ts`, on a Mac with Claude Code and a built server).
-Claude Code still writes its session transcripts into that login folder, as his own sessions do.
+His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports. Each
+provider writes its session transcripts into its own home, as his own sessions do.
 
 A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his payments on the Mac, on his "I've paid" and every 5 minutes while the card is open, and match by code (money out of the card's amount in its currency, on or after the card's day, whose merchant holds every word of the card's payee, in Latin or the bank's own script, its last word maybe cut short): its asker learns only which payment matched (its event id). Once a card is paid, its slip ref (`payment-slip:<id>`, `memory/owner-requests/payment-slip.ts`) gives any reader of the connector the paths of the images in his Photos that may be its bank's slip (saved by an app or a screenshot, from the card's asking to 15 minutes after it was paid, whose words Photos read show the amount or are not read yet), only while the `photos` source is on: a path, never the image; it leaves the Mac only as a card's draft file, on his Send. When the only payment of that amount names someone else, his card asks him whether it is his (its payee and time, shown to him only), and his "I've paid" on it is his yes. Nothing of it leaves the Mac.
 
@@ -225,7 +196,7 @@ tunnel (`--host 127.0.0.1`, `tailscaleServeEnabled: false`, `T3CODE_LAN=false`).
 secret handed over a pipe at launch, never on disk, on a command line or in its environment; it counts as started only
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
 refused rather than trusted. On Windows, Life requires a kill-on-close job before writing the bootstrap line to the
-child's stdin. Windows prepares the same provider instances and tool bridges as the Mac. Memory sign-in stays separate.
+child's stdin. Windows gets the same settings, tool hooks and tool bridges as the Mac. Memory sign-in stays separate.
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
@@ -323,9 +294,9 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   arrival's time and coordinates; a recorded conversation's id, span, who was on it and first turn's ref. Never words,
   a merchant or a place's name: a wait's `text_matches` on a conversation is tested on the Mac, its words read from the
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
-- With Pi as the agent runtime, the prompt, conversation, attachments and tool results go to OpenRouter
-  (`openrouter.ai`, `agent-service/runtimes/t3/t3-pi.ts`) on Life's selected hosts with zero retention required,
-  collection denied and fallback disabled, including compaction. Off by choosing another runtime or disabling agents.
+- An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
+  to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
+  (`agent-service/runtimes/t3/t3-runtime.ts`). Off by disabling agents.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request

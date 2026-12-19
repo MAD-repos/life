@@ -321,7 +321,7 @@ test("what his agents did beyond reading is an act, with the words he gave its a
   }
 });
 
-test("acts-keep-their-turn: an act a runtime's hook named by its own session id (Claude's session, Codex's thread) is found through the T3 thread it ran in", () => {
+test("acts-keep-their-turn: an act T3's tool hook named by its thread is found as that thread's turn; another session finds none", () => {
   setSettings({
     agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
   });
@@ -338,9 +338,6 @@ test("acts-keep-their-turn: an act a runtime's hook named by its own session id 
   db.run(
     "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_0m', 'asg_m', 't3-thread-1', '2026-12-03T09:00:00.000Z', 'start')"
   );
-  db.run(
-    "insert into native_session (native_id, session, seen_at) values ('claude-native-1', 't3-thread-1', ''), ('codex-native-1', 't3-thread-1', '')"
-  );
   db.close();
   const act = (session: string, at: string) => ({
     at,
@@ -350,9 +347,9 @@ test("acts-keep-their-turn: an act a runtime's hook named by its own session id 
     tool: "mcp__agent_service__create_matter",
   });
   appendJsonl(AGENT_ACTS, AgentAct, [
-    act("claude-native-1", "2026-12-03T09:30:00.000Z"),
-    act("codex-native-1", "2026-12-03T09:31:00.000Z"),
-    act("unknown-native", "2026-12-03T09:32:00.000Z"),
+    act("t3-thread-1", "2026-12-03T09:30:00.000Z"),
+    act("t3-thread-1", "2026-12-03T09:31:00.000Z"),
+    act("t3-thread-other", "2026-12-03T09:32:00.000Z"),
   ]);
   try {
     expect(

@@ -1,19 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { AGENT_ACTS_ENV } from "../../core/agent-acts";
-import { exec } from "../../core/proc";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import type { GuardedCall } from "./send-guard";
-import {
-  agentActOf,
-  isVersionAtLeast,
-  programsOf,
-  SEND_GUARD_HOOK,
-  sendRefusalOf,
-  WINDOWS_GUARD_COMMAND,
-} from "./send-guard";
+import { agentActOf, programsOf, sendRefusalOf } from "./send-guard";
 
 // The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
 
@@ -235,79 +223,6 @@ describe("send restrictions", () => {
     }
   });
 });
-test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2 when its facts are missing (fails closed)", async () => {
-  const run = (call: GuardedCall, env: Record<string, string>) =>
-    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
-      env: {
-        LIFE_BUN: process.execPath,
-        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
-        PATH: process.env.PATH ?? "",
-        ...env,
-      },
-      stdin: JSON.stringify(call),
-    });
-  const withFacts = { LIFE_SEND_FACTS: JSON.stringify(facts) };
-  const powershell = {
-    tool_name: "PowerShell",
-    tool_input: { command: "GH.EXE PR COMMENT" },
-  };
-  expect((await run(powershell, withFacts)).code).toBe(2);
-  const post = { ...powershell, hook_event_name: "PostToolUse" };
-  expect((await run(post, withFacts)).stdout).toContain("additionalContext");
-  const send = await run(bash("imsg send --to +15550100 hi"), withFacts);
-  expect([send.code, send.stderr]).toEqual([
-    2,
-    expect.stringContaining("a send command"),
-  ]);
-  expect(
-    await run(mcp("agent_service__send_message", { text: "hi" }), withFacts)
-  ).toMatchObject({
-    code: 2,
-    stderr: expect.stringContaining("Agents don't send"),
-  });
-  expect((await run(bash("ls"), withFacts)).code).toBe(0);
-  // A helper (its call carries `agent_id`) never reaches the agent tool server.
-  const finish = {
-    tool_input: {},
-    tool_name: "mcp__agent_service__finish_assignment",
-  };
-  expect(
-    (await run({ ...finish, agent_id: "h1" } as GuardedCall, withFacts)).code
-  ).toBe(2);
-  expect((await run(finish, withFacts)).code).toBe(0);
-  expect((await run(bash("ls"), {})).code).toBe(2);
-  expect(
-    (await run(bash("ls"), { ...withFacts, LIFE_SEND_GUARD: "" })).code
-  ).toBe(2);
-});
-
-// Regression case: windows-guard-any-shell (the bash one-liner misread by PowerShell or cmd exits 1: the call went through).
-// The script itself runs on Windows only: the Windows proof (windows-codex.yml) runs it through every shell.
-test("Windows' guard command means the same in every shell and refuses on any failure", () => {
-  const command = WINDOWS_GUARD_COMMAND;
-  expect(command).toMatch(/^[A-Za-z0-9 .+/=:-]+$/);
-  expect(command).toMatch(/^[A-Z]:\/.*\/powershell\.exe /);
-  const script = Buffer.from(
-    command.split(" ").at(-1) ?? "",
-    "base64"
-  ).toString("utf16le");
-  expect(script.startsWith("trap { exit 2 }")).toBe(true);
-  expect(script).toContain("Write-Error $why -ErrorAction Continue");
-  expect(script).toContain("-PathType Leaf");
-  expect(script).toContain("if ($code -eq 0) { exit 0 }");
-  expect(script.trimEnd().endsWith("exit 2")).toBe(true);
-});
-
-test("a runtime's --version line meets its Windows hook floor or not", () => {
-  expect(isVersionAtLeast("2.1.310 (Claude Code)", "2.1.310")).toBe(true);
-  expect(isVersionAtLeast("2.2.0 (Claude Code)", "2.1.310")).toBe(true);
-  expect(isVersionAtLeast("2.1.299 (Claude Code)", "2.1.310")).toBe(false);
-  expect(isVersionAtLeast("codex-cli 0.179.0", "0.173.0")).toBe(true);
-  expect(isVersionAtLeast("codex-cli 0.162.1", "0.173.0")).toBe(false);
-  expect(isVersionAtLeast("codex-cli 1.0.0", "0.173.0")).toBe(true);
-  expect(isVersionAtLeast("unknown", "0.173.0")).toBe(false);
-});
-
 // Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no
 // agent launches, steers, waits on or reads a T3 thread, schedules, or changes T3's servers, under any form of the name.
 test("t3-orchestration-tools-listed: every T3 tool is refused on every runtime's name for it; Life's and other tools are not", () => {
@@ -323,7 +238,6 @@ test("t3-orchestration-tools-listed: every T3 tool is refused on every runtime's
     expect(sendRefusalOf({ tool_input: {}, tool_name: tool }, facts)).toContain(
       "T3's own tools"
     );
-    expect(new RegExp(`^(${SEND_GUARD_HOOK.matcher})$`).test(tool)).toBe(true);
   }
   for (const tool of [
     "mcp__agent_service__finish_assignment",
@@ -346,55 +260,9 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
     sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
   ).toContain("a helper through the agent tool server");
   expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
-  // The hook runs on every tool its matcher names: MCP servers' too, the agent tool server's and any other.
-  for (const tool of [
-    "mcp__agent_service__finish_assignment",
-    "mcp__made_up__send",
-    "Bash",
-  ]) {
-    expect(new RegExp(`^(${SEND_GUARD_HOOK.matcher})$`).test(tool)).toBe(true);
-  }
   expect(
     sendRefusalOf({ ...bash("ls"), isHelper: true }, facts)
   ).toBeUndefined();
-});
-
-test("the hook keeps a call once it ran (`PostToolUse`) as an act under its session; a call only asked, or a read, is none", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-agent-acts-"));
-  const acts = join(dir, "agent-acts.jsonl");
-  const run = (call: object) =>
-    exec(["sh", "-c", SEND_GUARD_HOOK.command], {
-      env: {
-        [AGENT_ACTS_ENV]: acts,
-        LIFE_BUN: process.execPath,
-        LIFE_SEND_FACTS: JSON.stringify(facts),
-        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
-        PATH: process.env.PATH ?? "",
-      },
-      stdin: JSON.stringify(call),
-    });
-  const ran = { hook_event_name: "PostToolUse" };
-  // Asked: the guard lets it through, nothing is kept yet.
-  expect((await run({ ...bash("rm a.txt"), session_id: "t1" })).code).toBe(0);
-  await run({ ...bash("rm a.txt"), ...ran, session_id: "t1" });
-  await run({ ...bash("rm b.txt"), ...ran, session_id: "t2" });
-  await run({ ...bash("ls"), ...ran, session_id: "t1" });
-  expect(
-    (await run({ ...bash("imsg send --to +15550100 hi"), session_id: "t1" }))
-      .code
-  ).toBe(2);
-  // After a call, the hook never fails it, even unreadable.
-  expect((await run({ ...ran, tool_name: 1 })).code).toBe(0);
-  expect(
-    readFileSync(acts, "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l))
-      .map((a) => [a.session, a.target])
-  ).toEqual([
-    ["t1", "rm"],
-    ["t2", "rm"],
-  ]);
 });
 
 test("an agent's act names the programs a shell ran and the files written, never an argument; reads are no act", () => {

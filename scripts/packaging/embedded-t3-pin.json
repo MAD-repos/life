@@ -36,11 +36,6 @@
   },
   "patches": [
     {
-      "file": "0001-pi-session-servers.patch",
-      "purpose": "Pass resolved session servers to Life's Pi extension.",
-      "sha256": "bfd6399c4204d136fa980972b175993b25ece9351fa72f011662c017e831cf74"
-    },
-    {
       "file": "0002-claude-setting-sources.patch",
       "purpose": "Make T3's Claude capability probe and its reads of Claude's settings env follow the instance's --setting-sources launch argument.",
       "sha256": "529166eadc8b489d565898245bf3c17c55379ac1b61dcbf23b694faf7f658353"
@@ -49,6 +44,21 @@
       "file": "0003-host-thread-instructions.patch",
       "purpose": "Give each thread its own instructions from the host session alone (host.setThreadInstructions): Codex as per-turn developer context that replaces earlier sets, Claude in its system prompt and then once with the next prompt after a change (Claude Code keeps a resumed session's first system prompt). Remove when upstream T3 offers a host-authenticated per-thread instruction channel.",
       "sha256": "7a5653e20e384b27620e8791cc513734828470665870d341a2a766a753cefa8c"
+    },
+    {
+      "file": "0004-tool-hooks.patch",
+      "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, Codex's web search off with them, and report each instance's hostHooks capability.",
+      "sha256": "6e345cb88a151d266c59f19c13465ef4a57660cfae4d5c248e2690b0b3a0d4bf"
+    },
+    {
+      "file": "0005-pi-host-parity.patch",
+      "purpose": "Make Pi a generic T3 instance: its extension registers the settings' mcpServers (literal values, secrets kept out of its shells' environment) and puts host.setThreadInstructions in its system prompt each turn, per exact thread, and Pi reports hostHooks.hostInstructions.",
+      "sha256": "42adab9bd29c724e7bb3234338e52475f6246f923bac42f457d43db4fb657f23"
+    },
+    {
+      "file": "0006-personal-config-off.patch",
+      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver while instruction files, skills and MCP servers stay: Claude gets disableAllHooks and each enabled plugin off by name, Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff.",
+      "sha256": "9af33a57e64b48aa68c77091261bd533200a9385d9397a92afd72a515c1fea80"
     }
   ],
   "production": {

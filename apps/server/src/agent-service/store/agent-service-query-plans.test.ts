@@ -9,7 +9,6 @@ import {
   newestChatEventPayloadsOf,
   seenEventIdsOf,
   sentBackCardIdsOf,
-  unnotedSessionsOf,
 } from "../../agent-service-reads/agent-reads";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as reads from "../../agent-service-reads/agent-service-read";
@@ -127,7 +126,6 @@ const readEveryAgentServiceRead = (
   read("undeletedThreadEntriesOf", () => threads.undeletedThreadEntriesOf(db));
   read("latestAskedAtOf", () => threads.latestAskedAtOf(db));
   read(threads.toldOnMatterOf.name, () => threads.toldOnMatterOf(db, "matter"));
-  read("unnotedSessionsOf", () => unnotedSessionsOf(db, ["ses_unmatched"]));
   read("actTurnsOf", () =>
     actTurnsOf(db, [{ at: "2026-12-01T00:00:00.000Z", session: "s1" }])
   );

@@ -21,7 +21,6 @@ import {
 import {
   addAgent,
   addAssignment,
-  recordNativeSessions,
   recordRuntimeFallback,
   switchAgentSession,
 } from "./agent-session-writes";
@@ -238,31 +237,4 @@ describe("the agent service store's handle", () => {
     db.close();
     await rm(dir, { force: true, recursive: true });
   });
-});
-
-test("a native session id keeps the session it was first noted under; another is refused and returned, never moved", () => {
-  const db = new Database(":memory:", { strict: true });
-  db.run(SCHEMA);
-  expect(
-    recordNativeSessions(db, "thread-a", ["native-1"], "2026-12-18T10:00:00Z")
-  ).toEqual([]);
-  expect(
-    recordNativeSessions(db, "thread-a", ["native-1"], "2026-12-18T10:05:00Z")
-  ).toEqual([]);
-  expect(
-    recordNativeSessions(
-      db,
-      "thread-b",
-      ["native-1", "native-2"],
-      "2026-12-18T11:00:00Z"
-    )
-  ).toEqual([{ nativeId: "native-1", session: "thread-a" }]);
-  expect(
-    db
-      .query("select native_id, session from native_session order by native_id")
-      .all()
-  ).toEqual([
-    { native_id: "native-1", session: "thread-a" },
-    { native_id: "native-2", session: "thread-b" },
-  ]);
 });

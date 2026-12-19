@@ -158,9 +158,7 @@ export const Settings = z
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
      * `claudeLogin`: the Claude Code login folder (`CLAUDE_CONFIG_DIR`) Life's own claude engine calls (pipeline, quota,
-     * evals: `models/providers/claude.ts`) and its agents' Claude Code on the embedded T3 (`runtimes/t3/t3-claude-home.ts`,
-     * T3's `homePath`) run on; which account it is signed in as is T3's to report. Left out, Claude Code's default login
-     * (`~/.claude`). `email` is retired and read by nothing: the next write of the key drops it, then it leaves the schema.
+     * evals: `models/providers/claude.ts`) run on. Left out, Claude Code's default login (`~/.claude`). `email` is retired and read by nothing: the next write of the key drops it, then it leaves the schema.
      */
     agentService: z
       .object({

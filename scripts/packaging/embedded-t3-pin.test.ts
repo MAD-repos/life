@@ -21,12 +21,14 @@ const pinWith = (change: Partial<EmbeddedT3Pin>): EmbeddedT3Pin => ({
 });
 
 describe("the pin", () => {
-  test("the shipped pin passes its own checks, with the Pi session and Claude setting sources patches", () => {
+  test("the shipped pin passes its own checks, with Life's patches (0001 dropped with Life's Pi extension)", () => {
     expect(pinProblems(EMBEDDED_T3_PIN)).toEqual([]);
     expect(EMBEDDED_T3_PIN.patches.map((p) => p.file)).toEqual([
-      "0001-pi-session-servers.patch",
       "0002-claude-setting-sources.patch",
       "0003-host-thread-instructions.patch",
+      "0004-tool-hooks.patch",
+      "0005-pi-host-parity.patch",
+      "0006-personal-config-off.patch",
     ]);
   });
 
@@ -77,15 +79,16 @@ describe("the pin", () => {
     expect(pinProblems(bumped)).toHaveLength(3);
   });
 
-  test("patches must be numbered in list order, hashed and given a purpose", () => {
+  test("patches must be numbered rising in list order (a dropped number stays unused), hashed and given a purpose", () => {
     const pin = pinWith({
       patches: [
-        { file: "0001-first.patch", purpose: "one", sha256: SHA_A },
+        { file: "0002-second.patch", purpose: "two", sha256: SHA_A },
+        { file: "0004-fourth.patch", purpose: "four", sha256: SHA_A },
         { file: "0003-third.patch", purpose: " ", sha256: "x" },
       ],
     });
     expect(pinProblems(pin)).toEqual([
-      "patch 0003-third.patch: not named 0002-<name>.patch",
+      "patch 0003-third.patch: not named NNNN-<name>.patch above the patch before it",
       "patch 0003-third.patch: sha256 malformed",
       "patch 0003-third.patch: no purpose",
     ]);
