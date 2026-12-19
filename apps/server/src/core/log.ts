@@ -1,11 +1,12 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { SECOND } from "./clock";
 import { reportToDeveloper } from "./developer-reporting";
 import { linesOf } from "./file-lines";
 import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
-import { LIFE_STATE_DIR } from "./paths";
+import { LIFE_STATE_DIR, TEST } from "./paths";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):
 // derived/log/YYYY-MM-DD.jsonl, one JSON object per line, written through LogTape (`@logtape/logtape`): `time`, `level`,
@@ -59,6 +60,7 @@ type LogKind =
   | "model.run"
   | "offline"
   | "paused_imports.offer"
+  | "perf.heap"
   | "perf.span"
   | "photos.describe"
   | "quota.read"
@@ -179,6 +181,33 @@ export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
       fields.step === "crash" ? "host_crash" : "run_error"
     );
   }
+}
+
+const HEAP_STEP_MB = 100;
+/** The mark after a heap reading, and whether it grew `HEAP_STEP_MB` past the last one: a fall lowers the mark. */
+export const heapMarkOf = (markMb: number, nowMb: number) =>
+  nowMb - markMb >= HEAP_STEP_MB
+    ? ([nowMb, true] as const)
+    : ([Math.min(markMb, nowMb), false] as const);
+
+const MB = 1024 * 1024;
+/**
+ * One `perf.heap` line each time this process's JavaScript heap has grown 100 MB past its last mark, read each second:
+ * the lines logged around it name the step that grew it. Numbers and the command's name only.
+ */
+export function logHeapGrowth(command: string | undefined) {
+  if (TEST) {
+    return;
+  }
+  let mark = 0;
+  setInterval(() => {
+    const { heapUsed, rss } = process.memoryUsage();
+    const [next, hasGrown] = heapMarkOf(mark, Math.round(heapUsed / MB));
+    mark = next;
+    if (hasGrown) {
+      log("perf.heap", { command, heapMb: next, rssMb: Math.round(rss / MB) });
+    }
+  }, SECOND).unref();
 }
 
 /** Whether a connector call came from one of his agents: its grant has an agent claim that is not a role's (`mcp.call`'s `agent`). */

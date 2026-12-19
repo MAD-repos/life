@@ -5,7 +5,7 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 import { drainReporting } from "../core/developer-reporting";
 import { ROLE_ASKERS } from "../core/life-names";
-import { log } from "../core/log";
+import { log, logHeapGrowth } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
@@ -675,6 +675,7 @@ export async function main(
     process.exit(1);
   };
   process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
+  logHeapGrowth(userArgs[0]);
 
   try {
     prepareVoiceSecrets();

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "./clock";
 import { linesOf } from "./file-lines";
-import { LOG_DIR, log, logFileOf } from "./log";
+import { heapMarkOf, LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel } from "./log-line";
 
 const lastLine = () =>
@@ -74,4 +74,10 @@ test("`time` and `kind` are the writer's: a caller's own are overwritten or kept
     error: "Error",
     errorType: "Error",
   });
+});
+
+test("a heap that grew 100 MB past its mark is logged and becomes the mark; a fall lowers the mark silently", () => {
+  expect(heapMarkOf(200, 299)).toEqual([200, false]);
+  expect(heapMarkOf(200, 300)).toEqual([300, true]);
+  expect(heapMarkOf(300, 120)).toEqual([120, false]);
 });
