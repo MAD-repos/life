@@ -54,6 +54,11 @@
       "file": "0004-tool-hooks.patch",
       "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, Codex's web search off with them, and report each instance's hostHooks capability.",
       "sha256": "6e345cb88a151d266c59f19c13465ef4a57660cfae4d5c248e2690b0b3a0d4bf"
+    },
+    {
+      "file": "0005-pi-host-parity.patch",
+      "purpose": "Make Pi a generic T3 instance: its extension registers the settings' mcpServers (literal values, secrets kept out of its shells' environment) and puts host.setThreadInstructions in its system prompt each turn, per exact thread, and Pi reports hostHooks.hostInstructions.",
+      "sha256": "42adab9bd29c724e7bb3234338e52475f6246f923bac42f457d43db4fb657f23"
     }
   ],
   "production": {

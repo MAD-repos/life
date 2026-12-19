@@ -21,13 +21,14 @@ const pinWith = (change: Partial<EmbeddedT3Pin>): EmbeddedT3Pin => ({
 });
 
 describe("the pin", () => {
-  test("the shipped pin passes its own checks, with Life's four patches", () => {
+  test("the shipped pin passes its own checks, with Life's five patches", () => {
     expect(pinProblems(EMBEDDED_T3_PIN)).toEqual([]);
     expect(EMBEDDED_T3_PIN.patches.map((p) => p.file)).toEqual([
       "0001-pi-session-servers.patch",
       "0002-claude-setting-sources.patch",
       "0003-host-thread-instructions.patch",
       "0004-tool-hooks.patch",
+      "0005-pi-host-parity.patch",
     ]);
   });
 
