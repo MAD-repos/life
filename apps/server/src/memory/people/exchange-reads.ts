@@ -12,7 +12,7 @@ import { dayUnitId } from "../units/unit-ids";
 import type { WithPeople } from "./closeness";
 import { batchesOf, batchLines, exchangesOf, isFinished } from "./exchanges";
 import type { People } from "./read-people";
-import { READS, readReplyIndex, replyOf } from "./read-replies";
+import { hasReplyFor, READS, readReplyIndex } from "./read-replies";
 import type { Asked } from "./store-reply";
 import { makeReplies } from "./store-reply";
 
@@ -87,7 +87,7 @@ export function readExchangeReadWork(
           )
         : [];
       const unread = finished.filter(
-        (x) => !replyOf(x.map(eventKey), MENTIONS_READ, index)
+        (x) => !hasReplyFor(x.map(eventKey), MENTIONS_READ, index)
       );
       for (const batch of batchesOf(unread)) {
         pending.push({

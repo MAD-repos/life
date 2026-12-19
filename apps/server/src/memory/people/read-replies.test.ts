@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
+  hasReplyFor,
   READS,
   readConfirmedArrivals,
   readRepliesOfRead,
   readReplyIndex,
-  replyOf,
 } from "./read-replies";
 import { storeReply } from "./store-reply";
 
@@ -186,8 +186,8 @@ test("a store holding a retired read's lines beside an asked read's still indexe
     where
   );
   expect(
-    replyOf(["whatsapp|whatsapp:new"], "mentions", readReplyIndex(where))
-  ).toBeDefined();
+    hasReplyFor(["whatsapp|whatsapp:new"], "mentions", readReplyIndex(where))
+  ).toBe(true);
   expect(readConfirmedArrivals(at, where).map((a) => a.unit)).toEqual([
     "unit_000000000a1d",
   ]);
@@ -217,13 +217,54 @@ test("case exchange-omitted-retried: an exchange a reply left out, or gave no va
       where
     );
   store([{ exchange: 0, moves: [] }], "r1");
-  const read = (k: string[]) => replyOf(k, "mentions", readReplyIndex(where));
-  expect(read(["whatsapp|a"])).toBeDefined();
-  expect(read(["whatsapp|b"])).toBeUndefined();
+  const read = (k: string[]) =>
+    hasReplyFor(k, "mentions", readReplyIndex(where));
+  expect(read(["whatsapp|a"])).toBe(true);
+  expect(read(["whatsapp|b"])).toBe(false);
   store([{ exchange: 0, moves: [] }, { exchange: 1 }], "r2");
-  expect(read(["whatsapp|b"])).toBeUndefined();
+  expect(read(["whatsapp|b"])).toBe(false);
   store([], "r3");
-  expect(read(["whatsapp|b"])?.omitted).toBe(true);
+  expect(read(["whatsapp|b"])).toBe(true);
+});
+
+// The live folder outgrew the fold cache's byte budget and the index was rebuilt whole on every call (hundreds of MB held).
+test("the reply index is built once: a second call returns the same index, a new line and a new month file are added to it, a replaced file builds it again", async () => {
+  const where = join(dir, "kept-index");
+  const store = (key: string, firstAt: string) =>
+    storeReply(
+      {
+        at: "2026-12-01T00:00:00.000Z",
+        madeBy: {
+          engine: "codex",
+          model: "test",
+          prompt: READS.mentions.prompt,
+          run: "r",
+        },
+        messages: [key],
+        promptDigest: FAKE_HASH,
+        read: "mentions",
+        reply: { exchanges: [{ exchange: 0, moves: [] }] },
+        schemaVersion: 1,
+        starts: [0],
+      },
+      firstAt,
+      where
+    );
+  store("whatsapp|k1", "2026-11-03T00:00:00.000Z");
+  const index = readReplyIndex(where);
+  expect(readReplyIndex(where)).toBe(index);
+  store("whatsapp|k2", "2026-11-04T00:00:00.000Z");
+  store("whatsapp|k3", "2026-10-04T00:00:00.000Z");
+  expect(readReplyIndex(where)).toBe(index);
+  for (const k of ["k1", "k2", "k3"]) {
+    expect(hasReplyFor([`whatsapp|${k}`], "mentions", index)).toBe(true);
+  }
+  expect(index.mentions.size).toBe(3);
+  await writeFile(join(where, "2026-11.jsonl"), "");
+  const rebuilt = readReplyIndex(where);
+  expect(rebuilt).not.toBe(index);
+  expect(hasReplyFor(["whatsapp|k1"], "mentions", rebuilt)).toBe(false);
+  expect(hasReplyFor(["whatsapp|k3"], "mentions", rebuilt)).toBe(true);
 });
 
 type ConfirmReplyPayload = Extract<
@@ -481,8 +522,8 @@ describe("historical confirmation replay", () => {
       ["unit_00000000030a", "whatsapp|m-30a-2"],
     ]);
     expect(
-      replyOf(["whatsapp|m-mention"], "mentions", readReplyIndex(where))
-    ).toBeDefined();
+      hasReplyFor(["whatsapp|m-mention"], "mentions", readReplyIndex(where))
+    ).toBe(true);
   });
 
   it("enforces the two-day month-file lookback boundary on readConfirmedArrivals", () => {

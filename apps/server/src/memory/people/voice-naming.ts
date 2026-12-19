@@ -48,7 +48,7 @@ import {
 } from "./naming-evidence";
 import { stayOf } from "./places";
 import type { People } from "./read-people";
-import { READS, readReplyIndex, replyOf } from "./read-replies";
+import { hasReplyFor, READS, readReplyIndex } from "./read-replies";
 import type { SpokenPart } from "./spoken-conversations";
 import { isSummarised, partLine } from "./spoken-conversations";
 import type { Asked } from "./store-reply";
@@ -66,7 +66,7 @@ import { voicePersonOf } from "./who";
 // from the lines and the day around them, how sure counted by code (`namingConfidenceOf`). A guess stays a guess: it is
 // stored by `memory/people/read-replies.ts` after `checkedVoices` (never as the model gave it) and acts on nothing: no person is
 // created or folded, nothing goes to the voice server, no line any step reads changes. What is pending is derived from the
-// stored lines (`replyOf`) and the keys of the part now (`unnamedTurnKey`); the night asks, behind his `voiceNaming`
+// stored lines (`hasReplyFor`) and the keys of the part now (`unnamedTurnKey`); the night asks, behind his `voiceNaming`
 // setting, which gates the calls and never the reading of what is stored.
 
 /** The most calls a night makes: a first build takes several nights, the newest first. */
@@ -408,7 +408,7 @@ function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
       ? k
       : unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "")
   );
-  return Boolean(replyOf(keys, VOICE_NAMING_READ, index));
+  return hasReplyFor(keys, VOICE_NAMING_READ, index);
 }
 
 /** Whether every unnamed voice group in `groups` already belongs to a queue item with a `sure` consensus. */
@@ -478,7 +478,7 @@ function namingsOf(
   const asked: NamingAsked[] = namings
     .filter(
       ({ n }) =>
-        (again || !replyOf(n.keys, VOICE_NAMING_READ, index)) &&
+        (again || !hasReplyFor(n.keys, VOICE_NAMING_READ, index)) &&
         (again || hiding || !isAlreadySurePart(n.groups, c, existingGuesses))
     )
     .map(({ n, part }) => ({

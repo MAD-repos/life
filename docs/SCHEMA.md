@@ -440,7 +440,7 @@ the model gave, as given (except `voice_naming`, stored after `checkedVoices`): 
 `prompt` is the prompt's versioned name), `promptDigest` (a 16-hex digest of the prompt's text, kept beside the name and
 never matched on), `at`, `schemaVersion`. No person and no moves: both are worked out when read. An exchange is
 read by a read when a line of the read's current prompt lists it in `starts` with exactly the messages it has now
-(`replyOf`; the newest such line wins). A grown or filled exchange is asked again as a new line; a new prompt version
+(`hasReplyFor`). A grown or filled exchange is asked again as a new line; a new prompt version
 adds lines; nothing is rewritten.
 
 ## publications.jsonl
