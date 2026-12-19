@@ -240,7 +240,7 @@ final class LifeStore {
     /// Coming forward: the thread's cards, unless read in the last 30 s (a card's push says what changed since). The
     /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
-        migrateProtectedCachesIfNeeded()
+        restoreProtectedCachesIfNeeded()
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
@@ -488,7 +488,7 @@ final class LifeStore {
     }
 
     /// The app can start for a background event before its protected files are readable.
-    func migrateProtectedCachesIfNeeded() {
+    func restoreProtectedCachesIfNeeded() {
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()
     }

@@ -9,21 +9,24 @@ struct Spinner: View {
     var size: Size = .regular
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Set once on appear: the turn (or pulse) repeats in the render server, never a body per frame.
+    @State private var isMoving = false
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let seconds = context.date.timeIntervalSinceReferenceDate
-            ZStack {
-                Circle().stroke(Palette.tint, lineWidth: 2)
-                Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    // Centred on 12 o'clock at rest (a trim starts at 3), as the frames draw it.
-                    .rotationEffect(.degrees(-135))
-                    .rotationEffect(
-                        .degrees(reduceMotion ? 0 : seconds.truncatingRemainder(dividingBy: 0.8) / 0.8 * 360)
-                    )
-                    .opacity(reduceMotion ? 0.55 + 0.45 * abs(sin(seconds * .pi / 1.6)) : 1)
-            }
+        ZStack {
+            Circle().stroke(Palette.tint, lineWidth: 2)
+            Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                // Centred on 12 o'clock at rest (a trim starts at 3), as the frames draw it.
+                .rotationEffect(.degrees(-135))
+                .rotationEffect(.degrees(isMoving && !reduceMotion ? 360 : 0))
+                .opacity(isMoving && reduceMotion ? 0.55 : 1)
+                .animation(
+                    reduceMotion
+                        ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
+                        : .linear(duration: 0.8).repeatForever(autoreverses: false),
+                    value: isMoving)
         }
+        .onAppear { isMoving = true }
         .padding(Metrics.Spacing.hairlineGap).frame(width: size.rawValue, height: size.rawValue)
         .accessibilityElement().accessibilityLabel("In progress")
     }

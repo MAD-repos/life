@@ -245,6 +245,21 @@ let drafted = requestForOwnerJSON(
     #expect(crossed == nil && !Stub.requested(b))
 }
 
+// Regression: a card answered elsewhere before its push lands still corrects the badge from the inbox just read.
+@Test func anAnsweredCardsPushStillCarriesTheInboxBadge() async throws {
+    let host = newHost()
+    let inbox = wireText("life/read_pending_owner_requests.json")
+    let store = MemoryStore(credentials(host: host))
+    let session = Stub.session(host: host) { _ in .json(resultMessage(inbox)) }
+    let life = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
+    let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
+    let target = PairingTarget(origin: testURL("https://\(host)"))
+    let read = await OwnerRequestNotification.read(pushId: "push-gone", pairedWith: target) {
+        try await api.readPendingOwnerRequests(pushId: "push-gone", for: $0)
+    }
+    #expect(read != nil && read?.card == nil && read?.badge == 6)
+}
+
 @Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
     let origin = URL(string: "https://example.invalid")!
     let paired = PairingTarget(origin: origin)

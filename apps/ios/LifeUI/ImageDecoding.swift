@@ -17,6 +17,11 @@ nonisolated public enum ImageDecoding {
         return thumbnail(of: source, maxPixels: maxPixels)
     }
 
+    /// The same, synchronously: for a tile built where an `async` read can't be awaited (still decoded at tile size).
+    nonisolated public static func imageNow(at url: URL, maxPixels: Int) -> UIImage? {
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { thumbnail(of: $0, maxPixels: maxPixels) }
+    }
+
     private static func thumbnail(of source: CGImageSource, maxPixels: Int) -> UIImage? {
         guard
             let image = CGImageSourceCreateThumbnailAtIndex(

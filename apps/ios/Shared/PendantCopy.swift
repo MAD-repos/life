@@ -1,6 +1,7 @@
 import Foundation
 import Glance
 import Incidents
+import SwiftUI
 
 /// Words shared by Shortcuts, widgets and the control. Each says only what the evidence supports, with the glance's
 /// marks (`RecordingGlance.Reading`): an old or unlinked report is "last known" with a question mark.
@@ -17,6 +18,9 @@ nonisolated extension PendantSnapshot {
     func symbol(now: Date) -> String { glance(now: now).symbol(now: now) }
 
     func dot(now: Date) -> StatusDot.State { glance(now: now).dot(now: now) }
+
+    /// How we know, in a few words: "Confirmed 4 seconds ago", "Reported 09:00 · not confirmed since".
+    func evidence(now: Date) -> Text { glance(now: now).evidence(now: now) }
 
     /// One sentence for Siri and Shortcuts: "Recording — confirmed 4 seconds ago · battery 82%".
     func sentence(now: Date) -> String {
