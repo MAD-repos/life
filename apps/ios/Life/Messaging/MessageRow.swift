@@ -512,9 +512,14 @@ struct MessageRow: View {
             + [message.link?.image].compactMap(\.self)
         for token in tokens where thumbnail(token) == nil {
             guard !Task.isCancelled else { return }
-            if let data = try? await page.readFile(token: token, form: .thumb),
-                let image = await ImageDecoding.image(data, maxPixels: 512)
-            {
+            let image: UIImage?
+            do {
+                image = await ImageDecoding.image(try await page.readFile(token: token, form: .thumb), maxPixels: 512)
+            } catch {
+                // Life has no thumb to give: its tile says it couldn't load.
+                image = nil
+            }
+            if let image {
                 Thumbnails.keep(image, for: token)
                 // Fades in over its tile's tint (a link's picture too); a thumb already decoded shows at once.
                 Motion.animate(Motion.standard) { thumbnails[token] = image }
