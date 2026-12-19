@@ -107,9 +107,12 @@ const citeMessage = (n: number): void => {
 type Service = Awaited<ReturnType<typeof pollReplyNews>>["s"];
 
 /** Message `n`'s wake, queued for the reply matter's worker. */
-const wakeOnMessage = (s: Service, n: number): void => {
+const wakeOnMessage = (
+  s: Service,
+  n: number
+): ReturnType<typeof routeMatterWakes> => {
   const at = clock().toISOString();
-  routeMatterWakes(
+  return routeMatterWakes(
     s.agentService,
     [
       {
@@ -274,7 +277,10 @@ it("reply-matter-heard-wake-claims-once: a wake its matter already heard opens n
   );
   for (let i = 0; i < 3; i++) {
     advance(MIN);
-    wakeOnMessage(s, OPENING);
+    // Heard counts as delivered, so arrival news marks its matter and stops offering it.
+    expect(wakeOnMessage(s, OPENING).queued.map((w) => w.eventId)).toEqual([
+      `${ID}:news:line:!chatKai/${OPENING}`,
+    ]);
   }
   expect(activeAssignmentOfMatter(s.agentService.db, ID)).toBeUndefined();
 });

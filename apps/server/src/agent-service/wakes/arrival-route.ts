@@ -288,7 +288,10 @@ export function routeMatterWakes(
       if (
         !(isFreshlyClaimed || isListeningFor(agentService.db, s, w)) ||
         isUnaskedReplyAssignmentOf(s) ||
-        (rawId && agentHasEventId(agentService.db, s.agent_id, rawId))
+        // A fresh claim always takes its wake: heard elsewhere, it would leave an empty first turn.
+        (!isFreshlyClaimed &&
+          rawId &&
+          agentHasEventId(agentService.db, s.agent_id, rawId))
       ) {
         continue;
       }
