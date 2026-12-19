@@ -54,6 +54,9 @@ export interface T3ClientDeps {
 }
 
 /** Logs a socket step that failed after its calls were already answered or failed. */
+/** The icon of every project Life makes in T3: apart from the Life repo's own "L" in the owner's T3 app. */
+const LIFE_PROJECT_ICON = { color: "violet", kind: "lucide", name: "bot" };
+
 const observed = (what: string) => (error: unknown) => {
   log("agent-service.runtime", {
     runtime: "codex",
@@ -389,6 +392,13 @@ export function t3ClientOf(
           throw e;
         }
       });
+      // T3 takes no icon on create: set after it, on a kept project too. A refused icon never fails the launch.
+      await post("/api/projects/mutate", {
+        commandId: randomUUID(),
+        projectIcon: LIFE_PROJECT_ICON,
+        projectId,
+        type: "project.update",
+      }).catch(observed("project icon"));
     },
     dispatch: (command) =>
       call(T3_METHODS.dispatchCommand, { commandId: randomUUID(), ...command }),
