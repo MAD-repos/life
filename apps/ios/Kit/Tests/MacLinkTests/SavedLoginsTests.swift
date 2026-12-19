@@ -5,17 +5,13 @@ import Testing
 
 @testable import MacLink
 
-private struct FakeItemsUpdate: Sendable {
-    let query: NSDictionary
-    let changes: NSDictionary
-}
-
-private struct FakeItemsState: Sendable {
-    var added: [NSDictionary] = []
-    var updated: [FakeItemsUpdate] = []
-    var deleted: [NSDictionary] = []
-    var reads: [NSDictionary] = []
-    var rows: [NSDictionary] = []
+// Keychain attribute dictionaries hold Security types and are not Sendable; the mutex serializes every mutation.
+private struct FakeItemsState: @unchecked Sendable {
+    var added: [[String: Any]] = []
+    var updated: [(query: [String: Any], changes: [String: Any])] = []
+    var deleted: [[String: Any]] = []
+    var reads: [[String: Any]] = []
+    var rows: [[String: Any]] = []
     var password: String?
 }
 
@@ -23,43 +19,31 @@ private struct FakeItemsState: Sendable {
 private final class FakeItems: SavedLoginItems, Sendable {
     private let state = Mutex(FakeItemsState())
 
-    private func dicts(_ rows: [[String: Any]]) -> [NSDictionary] {
-        rows.map { NSDictionary(dictionary: $0) }
-    }
-
-    var added: [[String: Any]] { state.withLock { $0.added.map { $0 as! [String: Any] } } }
-    var updated: [(query: [String: Any], changes: [String: Any])] {
-        state.withLock { $0.updated.map { ($0.query as! [String: Any], $0.changes as! [String: Any]) } }
-    }
-    var deleted: [[String: Any]] { state.withLock { $0.deleted.map { $0 as! [String: Any] } } }
-    var reads: [[String: Any]] { state.withLock { $0.reads.map { $0 as! [String: Any] } } }
+    var added: [[String: Any]] { state.withLock { $0.added } }
+    var updated: [(query: [String: Any], changes: [String: Any])] { state.withLock { $0.updated } }
+    var deleted: [[String: Any]] { state.withLock { $0.deleted } }
+    var reads: [[String: Any]] { state.withLock { $0.reads } }
     var rows: [[String: Any]] {
-        get { state.withLock { $0.rows.map { $0 as! [String: Any] } } }
-        set { state.withLock { $0.rows = dicts(newValue) } }
+        get { state.withLock { $0.rows } }
+        set { state.withLock { $0.rows = newValue } }
     }
     var password: String? {
         get { state.withLock { $0.password } }
         set { state.withLock { $0.password = newValue } }
     }
 
-    func add(_ item: [String: Any]) -> OSStatus {
-        state.withLock { $0.added.append(NSDictionary(dictionary: item)) }
-        return errSecSuccess
-    }
+    func add(_ item: [String: Any]) -> OSStatus { state.withLock { $0.added.append(item) }; return errSecSuccess }
     func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
-        state.withLock {
-            $0.updated.append(.init(query: NSDictionary(dictionary: query), changes: NSDictionary(dictionary: changes)))
-        }
+        state.withLock { $0.updated.append((query, changes)) }
         return errSecSuccess
     }
     func delete(_ query: [String: Any]) -> OSStatus {
-        state.withLock { $0.deleted.append(NSDictionary(dictionary: query)) }
-        return errSecSuccess
+        state.withLock { $0.deleted.append(query) }; return errSecSuccess
     }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         state.withLock {
             if query[kSecReturnData as String] as? Bool == true {
-                $0.reads.append(NSDictionary(dictionary: query))
+                $0.reads.append(query)
                 return $0.password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? (errSecUserCanceled, nil)
             }
             return $0.rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, $0.rows as NSArray)
