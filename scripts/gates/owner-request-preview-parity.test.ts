@@ -46,8 +46,16 @@ test("ask/owner_request resolves with CARD and every detail page resolves", () =
 test("requestShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
   // Swift consumes canonical roles. Wave 2B annotates the legacy producer cases below with those roles.
   expect(requestForOwnerSwift).toContain("role == .later || role == .putOff");
-  expect(askLook).toContain("if option.isPutOff { return false }");
+  // The iOS rule has one source: `showsInMainRow` in LifeWire, which `AskLook.shows` delegates to.
+  expect(askLook).toContain("requestForOwner.showsInMainRow(option)");
   expect(askLook).not.toContain("if option.looks == true");
+  const showsInMainRow = requestForOwnerSwift.slice(
+    requestForOwnerSwift.indexOf("func showsInMainRow(")
+  );
+  expect(showsInMainRow).toContain("if option.isPutOff { return false }");
+  expect(showsInMainRow).toContain(
+    "if option.role == .notYet, (option.askAgainAt ?? askAgainAt) == nil { return false }"
+  );
 
   const base = {
     context: "Details.",
