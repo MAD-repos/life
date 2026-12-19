@@ -12,6 +12,10 @@ permissions:
 jobs:
   stage:
     name: Build the embedded T3 and stage it for Windows x64
+    # Shares the main Mac slot: the account's fifth macOS slot stays free for promotion.
+    concurrency:
+      group: mac-slot-main
+      queue: max
     runs-on: macos-15
     timeout-minutes: 45
     steps:
