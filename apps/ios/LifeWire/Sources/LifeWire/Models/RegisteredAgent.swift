@@ -135,13 +135,15 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let wakesOn: [WakeLine]
     public let amber: [String]
     public let name, model: String?
+    /// The branch its folder has checked out (a coding worker's worktree); nil: none.
+    public let branch: String?
     /// The T3 options it runs with (`ModelSelection.options`); nil when it takes its instance's own.
     public let options: [SelectionOption]?
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
-            amber, name, model, options
+            amber, name, model, branch, options
         case runtimeSwitch = "switch"
     }
 
