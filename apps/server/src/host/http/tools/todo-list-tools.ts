@@ -98,7 +98,7 @@ export const TODO_LIST_TOOLS = [
         ...(next === undefined ? {} : { next }),
       };
     },
-    says: "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
+    says: "His open to-do items (JSON), when he asks what is on his list (due on a day: `read_day`), of one list or all: each one's id (what `change_todo_item` takes), title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
     surfaces: ["connector", "reads"],
   }),
 ];
