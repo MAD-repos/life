@@ -8,7 +8,7 @@ where the pass gave only a range; check the file before relying on one.
 ## What Nod is, next to Life
 
 Nod runs pi in process through its SDK (pi 1.5.2 with two patches) and hangs most of its mechanisms on SDK hooks.
-Life runs pi, like every provider, through the embedded T3 (`agent-service/runtimes/t3/`, `t3-pi-extension.ts`).
+Life runs pi, like every provider, on the embedded T3's own instance (`agent-service/runtimes/t3/`), its send guard as T3's tool hooks.
 Score what Life wants from Nod against the agent service on the embedded T3.
 Nod's strongest idea is a split: a model proposes structured fields, and code decides. Its weakest parts, from
 the owner's seat, are its dials: settings pages, free-text rules with no scope or end, and status lines that show
@@ -35,7 +35,7 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | Large tool results kept outside the context, with a preview and a reference (code) | `src/providers/pi/context-output.ts`, `context.ts` | Not built on the embedded T3: Life's own reads already page (`PART_CHARS`, `nextReads`) | C |
 | Tool results wrapped as data, the delimiter neutralised (code) | `src/shared/untrusted.ts`, `src/runtime/untrusted.ts` | Not built on the embedded T3: Life's own reads wrap as data at their source (`asDataOf`), and shell and MCP tool results get `OUTSIDE_NOTICE` via the send guard's PostToolUse hook | C |
 | A dangling tool call closed as "interrupted, outcome unknown" (code) | `src/providers/pi/checkpoint.ts` | Proposed, not built: no session-file rewrite is built on the embedded T3 runtime | C |
-| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Proposed, not built: derive the compaction threshold from the active model's context window in the embedded T3 Pi extension (`t3-pi-extension.ts`) | C |
+| Compaction numbers from the model's window | `src/providers/pi/context.ts` | Proposed, not built: derive the compaction threshold from the active model's context window in the embedded T3's Pi driver | C |
 | A rate limit is not an overflow | `patches/` (pi-ai) | Checked against pi 1.6.0; fixed in the extension if still true | C |
 | Background work pauses on a failing provider, the owner's asks still try; a silent model times out | `src/server/models.ts` (`failureWindow`), `src/providers/pi/models.ts` | In the agent service's wake: a growing delay per provider (`provider-pause.ts`); a silent model is T3's runtime's to time out | C |
 | A turn stops after five failed calls of one tool | `src/runtime/index.ts` (`toolProgress`) | Proposed, not built: no five-failed-calls stop is built in the embedded T3 Pi extension | C |
@@ -89,7 +89,7 @@ git is in the v4 plan's `positions.md` (git history), "Memory in git".
 
 | What | Why |
 |---|---|
-| pi's SDK in process | Life runs Pi through the embedded T3 server with `t3-pi-extension.ts`, keeping the guard and crashes out of the agent service process |
+| pi's SDK in process | Life runs Pi on the embedded T3 server's own Pi instance, with the guard as T3's tool hooks, keeping crashes out of the agent service process |
 | CodeMode | The guard must read every call; Nod patches pi to make that hold, and Life gains little from it |
 | The Jev classifier and its 300 trees (`trust-jev*.ts`) | A vendor's model tuned to Nod's policy |
 | The Docker sandbox and its network rules | Life's agents are the owner's own sessions on the owner's Mac. Another person's Life is the security plan's question |

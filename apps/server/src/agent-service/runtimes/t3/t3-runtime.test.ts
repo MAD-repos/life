@@ -1,36 +1,28 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import {
-  actTurnsOf,
-  unnotedSessionsOf,
-} from "../../../agent-service-reads/agent-reads";
+import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
 import { listUsdOf } from "../../../core/prices";
 import { dayNow } from "../../../memory/time/zone-store";
-import { piRouteOf } from "../../../models/runtime-auth";
-import {
-  holdTurnSession,
-  recordNativeSessions,
-} from "../../store/agent-session-writes";
+import { holdTurnSession } from "../../store/agent-session-writes";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
+import { READS_THREAD, readsRefusalOf } from "../send-guard";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
 import type { T3Client, T3Instructions } from "./t3-client";
-import { T3CallFailed, t3ClientOf } from "./t3-client";
-import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
+import { T3CallFailed } from "./t3-client";
+import type { T3RuntimeDeps } from "./t3-runtime";
 import {
   instructionsOf,
   lifeTitleOf,
   REAL_T3_RUNTIME_DEPS,
+  readsLimitOf,
   t3RuntimeOf,
   t3RuntimesOf,
   toolBridgesOf,
 } from "./t3-runtime";
-import { EMBEDDED_T3_BASE } from "./t3-server";
 import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
-import type { T3Run, T3StreamItem } from "./t3-wire";
+import type { T3Projection, T3Run, T3StreamItem } from "./t3-wire";
 import { T3TurnItem } from "./t3-wire";
 
 // The `codex` and `claude` runtimes over a scripted T3 (no server, no Codex): what it dispatches, what it hears, and what it does at
@@ -41,27 +33,53 @@ type Heard = T3StreamItem | { kind: "ended"; why: string };
 /** A scripted T3: every call recorded, each followed thread's listener kept to play its stream. */
 function fakeT3(
   o: {
-    blocked?: T3Prepared["blocked"];
-    unnoted?: string[];
+    /** The instance ids T3's catalog leaves out (missing, signed out, or without both host hooks). */
+    unlisted?: string[];
     launchDelayMs?: number;
     /** The launch reaches T3 but its reply is lost (a crash or a disconnect). */
     isLaunchLost?: boolean;
-    /** The native session id T3 holds for a thread; one for every thread by default. */
-    nativeIdOf?: (threadId: string) => string;
     /** Why T3 fails a thread's projection, if it does. */
     projectionFailure?: (threadId: string) => Error | undefined;
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
     /** T3 refuses the turn's instructions (a later revision held, or no host channel). */
     refuseInstructions?: boolean;
+    /** What a thread's projection adds (its lineage, the tasks it delegated). */
+    threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
   const instructionsSet: T3Instructions[] = [];
-  const nativeNoted: { nativeIds: readonly string[]; threadId: string }[] = [];
   const listeners = new Map<string, (item: Heard) => void>();
   const exited = Promise.withResolvers<number | null>();
+  const listed = (id: string) => ({
+    auth: { status: "authenticated" },
+    displayName: id,
+    driver: id,
+    hostHooks: {
+      hostInstructions: true,
+      personalConfigOff: true,
+      toolHooks: true,
+    },
+    instanceId: id,
+    models: [],
+    status: "ready",
+  });
   const client: T3Client = {
     close: () => undefined,
+    config: () =>
+      Promise.resolve({
+        providers: ["claudeAgent", "codex"]
+          .filter((id) => !o.unlisted?.includes(id))
+          .map(listed),
+        settings: {
+          personalHooksAndPlugins: false,
+          toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
+        },
+      }),
+    refreshProvider: (instanceId) => {
+      calls.push({ kind: "refresh", value: { instanceId } });
+      return Promise.resolve({});
+    },
     createProject: (projectId, title, workspaceRoot) => {
       calls.push({
         kind: "project",
@@ -114,7 +132,7 @@ function fakeT3(
                 id: "pt_1",
                 nativeThreadRef: {
                   driver: "claudeAgent",
-                  nativeId: o.nativeIdOf?.(threadId) ?? "native-session-1",
+                  nativeId: "native-session-1",
                   strength: "strong",
                 },
                 providerSessionId: "provider-session:shared",
@@ -124,6 +142,7 @@ function fakeT3(
             providerTurns: [],
             runs: [],
             turnItems: [],
+            ...o.threads?.[threadId],
           });
     },
   };
@@ -132,22 +151,11 @@ function fakeT3(
     clientOf: () => client,
     defaultModel: () => "test-model",
     holdTurnSession: () => true,
+    clearRootSessions: () => undefined,
+    linkRootSession: () => undefined,
     newId: () => `id_${++n}`,
-    noteNativeSessions: (threadId, nativeIds) => {
-      nativeNoted.push({ nativeIds, threadId });
-      return [];
-    },
-    prepare: () =>
-      Promise.resolve({
-        blocked: o.blocked ?? {},
-        mcpServers: {},
-        providerInstances: {
-          ...(o.blocked?.claude ? {} : { claudeAgent: {} }),
-          ...(o.blocked?.codex ? {} : { codex: {} }),
-        },
-      }),
+    prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
-    unnotedSessions: () => o.unnoted ?? [],
     start: () =>
       Promise.resolve({
         bootstrapSecret: "s",
@@ -253,7 +261,6 @@ function fakeT3(
     exited,
     item,
     live,
-    nativeNoted,
     play,
     instructionsSet,
     run,
@@ -302,7 +309,9 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     runtimeMode: "full-access",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run("id_1", "id_2", "running");
   f.item("id_1", {
     id: "i1",
@@ -347,7 +356,7 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     { kind: "words", text: "Jean Dupont." },
   ]);
   // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
-  expect(claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
   await rt.stop("id_1");
   expect(dispatched(f, "provider-session.detach")).toEqual([
     expect.objectContaining({
@@ -357,42 +366,48 @@ test("a new session launches a thread at his model and effort, arms the turn's c
   ]);
 });
 
-test("acts-keep-their-turn: a run notes its thread's native session id as the model answers and at its unload, so the action log finds its hooks' acts", async () => {
-  const f = fakeT3();
-  const rt = t3RuntimeOf(f.deps, "claude");
-  const r = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.item("id_1", {
-    id: "i1",
-    messageId: "m1",
-    text: "Done.",
-    type: "assistant_message",
+test("a thread the turn delegated claims its own key of the turn through T3's lineage; tasks left at the run's end are stopped", async () => {
+  const task = { childThreadId: "child", runId: "run_1", status: "running" };
+  const f = fakeT3({
+    threads: {
+      child: {
+        thread: {
+          lineage: { parentThreadId: "id_1", relationshipToParent: "subagent" },
+        },
+      },
+      id_1: {
+        subagents: [task],
+        thread: {
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        },
+      },
+    },
   });
-  await r.begun;
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Split the work.", () => undefined);
+  // Before T3 names the turn's run, nothing binds the child to it.
+  expect(
+    await claimT3Tools("child", "mcp", t3BridgeSecret(), () => "trn_child")
+  ).toBeUndefined();
+  f.run("id_1", "id_2", "running");
+  expect(
+    await claimT3Tools("child", "mcp", t3BridgeSecret(), (k) =>
+      k === "trn_test_a" ? "trn_child" : undefined
+    )
+  ).toEqual({ agentId: "agt_test", door: "mcp", key: "trn_child" });
   f.run("id_1", "id_2", "completed");
   await r.ended;
   await rt.stop("id_1");
-  expect(f.nativeNoted).toEqual([
-    { nativeIds: ["native-session-1"], threadId: "id_1" },
-    { nativeIds: ["native-session-1"], threadId: "id_1" },
+  expect(dispatched(f, "thread.stop")).toEqual([
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
   ]);
+  // Its turn over, the child claims nothing more.
+  expect(
+    await claimT3Tools("child", "reads", t3BridgeSecret(), () => "trn_child")
+  ).toBeUndefined();
 });
 
-test("acts-keep-their-turn: a run a crash cut before its native note is noted from T3's record when T3 next comes up", async () => {
-  // After the restart: the store holds the cut run's thread with no native id (`unnotedSessionsOf`).
-  const f = fakeT3({ unnoted: ["thread-cut-by-crash"] });
-  const rt = t3RuntimeOf(f.deps, "claude");
-  expect(await rt.block()).toBeUndefined();
-  await Bun.sleep(0);
-  expect(f.nativeNoted).toEqual([
-    {
-      nativeIds: ["native-session-1", "thread-cut-by-crash"],
-      threadId: "thread-cut-by-crash",
-    },
-  ]);
-});
-
-test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, and its acts find the turn once T3 comes up again", async () => {
+test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, so the acts T3's hooks name by that thread find the turn", async () => {
   const db = new Database(":memory:", { strict: true });
   db.run(SCHEMA);
   db.run(
@@ -405,94 +420,29 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
   db.run(
     "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_test', 'asg_lost', 'thread-before', '2026-12-03T09:00:00.000Z', 'start')"
   );
-  const nativeIdOf = (threadId: string) =>
-    threadId === "id_1" ? "native-session-1" : `native-of-${threadId}`;
-  const storeDeps = (f: ReturnType<typeof fakeT3>): T3RuntimeDeps => ({
-    ...f.deps,
+  const lost = fakeT3({ isLaunchLost: true });
+  const deps: T3RuntimeDeps = {
+    ...lost.deps,
     holdTurnSession: (agentId, threadId) =>
       holdTurnSession(db, agentId, threadId),
-    noteNativeSessions: (threadId, nativeIds) =>
-      recordNativeSessions(db, threadId, nativeIds, "2026-12-03T09:05:00.000Z"),
-    unnotedSessions: () => unnotedSessionsOf(db, ["native-session-1"]),
-  });
-  const before = fakeT3({ isLaunchLost: true, nativeIdOf });
+  };
   await expect(
-    t3RuntimeOf(storeDeps(before), "claude").talk(
-      agent(),
-      null,
-      "go",
-      () => undefined
-    )
+    t3RuntimeOf(deps, "claude").talk(agent(), null, "go", () => undefined)
   ).rejects.toThrow("the connection closed");
-  // T3 took it and ran it: its hook recorded an act under Claude's own session id. Life restarts and T3 comes up.
+  // T3 took it and ran it: its hook recorded an act under T3's thread, the one the turn names.
   db.run("update turn set ended_at = '2026-12-03T09:10:00.000Z'");
-  const after = fakeT3({ nativeIdOf });
-  expect(await t3RuntimeOf(storeDeps(after), "claude").block()).toBeUndefined();
-  await Bun.sleep(0);
   expect(
-    actTurnsOf(db, [
-      { at: "2026-12-03T09:02:00.000Z", session: "native-session-1" },
-    ])
+    actTurnsOf(db, [{ at: "2026-12-03T09:02:00.000Z", session: "id_1" }])
   ).toEqual([
     expect.objectContaining({
       assignment: "asg_lost",
       said: "renew the boiler contract",
     }),
   ]);
-  // Every act finds its turn now: the next start asks T3 for nothing. Each thread is asked once, even while an act
-  // (one before the store held native ids) stays unmatched.
-  expect(unnotedSessionsOf(db, ["native-session-1"])).toEqual([]);
-  expect(unnotedSessionsOf(db, ["native-of-an-older-run"])).toEqual([]);
+  expect(
+    actTurnsOf(db, [{ at: "2026-12-03T09:02:00.000Z", session: "other" }])
+  ).toEqual([null]);
   db.close();
-});
-
-test("acts-keep-their-turn: the sweep keeps a thread for the next one when T3's sign-in fails, and notes one T3 says it holds no more", async () => {
-  // The real client, its sign-in answered 503: no projection is ever asked, so nothing is settled.
-  const f = fakeT3({ unnoted: ["thread-sign-in-failed"] });
-  let sockets = 0;
-  const failing = t3RuntimeOf(
-    {
-      ...f.deps,
-      clientOf: (endpoint) =>
-        t3ClientOf(endpoint, {
-          fetch: () => Promise.resolve(new Response("busy", { status: 503 })),
-          now: Date.now,
-          openSocket: () => {
-            sockets += 1;
-            throw new Error("no socket in this test");
-          },
-        }),
-    },
-    "claude"
-  );
-  expect(await failing.block()).toBeUndefined();
-  await Bun.sleep(10);
-  expect(sockets).toBe(0);
-  expect(f.nativeNoted).toEqual([]);
-  // T3 answers that it holds no such thread: noted under its own id, never asked again.
-  const g = fakeT3({
-    projectionFailure: (threadId) =>
-      new T3CallFailed(
-        `{"_tag":"Fail","failure":{"_tag":"OrchestratorProjectionError","threadId":"${threadId}","cause":{"_tag":"ProjectionStoreThreadNotFoundError","threadId":"${threadId}"}}}`,
-        "refused"
-      ),
-    unnoted: [
-      "thread-t3-forgot",
-      "thread-two",
-      "thread-three",
-      "thread-four",
-      "thread-five",
-    ],
-  });
-  expect(await t3RuntimeOf(g.deps, "claude").block()).toBeUndefined();
-  await Bun.sleep(10);
-  expect(g.nativeNoted.map((n) => n.nativeIds)).toEqual([
-    ["thread-t3-forgot"],
-    ["thread-two"],
-    ["thread-three"],
-    ["thread-four"],
-    ["thread-five"],
-  ]);
 });
 
 test("a managed turn with no open turn to name its thread is cancelled before its prompt", async () => {
@@ -546,7 +496,9 @@ test("a follow-up on the kept session dispatches into its thread, after the last
     text: "two",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_b");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_b"
+  );
   // The first run's late update is not the second's end.
   f.run("id_1", "id_2", "completed");
   let isEnded = false;
@@ -568,7 +520,7 @@ test("a key no turn granted arms nothing: its bridge claims no turn", async () =
     "hi",
     () => undefined
   );
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {
@@ -686,6 +638,168 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   expect((await r.ended).ok).toBe(false);
 });
 
+test("delegated-task-spend-counts: a task's child usage, at its own provider's prices (an unknown driver's never free), adds to the turn's spending stop, and its tool calls past the line stop the turn", async () => {
+  const f = fakeT3();
+  const asked: number[] = [];
+  const priced: string[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) => {
+        asked.push(usd);
+        return Promise.resolve(
+          usd > 3 ? "Stop: this turn passed its spending limit." : undefined
+        );
+      }),
+    usdOf: (runtime, model, u) => {
+      priced.push(`${runtime}:${model}`);
+      return u.tokensIn / 1000;
+    },
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.usage("id_1", 1000);
+  const task = (childThreadId: string, driver: string, runId = "run_1") =>
+    f.play("id_1", {
+      event: {
+        payload: {
+          childThreadId,
+          driver,
+          model: "child-model",
+          runId,
+          status: "running",
+          threadId: "id_1",
+        },
+        type: "subagent.updated",
+      },
+      kind: "event",
+      sequence: 4,
+    });
+  task("child", "codex");
+  task("other", "made-up-driver");
+  // A task an earlier run made is not this turn's.
+  task("stale", "codex", "run_0");
+  f.run("child", "m_child", "running");
+  f.usage("child", 1500);
+  f.run("other", "m_other", "running");
+  f.usage("other", 100);
+  f.run("stale", "m_stale", "running");
+  f.usage("stale", 9000);
+  await Bun.sleep(1);
+  expect(priced).toContain("codex:child-model");
+  expect(priced).toEqual(
+    expect.arrayContaining(["claude:unknown", "pi:unknown"])
+  );
+  expect(Math.max(...asked)).toBeCloseTo(2.6);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+  f.usage("child", 2500);
+  await Bun.sleep(1);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+  // The root waits on its task; the child's own calls past the line stop the turn (and its tasks with it).
+  for (let i = 0; i <= CALLS_PAST_STOP; i += 1) {
+    expect(dispatched(f, "thread.stop")).toHaveLength(0);
+    f.item("child", {
+      id: `tool_${i}`,
+      status: "running",
+      type: "command_execution",
+    });
+  }
+  await Bun.sleep(1);
+  expect(dispatched(f, "thread.stop")).toEqual([
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
+  ]);
+  f.run("id_1", "id_2", "cancelled");
+  const end = await r.ended;
+  expect(end.ok).toBe(false);
+  // What its tasks cost goes with the turn's usage, to be recorded once at settlement (the stale task's excluded).
+  expect(end.usage?.delegatedUsd).toBeCloseTo(2.6);
+});
+
+// Regression case: delegated-task-later-runs-free. A child woken again (a grandchild's result) runs anew; Life followed
+// only its first run, so every later run of the child cost nothing.
+// Regression case: delegated-child-unlinked-before-stop. The run's end unlinked its tasks before Life's Stop of them
+// settled, so an act a child finished during the Stop, or after a failed one, fell out of the action log.
+test("delegated-task-later-runs-free: every run of a delegated child counts, summed; its acts count under the root until its Stop settled", async () => {
+  const f = fakeT3();
+  /** Each link change, with how many Stops Life had sent then. */
+  const links: [string, string | undefined, number][] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    linkRootSession: (child, root) =>
+      links.push([child, root, dispatched(f, "thread.stop").length]),
+  });
+  const r = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.play("id_1", {
+    event: {
+      payload: {
+        childThreadId: "child",
+        driver: "codex",
+        runId: "run_1",
+        status: "running",
+        threadId: "id_1",
+      },
+      type: "subagent.updated",
+    },
+    kind: "event",
+    sequence: 4,
+  });
+  const childRunIs = (n: number, status: T3Run["status"]) =>
+    f.play("child", {
+      event: {
+        payload: {
+          activeAttemptId: `catt_${n}`,
+          id: `crun_${n}`,
+          ordinal: n,
+          startedAt: null,
+          status,
+          threadId: "child",
+          userMessageId: `cmsg_${n}`,
+        },
+        type: "run.updated",
+      },
+      kind: "event",
+      sequence: 5,
+    });
+  const childRun = (n: number, inputTokens: number) => {
+    childRunIs(n, "running");
+    f.play("child", {
+      event: {
+        payload: {
+          id: `cturn_${n}`,
+          providerThreadId: "pt_child",
+          runAttemptId: `catt_${n}`,
+          status: "completed",
+          turnTokenUsage: {
+            cachedInputTokens: 0,
+            inputTokens,
+            outputTokens: 0,
+          },
+        },
+        type: "provider-turn.updated",
+      },
+      kind: "event",
+      sequence: 6,
+    });
+    childRunIs(n, "completed");
+  };
+  childRun(1, 100);
+  childRun(2, 900);
+  f.run("id_1", "id_2", "completed");
+  // The fake prices a run at its input tokens / 1000.
+  expect((await r.ended).usage?.delegatedUsd).toBeCloseTo(1);
+  await Bun.sleep(1);
+  expect(links).toEqual([
+    ["child", "id_1", 0],
+    ["child", undefined, 1],
+  ]);
+});
+
 test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list price and crosses its spending stop", async () => {
   const f = fakeT3();
   const asked: number[] = [];
@@ -721,86 +835,74 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
 });
 
 // Regression case: t3-live-usage-per-response. T3 reports a running turn's tokens one model response at a time (Codex's
-// `tokenUsage.last`, Pi's current message); taken as the turn's whole, each response was priced alone and two of $0.32
-// never crossed a $0.50 stop.
-for (const shape of ["codex", "pi"] as const) {
-  test(`t3-live-usage-per-response (${shape}): a turn's responses add up to its spending stop; a replay, and a report with the same input and no less output (the same response grown), counted once`, async () => {
-    const f = fakeT3();
-    const prepare = f.deps.prepare;
-    f.deps.prepare = async () => ({
-      ...(await prepare()),
-      providerInstances: { codex: {}, pi: {} },
-    });
-    const usd: number[] = [];
-    let stopAt = 0;
-    const runtimes = t3RuntimesOf({
-      ...f.deps,
-      spendingStop: (conn) =>
-        REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, at) => {
-          usd.push(at);
-          return Promise.resolve(
-            at > stopAt
-              ? "Stop: this turn passed its spending limit."
-              : undefined
-          );
-        }),
-      usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
-    });
-    const [runtime, model] =
-      shape === "pi"
-        ? (["openrouter", piRouteOf().model] as const)
-        : (["codex", "gpt-6.3-astra"] as const);
-    const priced = (t: { cached: number; input: number; output: number }) =>
-      runningUsdOf(runtime, model, {
-        contextFirst: null,
-        contextLast: null,
-        tokensCached: t.cached,
-        tokensIn: t.input - t.cached,
-        tokensOut: t.output,
-      });
-    const first = { cached: 0, input: 40_000, output: 1000 };
-    const second = { cached: 30_000, input: 41_000, output: 200 };
-    // Each response alone stays under the stop; the two together pass it.
-    stopAt = Math.max(priced(first), priced(second)) * 1.2;
-    expect(priced(first) + priced(second)).toBeGreaterThan(stopAt);
-    const rt = runtimes.runtime(shape);
-    const r = await rt.talk(
-      agent({ model: shape === "pi" ? "flash" : "gpt-6.3-astra" }),
-      null,
-      "go",
-      () => undefined
-    );
-    f.run(r.ref, "id_2", "running");
-    // The first response as it streams (Pi), then its final report, then that report replayed.
-    // The stop asks one at a time: each report lands before the next.
-    for (const report of [
-      { ...first, at: "t1", output: 400 },
-      { ...first, at: "t2" },
-      { ...first, at: "t2" },
-    ]) {
-      f.live(r.ref, report);
-      await Bun.sleep(1);
-    }
-    expect(usd.at(-1)).toBeCloseTo(priced(first), 9);
-    expect(dispatched(f, "message.dispatch")).toHaveLength(0);
-    f.live(r.ref, { ...second, at: "t3" });
-    await Bun.sleep(1);
-    expect(usd.at(-1)).toBeCloseTo(priced(first) + priced(second), 9);
-    expect(dispatched(f, "message.dispatch")).toEqual([
-      expect.objectContaining({
-        text: "Stop: this turn passed its spending limit.",
+// `tokenUsage.last`, a response's report as it streams); taken as the turn's whole, each response was priced alone and two
+// of $0.32 never crossed a $0.50 stop.
+test(`t3-live-usage-per-response: a turn's responses add up to its spending stop; a replay, and a report with the same input and no less output (the same response grown), counted once`, async () => {
+  const f = fakeT3();
+  const usd: number[] = [];
+  let stopAt = 0;
+  const runtimes = t3RuntimesOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, at) => {
+        usd.push(at);
+        return Promise.resolve(
+          at > stopAt ? "Stop: this turn passed its spending limit." : undefined
+        );
       }),
-    ]);
-    // The settled count is the turn's own: it replaces the live sum.
-    f.usage(r.ref, 90_000, undefined, 30_000);
-    f.run(r.ref, "id_2", "completed");
-    expect((await r.ended).usage).toMatchObject({
-      tokensCached: 30_000,
-      tokensIn: 60_000,
-      tokensOut: 10,
-    });
+    usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
   });
-}
+  const [runtime, model] = ["codex", "gpt-6.3-astra"] as const;
+  const priced = (t: { cached: number; input: number; output: number }) =>
+    runningUsdOf(runtime, model, {
+      contextFirst: null,
+      contextLast: null,
+      tokensCached: t.cached,
+      tokensIn: t.input - t.cached,
+      tokensOut: t.output,
+    });
+  const first = { cached: 0, input: 40_000, output: 1000 };
+  const second = { cached: 30_000, input: 41_000, output: 200 };
+  // Each response alone stays under the stop; the two together pass it.
+  stopAt = Math.max(priced(first), priced(second)) * 1.2;
+  expect(priced(first) + priced(second)).toBeGreaterThan(stopAt);
+  const rt = runtimes.runtime("codex");
+  const r = await rt.talk(
+    agent({ model: "gpt-6.3-astra" }),
+    null,
+    "go",
+    () => undefined
+  );
+  f.run(r.ref, "id_2", "running");
+  // The first response as it streams, then its final report, then that report replayed.
+  // The stop asks one at a time: each report lands before the next.
+  for (const report of [
+    { ...first, at: "t1", output: 400 },
+    { ...first, at: "t2" },
+    { ...first, at: "t2" },
+  ]) {
+    f.live(r.ref, report);
+    await Bun.sleep(1);
+  }
+  expect(usd.at(-1)).toBeCloseTo(priced(first), 9);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+  f.live(r.ref, { ...second, at: "t3" });
+  await Bun.sleep(1);
+  expect(usd.at(-1)).toBeCloseTo(priced(first) + priced(second), 9);
+  expect(dispatched(f, "message.dispatch")).toEqual([
+    expect.objectContaining({
+      text: "Stop: this turn passed its spending limit.",
+    }),
+  ]);
+  // The settled count is the turn's own: it replaces the live sum.
+  f.usage(r.ref, 90_000, undefined, 30_000);
+  f.run(r.ref, "id_2", "completed");
+  expect((await r.ended).usage).toMatchObject({
+    tokensCached: 30_000,
+    tokensIn: 60_000,
+    tokensOut: 10,
+  });
+});
 
 test("spending-reports-heard-together: two responses' reports in one frame cross the stop once, its line sent once", async () => {
   const f = fakeT3();
@@ -979,20 +1081,47 @@ test("every session gets the agent tool server's bridge, by the names its tools 
   });
 });
 
-test("a read-only turn is refused before anything is dispatched, as a pre-prompt refusal: its work waits, never closed", async () => {
+test("a read-only turn runs on a thread the send guard holds to Life's tools: a full thread is never resumed by it, its own is (its reminder), and a full turn never resumes it", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const reader = agent({ isMainSession: false, power: "reads" });
-  await expect(
-    rt.talk(reader, null, "x", () => undefined)
-  ).rejects.toBeInstanceOf(PrePromptCancelled);
-  await expect(rt.start(reader, "x")).rejects.toBeInstanceOf(
-    PrePromptCancelled
+  const r = await rt.talk(reader, "id_1", "x", () => undefined);
+  expect(r.ref.startsWith(READS_THREAD)).toBe(true);
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    threadId: r.ref,
+  });
+  expect(f.instructionsSet.at(-1)).toMatchObject({
+    text: `Test rules.\n\n${readsLimitOf(["agent_service"])}`,
+    threadId: r.ref,
+  });
+  expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
+  expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
+  // A read-only turn never delegates: T3's task tools are refused on its thread like every other tool.
+  for (const tool of [
+    "mcp__t3-code__delegate_task",
+    "mcp__t3_code__task_status",
+    "mcp__t3-code__orchestrator_capabilities",
+  ]) {
+    expect(readsRefusalOf(r.ref, tool)).toContain("a read-only turn");
+  }
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+  const again = await rt.talk(reader, r.ref, "remind", () => undefined);
+  expect(again.ref).toBe(r.ref);
+  f.run(r.ref, "id_3", "completed");
+  await again.ended;
+  const full = await rt.talk(
+    agent({ isMainSession: false }),
+    r.ref,
+    "y",
+    () => undefined
   );
-  await expect(rt.send(reader, "id_1", "x")).rejects.toBeInstanceOf(
-    PrePromptCancelled
+  expect(full.ref).not.toBe(r.ref);
+  expect(full.ref.startsWith(READS_THREAD)).toBe(false);
+  expect(f.instructionsSet.at(-1)?.text).toMatch(
+    /^Test rules\.\n\nTasks you delegate/
   );
-  expect(f.calls).toEqual([]);
+  expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
 test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
@@ -1013,15 +1142,21 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
     runtimeMode: "full-access",
   });
   expect(f.instructionsSet).toMatchObject([
-    { subject: "agt_test", text: "Test rules.", threadId: r.ref },
+    {
+      subject: "agt_test",
+      text: expect.stringMatching(/^Test rules\.\n\nTasks you delegate/),
+      threadId: r.ref,
+    },
   ]);
-  expect(claimT3Tools(r.ref, "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
 
-test("Claude and Codex share one embedded T3 server; one's missing program blocks it alone", async () => {
-  const f = fakeT3({ blocked: { claude: "Claude Code is not installed" } });
+test("Claude and Codex share one embedded T3 server; an instance T3 doesn't list blocks its runtime alone, before its prompt", async () => {
+  const f = fakeT3({ unlisted: ["claudeAgent"] });
   let starts = 0;
   const set = t3RuntimesOf({
     ...f.deps,
@@ -1032,59 +1167,19 @@ test("Claude and Codex share one embedded T3 server; one's missing program block
   });
   expect(await set.runtime("codex").block()).toBeUndefined();
   expect(await set.runtime("claude").block()).toBe(
-    "Claude Code is not installed"
+    "claude isn't ready on the embedded T3 (instance claudeAgent): T3 lists no instance claudeAgent"
   );
+  expect(await set.runtime("pi").block()).toContain("(instance pi)");
   expect(starts).toBe(1);
   // A turn that reaches a blocked runtime anyway is refused before its prompt, nothing launched or armed.
   await expect(
     set.runtime("claude").talk(agent(), null, "go", () => undefined)
   ).rejects.toBeInstanceOf(PrePromptCancelled);
   expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
-});
-
-test("Pi refuses permanent keys and records the managed route's provider charge", async () => {
-  const f = fakeT3();
-  const prepare = f.deps.prepare;
-  f.deps.prepare = async () => ({
-    ...(await prepare()),
-    providerInstances: { pi: {} },
-  });
-  const rt = t3RuntimeOf(f.deps, "pi");
-  const permanent = agent({
-    agentToolConnection: { key: "permanent", url: "http://127.0.0.1:1" },
-  });
-  await expect(
-    rt.talk(permanent, "existing", "hello", () => undefined)
-  ).rejects.toThrow("managed turn");
-  expect(f.calls.some((c) => c.kind === "launch")).toBe(false);
-  const run = await rt.talk(
-    agent({ model: "flash" }),
-    null,
-    "hello",
-    () => undefined
-  );
-  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
-    modelSelection: {
-      instanceId: "pi",
-      model: "life/" + piRouteOf().model,
-      options: [{ id: "thinking", value: "medium" }],
-    },
-  });
-  // Pi takes its rules in the turn's grant: nothing goes through T3's host channel.
-  expect(f.instructionsSet).toEqual([]);
-  const home = join(EMBEDDED_T3_BASE, "pi");
-  mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, "turn-" + run.ref + ".usd"), "0.0123");
-  f.run(run.ref, "id_2", "running");
-  // 100 input, 60 of it read from cache: 40 fresh, counted once (no second subtraction at settlement).
-  f.usage(run.ref, 100, undefined, 60);
-  f.run(run.ref, "id_2", "completed");
-  expect((await run.ended).usage).toMatchObject({
-    billedUsd: 0.0123,
-    tokensCached: 60,
-    tokensIn: 40,
-    tokensOut: 10,
-  });
+  // A poll's read never asks T3 to check again; a turn asks once before it refuses.
+  expect(
+    f.calls.filter((c) => c.kind === "refresh").map((c) => c.value)
+  ).toEqual([{ instanceId: "claudeAgent" }]);
 });
 
 test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
@@ -1211,13 +1306,35 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
   expect(
     f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
   ).toBe(false);
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
-test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {
-  expect(instructionsOf({ inForce: " Voice. ", rules: " Rules. " })).toBe(
-    "Rules.\n\nVoice."
-  );
-  expect(instructionsOf({ rules: "Rules." })).toBe("Rules.");
-  expect(instructionsOf({ inForce: "  ", rules: "Rules." })).toBe("Rules.");
+test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
+  const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
+  expect(tasks).toEqual([expect.stringContaining("delegate_task")]);
+  expect(
+    instructionsOf(
+      { inForce: " Voice. ", power: "full", rules: " Rules. " },
+      []
+    )
+  ).toBe(`Rules.\n\nVoice.\n\n${tasks[0]}`);
+  expect(
+    instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
+  ).toBe(`Rules.\n\n${tasks[0]}`);
+  // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
+  expect(
+    instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])
+  ).not.toContain("delegate_task");
+});
+
+test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own default model", () => {
+  const usage = {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: 0,
+    tokensIn: 1_000_000,
+    tokensOut: 0,
+  };
+  expect(REAL_T3_RUNTIME_DEPS.usdOf("pi", "default", usage)).toBeGreaterThan(0);
+  expect(REAL_T3_RUNTIME_DEPS.defaultModel("pi")).toBe("default");
 });

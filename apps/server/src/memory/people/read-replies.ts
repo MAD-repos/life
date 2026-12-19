@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { BoundedCache } from "../../core/cached";
 import { DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { readAppended, readAppendedMatching } from "../../core/jsonl";
+import type { FileCursor } from "../../core/jsonl";
+import {
+  readAppended,
+  readAppendedMatching,
+  readLogSince,
+} from "../../core/jsonl";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { AskedRead, ReadName } from "../../records/model-analysis-result";
 import {
@@ -17,7 +22,7 @@ import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { ExchangeEntry } from "./moves";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
-// memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`replyOf`). The
+// memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`hasReplyFor`). The
 // one reader of that folder (or of a trial's); its one writer is `store-reply.ts`.
 
 /** The prompt of each read; the mentions read's moves are `MentionsMove`, `memory/people/moves.ts`, the summary's is `memory/people/conversation-summaries.ts`, the voice naming's `memory/people/voice-naming.ts`. */
@@ -176,14 +181,6 @@ export const readConfirmedArrivals = (since: string, where = READ_REPLIES) =>
     )
   ).filter((a) => a.at >= since);
 
-/** A stored exchange: its place in the line that read it, the keys of its messages, and whether the reply left it out. */
-interface Held {
-  index: number;
-  keys: string[];
-  line: ModelAnalysisResult;
-  omitted: boolean;
-}
-
 /** How many replies may leave an exchange out before it counts as read anyway: a model that always skips it is not asked forever. */
 export const OMITTED_TRIES = 3;
 
@@ -205,80 +202,97 @@ const answeredStartsOf = (reply: unknown) => {
       )
     : undefined;
 };
-type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
+/** Per read, how many replies read each exchange (the digest of its message keys); one that answered it counts as `OMITTED_TRIES`. */
+type ReplyIndex = Record<AskedRead, Map<string, number>>;
+interface KeptIndex {
+  cursors: Map<string, FileCursor>;
+  index: ReplyIndex;
+}
 const MAX_REPLY_INDEXES = 4;
-const indexes = new BoundedCache<
-  string,
-  { index: ReplyIndex; lengths: number[]; parts: ModelAnalysisResult[][] }
->(MAX_REPLY_INDEXES);
+// Weight 1 each: the live folder's index stays whatever its size, trial and test folders are bounded by count.
+const indexes = new BoundedCache<string, KeptIndex>(MAX_REPLY_INDEXES);
+const exchangeOf = (keys: readonly string[]) =>
+  digest("sha256", keys.join("\0"), 16);
 
-/**
- * The stored exchanges of each read by their first message's key, from the lines made by the read's current prompt
- * (its versioned name: a version changes only when the meaning does, so the digest is never matched on). Built once,
- * and again only when a file grew.
- */
-export function readReplyIndex(where = READ_REPLIES) {
-  const parts = readReplies(where);
-  const kept = indexes.get(where);
+function addLine(index: ReplyIndex, line: ModelAnalysisResult) {
+  const { read } = line;
   if (
-    kept?.parts.length === parts.length &&
-    kept.parts.every((p, i) => p === parts[i] && kept.lengths[i] === p.length)
+    !(isAsked(read) && isPromptFamily(line.madeBy.prompt, READS[read].prompt))
   ) {
-    return kept.index;
+    return;
   }
-  const index = Object.fromEntries(
-    (Object.keys(READS) as AskedRead[]).map((r) => [
-      r,
-      new Map<string, Held[]>(),
-    ])
-  ) as ReplyIndex;
-  for (const line of parts.flat()) {
-    const { read } = line;
-    if (
-      isAsked(read) &&
-      isPromptFamily(line.madeBy.prompt, READS[read].prompt)
-    ) {
-      const answered = answeredStartsOf(line.reply);
-      for (const [i, start] of line.starts.entries()) {
-        const keys = line.messages.slice(start, line.starts[i + 1]);
-        const first = keys[0] ?? "";
-        index[read].set(first, [
-          ...(index[read].get(first) ?? []),
-          { index: i, keys, line, omitted: !(answered?.has(start) ?? true) },
-        ]);
-      }
+  const answered = answeredStartsOf(line.reply);
+  for (const [i, start] of line.starts.entries()) {
+    const exchange = exchangeOf(line.messages.slice(start, line.starts[i + 1]));
+    index[read].set(
+      exchange,
+      (answered?.has(start) ?? true)
+        ? OMITTED_TRIES
+        : (index[read].get(exchange) ?? 0) + 1
+    );
+  }
+}
+
+/** Adds each file's new lines to `kept`; false when a file it read was replaced or is gone, so it must be built again. */
+function addNewLines(kept: KeptIndex, files: string[]) {
+  if ([...kept.cursors.keys()].some((f) => !files.includes(f))) {
+    return false;
+  }
+  for (const file of files) {
+    const before = kept.cursors.get(file);
+    const { cursor, reset, rows } = readLogSince(
+      file,
+      before,
+      ModelAnalysisResult
+    );
+    if (before && reset) {
+      return false;
+    }
+    for (const line of rows) {
+      addLine(kept.index, line);
+    }
+    if (cursor) {
+      kept.cursors.set(file, cursor);
     }
   }
-  // Explicit weight 1 keeps the live directory cached even past 64 MiB while bounding trial/test dirs to MAX_REPLY_INDEXES.
-  indexes.set(
-    where,
-    {
-      index,
-      lengths: parts.map((p) => p.length),
-      parts,
-    },
-    1
-  );
-  return index;
+  return true;
 }
 
 /**
- * What `read` stored for an exchange, by the keys of its messages: the newest line of the read's current prompt that
- * answered it with exactly the messages it has now (a line that read it before it grew or was filled does not match).
- * Decides both "pending" and "counted"; undefined when it was never read. An exchange the replies left out is pending
- * again, until `OMITTED_TRIES` replies left it out (case exchange-omitted-retried).
+ * Which exchanges each read's current prompt has read (its versioned name: a version changes only when the meaning
+ * does, so the digest is never matched on). Built once per folder, then each call costs one stat per month file and
+ * parses only appended lines, into the same index. It keeps its own cursors and no stored line: the folder outgrew
+ * the fold cache's byte budget, which rebuilt it whole on every call.
  */
-export function replyOf(
+export function readReplyIndex(where = READ_REPLIES) {
+  const files = filesOf(where);
+  const kept = indexes.get(where);
+  if (kept && addNewLines(kept, files)) {
+    return kept.index;
+  }
+  const made: KeptIndex = {
+    cursors: new Map(),
+    index: {
+      arrival_appointment: new Map(),
+      conversation_summary: new Map(),
+      day_record: new Map(),
+      mentions: new Map(),
+      voice_naming: new Map(),
+    },
+  };
+  addNewLines(made, files);
+  indexes.set(where, made, 1);
+  return made.index;
+}
+
+/**
+ * Whether `read` holds a reply for an exchange, by the keys of its messages: a line of the read's current prompt
+ * answered it with exactly the messages it has now (a line that read it before it grew or was filled does not match).
+ * Decides both "pending" and "counted". An exchange the replies left out is pending again, until `OMITTED_TRIES`
+ * replies left it out (case exchange-omitted-retried).
+ */
+export const hasReplyFor = (
   keys: string[],
   read: AskedRead,
   index = readReplyIndex()
-) {
-  const same = (index[read].get(keys[0] ?? "") ?? []).filter(
-    (h) =>
-      h.keys.length === keys.length && h.keys.every((k, i) => k === keys[i])
-  );
-  return (
-    same.findLast((h) => !h.omitted) ??
-    (same.length >= OMITTED_TRIES ? same.at(-1) : undefined)
-  );
-}
+) => (index[read].get(exchangeOf(keys)) ?? 0) >= OMITTED_TRIES;

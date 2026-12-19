@@ -28,23 +28,49 @@ export interface TurnCredentialGrant {
   readonly turnId: number;
 }
 
-// A turn ID is unique only inside the service database that claimed it.
-const grants = new WeakMap<Database, Map<number, TurnCredentialGrant>>();
+// A turn ID is unique only inside the service database that claimed it. A turn holds its own grant and the keys of the
+// threads its agent delegated to (`t3-tool-claims.ts`): each child its own random key, the turn's binding and power,
+// revoked with the turn.
+interface TurnGrants {
+  childKeys: Set<string>;
+  grant: TurnCredentialGrant;
+}
+const grants = new WeakMap<Database, Map<number, TurnGrants>>();
+
+const newKey = () =>
+  `${TURN_CREDENTIAL_PREFIX}${randomBytes(TURN_TOKEN_BYTES).toString("hex")}`;
 
 export function issueTurnCredential(
   db: Database,
   input: Omit<TurnCredentialGrant, "key" | "traceId"> & { traceId?: string }
 ): TurnCredentialGrant {
-  const turns = grants.get(db) ?? new Map<number, TurnCredentialGrant>();
-  const key = `${TURN_CREDENTIAL_PREFIX}${randomBytes(TURN_TOKEN_BYTES).toString("hex")}`;
+  const turns = grants.get(db) ?? new Map<number, TurnGrants>();
   const grant: TurnCredentialGrant = {
     ...input,
-    key,
+    key: newKey(),
     traceId: input.traceId ?? newTraceId(),
   };
-  turns.set(input.turnId, grant);
+  turns.set(input.turnId, { childKeys: new Set(), grant });
   grants.set(db, turns);
   return grant;
+}
+
+/**
+ * A new key for a thread delegated under the live turn whose own key is `turnKey`: the turn's binding (turn, agent,
+ * assignment, subject, power), a key of its own, revoked with the turn; none once that turn is revoked.
+ */
+export function issueChildTurnCredential(
+  db: Database,
+  turnKey: string
+): string | undefined {
+  for (const turn of grants.get(db)?.values() ?? []) {
+    if (same(turnKey, turn.grant.key)) {
+      const key = newKey();
+      turn.childKeys.add(key);
+      return key;
+    }
+  }
+  return undefined;
 }
 
 /** Sets turn `turnId`'s power on its live credential (its key unchanged), read once it was claimed; none once revoked. */
@@ -53,13 +79,13 @@ export const setTurnCredentialPower = (
   turnId: number,
   power: AgentPower
 ): void => {
-  const turns = grants.get(db);
-  const grant = turns?.get(turnId);
-  if (turns && grant) {
-    turns.set(turnId, { ...grant, power });
+  const turn = grants.get(db)?.get(turnId);
+  if (turn) {
+    turn.grant = { ...turn.grant, power };
   }
 };
 
+/** Revokes turn `turnId`'s credential and every key delegated under it. */
 export function revokeTurnCredential(db: Database, turnId: number): void {
   grants.get(db)?.delete(turnId);
 }
@@ -72,8 +98,8 @@ export function revokeAgentTurnCredentials(
   if (!turns) {
     return;
   }
-  for (const [id, grant] of turns) {
-    if (grant.agentId === agentId) {
+  for (const [id, turn] of turns) {
+    if (turn.grant.agentId === agentId) {
       turns.delete(id);
     }
   }
@@ -83,17 +109,20 @@ export function activeTurnCredentialOf(
   db: Database,
   turnId: number
 ): TurnCredentialGrant | undefined {
-  return grants.get(db)?.get(turnId);
+  return grants.get(db)?.get(turnId)?.grant;
 }
 
+/** The live turn grant `given` authenticates for agent `agentId`: the turn's own key or a key delegated under it. */
 export function verifyTurnCredential(
   db: Database,
   agentId: string,
   given: string
 ): TurnCredentialGrant | undefined {
-  const active = grants.get(db)?.values() ?? [];
-  for (const grant of active) {
-    if (grant.agentId === agentId && same(given, grant.key)) {
+  for (const { childKeys, grant } of grants.get(db)?.values() ?? []) {
+    if (
+      grant.agentId === agentId &&
+      (same(given, grant.key) || [...childKeys].some((k) => same(given, k)))
+    ) {
       return grant;
     }
   }

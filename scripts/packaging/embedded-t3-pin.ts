@@ -98,13 +98,18 @@ const binaryProblems = (
       : [`${what} ${h}: missing`];
   });
 
+/** The number a patch file leads with, or NaN when it is not named `NNNN-<name>.patch`. */
+const patchNumberOf = (file: string): number =>
+  Number(PATCH_FILE.exec(file)?.groups?.order ?? Number.NaN);
+
+// Patches apply in rising number order; a dropped patch leaves its number unused rather than renaming the rest.
 const patchOrderProblems = (patches: T3Patch[]): string[] =>
   patches.flatMap((p, i) => {
-    const expected = String(i + 1).padStart(4, "0");
+    const previous = i === 0 ? 0 : patchNumberOf(patches[i - 1]?.file ?? "");
     return failed([
       [
-        PATCH_FILE.exec(p.file)?.groups?.order === expected,
-        `patch ${p.file}: not named ${expected}-<name>.patch`,
+        patchNumberOf(p.file) > previous,
+        `patch ${p.file}: not named NNNN-<name>.patch above the patch before it`,
       ],
       [HEX64.test(p.sha256), `patch ${p.file}: sha256 malformed`],
       [p.purpose.trim() !== "", `patch ${p.file}: no purpose`],

@@ -67,6 +67,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/imports.test.ts": [
     "CAPS",
     "INSTANTS_AT",
+    "KNOWN_BUN_CHILDREN",
     "LONG_LINES",
     "TOTAL_LINE_CAPS",
     "UNGUARDED",

@@ -34,20 +34,9 @@ import { windowsJob } from "../../../host/windows/job-object";
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
 // or reach the network at idle, kept off by configuration (no patch). Written before every launch over whatever the file
 // holds, so no client of the server can leave one on. Citations are to `packages/contracts/src/settings.ts` at the pin
-// (`ServerSettings`) unless named. Provider instances are step 1.3's to configure; until then every default one is off.
-
-/** Every provider T3 gives a default instance (`apps/server/src/provider/builtInDrivers.ts`), each off. */
-const DEFAULT_PROVIDERS = [
-  "antigravity",
-  "claudeAgent",
-  "codex",
-  "cursor",
-  "fx",
-  "kiro",
-  "muse",
-  "opencode",
-  "pi",
-] as const;
+// (`ServerSettings`) unless named. Provider instances are T3's own (the owner's direction of 19 Dec 2026: T3 owns
+// setup, sign-in, installs, updates and the catalog): Life never writes one, and only holds off the defaults no agent
+// of Life's runs on (`UNRUN_PROVIDERS_OFF`).
 
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
@@ -70,30 +59,50 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   mcpGatewayEnabled: false,
   // No extra model calls after a turn (line 1616, on by default upstream).
   promptSuggestionsEnabled: false,
-  providerInstances: Object.fromEntries(
-    DEFAULT_PROVIDERS.map((driver) => [driver, { driver, enabled: false }])
-  ),
   // No workflow runs (line 1610).
   workflowsEnabled: false,
+  // Life's T3 patch 0006: no hook or plugin of his own Claude Code, Codex or Pi home runs in an agent's session; his
+  // instruction files, skills and MCP servers stay (the owner's rulings of 17 Dec 2026 for Codex, 18 Dec for Claude).
+  personalHooksAndPlugins: false,
 } as const;
+
+/**
+ * T3's default provider instances that run no agent of Life's (no host hooks; `apps/server/src/provider/builtInDrivers.ts`
+ * at the pin), held off so T3 never probes them: a probe of an installed CLI may reach its vendor at idle. T3's own
+ * Codex, Claude Code and Pi instances stay T3's.
+ */
+export const UNRUN_PROVIDERS_OFF = Object.fromEntries(
+  ["antigravity", "cursor", "fx", "kiro", "muse", "opencode"].map((driver) => [
+    driver,
+    { driver, enabled: false },
+  ])
+);
 
 /** What the server stored: any object; anything else is replaced whole. */
 const storedSettings = z.record(z.string(), z.unknown());
 
 /**
- * What Life runs on the server beyond keeping features off (`t3-runtime.ts` gives it): the provider instances it turns
- * on (T3's `ProviderInstanceConfig`, keyed by instance id) and the MCP servers every session gets (T3's `McpServers`).
+ * What Life runs on the server beyond keeping features off (`t3-runtime.ts` gives it): the MCP servers every session
+ * gets (T3's `McpServers`) and the send guard as T3's tool hooks (`settings.toolHooks`, Life's T3 patch 0004).
  */
 export interface T3LifeSettings {
   mcpServers: Record<string, unknown>;
-  providerInstances: Record<string, unknown>;
+  toolHooks: unknown[];
 }
 
 /**
+ * The keys a project's override never sets: Life's holds and its MCP servers (T3's `mcpServers` is project-scoped:
+ * an override could switch Life's bridges off). T3 reads `toolHooks` from the server's settings alone.
+ */
+const PROJECT_HELD_KEYS = new Set([
+  ...Object.keys(T3_SETTINGS_LIFE_HOLDS),
+  "mcpServers",
+]);
+
+/**
  * `overrides` (T3's `projectSettingsOverrides`) without any key Life holds in any project: a project's override
- * could otherwise undo a hold, like turning on an instance Life holds off (none of Life's send guard) or continuing
- * runs cut by a restart (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings,
- * `T3_OWNER_PAIRING_SCOPES`). Pure.
+ * could otherwise undo a hold, like switching Life's MCP servers off or continuing runs cut by a restart
+ * (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings, `T3_OWNER_PAIRING_SCOPES`). Pure.
  */
 const projectOverridesOf = (overrides: unknown): unknown => {
   const parsed = storedSettings.safeParse(overrides);
@@ -110,7 +119,7 @@ const projectOverridesOf = (overrides: unknown): unknown => {
         project,
         Object.fromEntries(
           Object.entries(each.data).filter(
-            ([key]) => !(key in T3_SETTINGS_LIFE_HOLDS)
+            ([key]) => !PROJECT_HELD_KEYS.has(key)
           )
         ),
       ];
@@ -118,10 +127,43 @@ const projectOverridesOf = (overrides: unknown): unknown => {
   );
 };
 
-/** `current` with every key Life holds set to Life's value (`life`'s instances over the defaults, all off) and no project's own provider instances; anything else the server stored is kept. Pure. */
+/**
+ * One-time conversion: `instances` (T3's stored `providerInstances`) without the ones Life wrote before T3 owned them:
+ * those pointing into Life's old homes under `EMBEDDED_T3_BASE`, Life's old Pi instance with Life's extension, and
+ * Life's old placeholders that kept T3's default instances off (exactly `{driver: <its id>, enabled: false}`). The
+ * owner's "hard migrations if needed" (19 Dec 2026). Delete once run on his installations. Pure.
+ */
+const isPlaceholderOf = (id: string, instance: unknown): boolean => {
+  const parsed = z
+    .strictObject({ driver: z.literal(id), enabled: z.literal(false) })
+    .safeParse(instance);
+  return parsed.success;
+};
+
+const withoutLifeInstancesOf = (
+  instances: unknown
+): Record<string, unknown> => {
+  const parsed = storedSettings.safeParse(instances);
+  if (!parsed.success) {
+    return {};
+  }
+  const base = JSON.stringify(EMBEDDED_T3_BASE).slice(1, -1);
+  return Object.fromEntries(
+    Object.entries(parsed.data).filter(([id, instance]) => {
+      const text = String(JSON.stringify(instance));
+      return !(
+        text.includes(base) ||
+        text.includes("t3-pi-extension") ||
+        isPlaceholderOf(id, instance)
+      );
+    })
+  );
+};
+
+/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own, but those it can't run held off). Pure. */
 export function t3SettingsOf(
   current: unknown,
-  life: T3LifeSettings = { mcpServers: {}, providerInstances: {} }
+  life: T3LifeSettings = { mcpServers: {}, toolHooks: [] }
 ): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
   const stored = parsed.success ? parsed.data : {};
@@ -134,12 +176,13 @@ export function t3SettingsOf(
           ),
         }
       : {}),
+    providerInstances: {
+      ...withoutLifeInstancesOf(stored.providerInstances),
+      ...UNRUN_PROVIDERS_OFF,
+    },
     ...T3_SETTINGS_LIFE_HOLDS,
     mcpServers: life.mcpServers,
-    providerInstances: {
-      ...T3_SETTINGS_LIFE_HOLDS.providerInstances,
-      ...life.providerInstances,
-    },
+    toolHooks: life.toolHooks,
   };
 }
 
@@ -183,8 +226,8 @@ export function embeddedT3FilesOf(
 export { EMBEDDED_T3_BASE };
 
 /**
- * The only variables of Life's environment the server sees; everything else (Life's keys, the Keychain's secrets the
- * app hands the helper) stays out. Providers get their own credentials when step 1.3 configures them.
+ * The only variables of Life's environment the server sees beside the agents' (`agentEnv`, `agentEnvOf`); everything
+ * else (Life's keys, the Keychain's secrets the app hands the helper) stays out. T3's instances sign in on their own.
  */
 export const T3_ENV_KEYS = [
   "LANG",
@@ -248,7 +291,9 @@ export interface T3Launch {
 
 /**
  * The launch of the server in `files` at `port` with base folder `base` (pure but for `allowlistEnv`'s read of this
- * process's environment). Every upstream feature Life keeps off by launch is here or in `T3_SETTINGS_LIFE_HOLDS`:
+ * process's environment), in `agentEnv` (`agentEnvOf`: his home and PATH, the guard's, the agents' mark), which T3's
+ * instances and tool hooks inherit; T3's own state stays in `base`. Every upstream feature Life keeps off by launch is
+ * here or in `T3_SETTINGS_LIFE_HOLDS`:
  * - `--mode desktop` with `--bootstrap-fd`: T3's launcher watch ends the server when Life is gone;
  * - `--host 127.0.0.1`, `tailscaleServeEnabled: false` and `T3CODE_LAN=false`: loopback only, no LAN or Tailnet;
  *   pairing stays on, so the owner's own T3 app can attach with a one-use code of `T3_OWNER_PAIRING_SCOPES` (T3's full-access
@@ -260,6 +305,7 @@ export interface T3Launch {
  */
 export function t3LaunchOf(
   input: {
+    agentEnv?: Partial<Record<string, string>>;
     base: string;
     files: EmbeddedT3Files;
     now: number;
@@ -269,7 +315,7 @@ export function t3LaunchOf(
   windows = WINDOWS
 ): T3Launch {
   const path = windows ? win32 : posix;
-  const { base, files, port, secrets } = input;
+  const { agentEnv = {}, base, files, port, secrets } = input;
   const home = path.join(base, "home");
   const system = process.env.SystemRoot ?? "C:\\Windows";
   return {
@@ -304,8 +350,9 @@ export function t3LaunchOf(
     })}\n`,
     cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
+      ...agentEnv,
       DO_NOT_TRACK: "1",
-      HOME: home,
+      HOME: agentEnv.HOME ?? home,
       PATH: windows
         ? [
             path.join(files.dir, "bin"),
@@ -313,18 +360,20 @@ export function t3LaunchOf(
             path.join(system, "System32"),
             path.join(system, "System32", "WindowsPowerShell", "v1.0"),
             system,
+            ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
           ].join(";")
-        : "/usr/bin:/bin:/usr/sbin:/sbin",
+        : (agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin"),
       ...(windows
         ? {
-            APPDATA: path.join(home, "AppData", "Roaming"),
+            APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),
             COMSPEC: path.join(system, "System32", "cmd.exe"),
-            LOCALAPPDATA: path.join(home, "AppData", "Local"),
+            LOCALAPPDATA:
+              agentEnv.LOCALAPPDATA ?? path.join(home, "AppData", "Local"),
             PATHEXT: ".COM;.EXE;.BAT;.CMD",
             SystemRoot: system,
             TEMP: path.join(base, "tmp"),
             TMP: path.join(base, "tmp"),
-            USERPROFILE: home,
+            USERPROFILE: agentEnv.USERPROFILE ?? home,
             WINDIR: system,
           }
         : {}),
@@ -398,8 +447,10 @@ export async function startT3Server(
     base?: string;
     files?: EmbeddedT3Files;
     port?: number;
+    /** What T3 and its instances run with beyond the launch (`agentEnvOf`); none: T3's own home and a bare PATH. */
+    env?: Record<string, string>;
     readyTimeoutMs?: number;
-    /** Life's provider instances and MCP servers (`T3LifeSettings`): none, every provider stays off. */
+    /** Life's MCP servers and tool hooks (`T3LifeSettings`): none, no tool server and no hook. */
     settings?: T3LifeSettings;
     stopGraceMs?: number;
   } = {}
@@ -437,7 +488,14 @@ export async function startT3Server(
     }
     writeT3Settings(join(base, "userdata", "settings.json"), o.settings);
     secrets = newT3LaunchSecrets();
-    launch = t3LaunchOf({ base, files, now: deps.now(), port, secrets });
+    launch = t3LaunchOf({
+      agentEnv: o.env,
+      base,
+      files,
+      now: deps.now(),
+      port,
+      secrets,
+    });
     child = deps.spawn(launch, join(base, "server.log"));
   } catch (e) {
     release();

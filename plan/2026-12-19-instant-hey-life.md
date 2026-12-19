@@ -1,0 +1,100 @@
+# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [DRAFTING]
+
+Created: 2026-12-19
+Updated: 2026-12-19
+Branch: none yet
+Thread: T3 Runtime Integration for Life
+PRs: none yet
+
+Step 1 of three. It starts after [Hey Life reliable](2026-12-19-hey-life-reliable.md): a fast path on a chain
+that drops asks only fails faster.
+
+## Goal
+
+The owner's words of 19 Dec 2026: a near-instant "hey Life" trigger; "2 seconds is definitely fine"; its words go
+through "an urgent pipeline like it is right now for the dictation", to Microsoft MAI on OpenRouter "if need be",
+"so that everything comes back even faster". His limits: no crushed memory or CPU, no battery cost he notices, and
+the phone app must keep never being killed by iOS.
+
+Observable success:
+
+- He hears back within 2 s of saying "hey Life" that Life is listening.
+- The ask is registered within 5 s of the end of his request, median, on a locked phone.
+- A day of normal wear shows no iOS kill, no recording gap and no battery change he would notice.
+
+## Where the time goes today
+
+One timed ask: the last audio reached the phone 1.75 s after speech ended, registration took 39 s, the answer push
+74 s. The waits are the voice server's 30 s of quiet (`RECORDING_ENDS_ON_SILENCE_AFTER`), the watcher's own
+(`host/watcher/hearing-queue.ts`), and up to 40 s for the speaker's name (`NAMING_MS`).
+The research of 16 Dec 2026 is in `docs/voice/research/hey-life.md`.
+
+## Approach
+
+**Hear the wake on the phone, in audio it already has.** The phone receives the Pendant's 16 kHz pages about 1 s
+behind his voice. A bounded observer runs a keyword detector on each new page after it is stored. No extra
+microphone, no always-on audio session. Detection work is dropped before it can delay storage or the ACK.
+
+**No training on his voice.** First candidate: sherpa-onnx keyword spotting, which takes the phrase as text.
+Enrollment only if a measured failure calls for it.
+
+**A wake mark, then the voice server's own cut.** The phone posts one wake mark when it hears the phrase, as it
+posts a press today. The voice server closes a marked block on a short pause, by its own signal, instead of 30 s
+of quiet. The phone times nothing, and Life adds no timing rule ("Hearing a conversation"). One intake, one ask for
+a wake the transcript also finds (dedup by ref).
+
+**The transcript confirms the wake.** The clip must hold the wake pattern or nothing happens. A false candidate
+costs one wasted urgent transcription, never an ask.
+
+**An urgent lane for those words.** The cut clip is transcribed ahead of background voice work, as composer
+dictation is today. It follows the transcriber he already chose for the Pendant. MAI is the fallback his words
+allow, under the decision below.
+
+**The Mac stays in the path.** The main session, memory and the speaker check live there. What goes is the waiting.
+
+**A wake mark carries no authority.** The detector knows the phrase, not the speaker. The voice server's speaker
+check runs on the clip before Life acts, under the unsure-voice rule of step 0.
+
+## Milestones
+
+- [ ] Offline replay · I01. Run the detector on the Mac over a copy of stored Pendant audio. Count wakes the
+  transcript confirms that it misses, and false candidates per hour. Report hours and counts. No phone work.
+- [ ] Gate one · I02. Set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
+  recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
+  Below the bar, try the next candidate in the research table or stop.
+- [ ] Shadow on the phone · I03. The detector runs on live pages and only logs: candidates, CPU per page, memory,
+  thermal state, recording gaps. No ask, no notification. One week, Low Power Mode included.
+- [ ] Gate two · I04. Go on only with no iOS kill, no recording gap and no battery change beyond noise against the
+  week before.
+- [ ] Wake mark · I05. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
+  taken through the existing intake. The chain test of step 0 gains this case.
+- [ ] Urgent transcription · I06. The clip jumps the voice server's queue. Measure registration time on a locked
+  phone, ten harmless asks.
+- [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false
+  candidates stayed rare in I03: a false buzz is worse than none.
+- [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`, `SECURITY.md`,
+  `apps/voice-server/openapi.json`.
+
+## Decisions
+
+- **Measure before shipping anything to the phone** (19 Dec 2026): his app has never been killed by iOS. The
+  replay costs the phone nothing, and shadow mode proves the cost before any ask depends on it.
+- **Reuse the press path's plumbing** (mark, proof flush, intake), not a second intake.
+- **Open, the owner's: MAI for the urgent clip.** He said "if need be". Proposed: local first, measured in I06.
+  If the local lane misses 5 s, or the Mac is busy, the clip goes to MAI through the voice server with zero
+  retention, as remote dictation does. That widens today's grant, which is dictation only by its own wording
+  (`SECURITY.md`), and a clip can hold a bystander's voice. It needs his plain yes and its `SECURITY.md` line in
+  the same PR.
+- **Not chosen: MAI straight from the phone.** It puts the OpenRouter key on the phone and saves a few
+  milliseconds. The ask reaches the Mac anyway.
+
+## Unverified
+
+- The detector's package size, CPU and memory on his phone. Model rights, apart from the code's license.
+- Whether a local notification can be replaced by the server's receipt (I07).
+- How short a pause the voice server can cut on without clipping a slow request (`docs/voice/research/pendant-vad.md`).
+- Android and the Omi: not in this plan. The Windows host is untouched: the change is the phone and the voice server.
+
+## Next safe action
+
+I01, once step 0's chain test exists and the Mac is not under heavy load.

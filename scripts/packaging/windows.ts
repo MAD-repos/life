@@ -18,7 +18,7 @@ import {
   MIN_GIT_WINDOWS,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
-import { resticBinaryPath } from "@life/server/src/core/platform";
+import { resticBinaryPath, WINDOWS } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import {
   DEFAULT_VERSION,
@@ -96,11 +96,17 @@ export function vpkArgs({
 /** The zips' downloads, kept between builds. */
 const CACHE = join(OUT, "downloads");
 
-/** `pin`'s zip, checked against its sha256, unpacked into `dest` (`tar`, which reads zip on the Mac, Linux and Windows). */
+/** The tar that reads zip: Windows' own (bsdtar) by full path, since Git's GNU tar on a runner's PATH reads `D:\…` as a
+ * remote host; the system's elsewhere. */
+const TAR = WINDOWS
+  ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+  : "tar";
+
+/** `pin`'s zip, checked against its sha256, unpacked into `dest` (`TAR`, which reads zip on the Mac, Linux and Windows). */
 async function unzip(pin: Pin, dest: string) {
   await mkdir(dest, { recursive: true });
   const zip = await cachedDownload(pin, CACHE);
-  await execOk(["tar", "-xf", zip, "-C", dest], { timeout: 300_000 });
+  await execOk([TAR, "-xf", zip, "-C", dest], { timeout: 300_000 });
 }
 
 /** restic's zip unpacks `restic_0.19.1_windows_amd64.exe`, but `tools\bin` is on the PATH and the code runs `restic`. */
@@ -229,7 +235,7 @@ async function build(version: string) {
   if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
     await stageLocalSpeech(APP);
     const uv = await cachedDownload(UV_WINDOWS, CACHE);
-    await execOk(["tar", "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
+    await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   }
   await buildServer(APP, "bun-windows-x64");
 

@@ -1,0 +1,267 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../core/agent-acts";
+import { exec } from "../../core/proc";
+import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
+import { guardToolHooksOf } from "./send-guard-env";
+import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
+
+// The send guard's hook as T3's tool hooks run it (Life's T3 patch 0004): one neutral call on stdin, whatever the driver
+// (Codex's shell as `Bash`, Pi's lowercase tools, MCP tools as `mcp__<server>__<tool>`), its argv from
+// `guardToolHooksOf`. Before a call: exit 2 with the refusal on stderr, 0 to let it run. After it: never fails, records
+// the act under T3's thread, and gives an outside result the notice. Made-up calls and addresses.
+
+const dir = mkdtempSync(join(tmpdir(), "life-guard-hook-"));
+afterAll(() => rmSync(dir, { force: true, recursive: true }));
+const acts = join(dir, "agent-acts.jsonl");
+const argv = guardToolHooksOf(join(import.meta.dir, "send-guard-hook.ts"))[0]
+  ?.argv ?? ["false"];
+
+interface Call {
+  event?: "preToolUse" | "postToolUse";
+  input: unknown;
+  isSubagent?: boolean;
+  kind: string;
+  threadId?: string;
+  toolName: string;
+}
+
+const run = (call: Call | string, env: Record<string, string> = {}) =>
+  exec(argv, {
+    env: {
+      [AGENT_ACTS_ENV]: acts,
+      BUN_BE_BUN: "1",
+      PATH: process.env.PATH ?? "",
+      [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: ["owner@example.com"] }),
+      ...env,
+    },
+    stdin:
+      typeof call === "string"
+        ? call
+        : JSON.stringify({
+            event: "preToolUse",
+            isSubagent: false,
+            threadId: "thread-1",
+            ...call,
+          }),
+  });
+
+const shell = (toolName: string, input: unknown): Call => ({
+  input,
+  kind: "shell",
+  toolName,
+});
+
+test("Codex's shell, as Bash with a string or an argv command: a send refused with its reason, a read let through", async () => {
+  const send = await run(
+    shell("Bash", { command: "gog gmail send --to someone@example.com" })
+  );
+  expect([send.code, send.stderr]).toEqual([
+    2,
+    expect.stringContaining("a send command"),
+  ]);
+  const argvSend = await run(
+    shell("Bash", { command: ["bash", "-lc", "imsg send --to +15550100 hi"] })
+  );
+  expect(argvSend.code).toBe(2);
+  expect((await run(shell("Bash", { command: "ls" }))).code).toBe(0);
+});
+
+test("Pi's lowercase bash, write and edit are guarded like Claude's", async () => {
+  const send = await run(
+    shell("bash", { command: "gog gmail send --to someone@example.com" })
+  );
+  expect(send.code).toBe(2);
+  // A file tool's content is never read as a send: a draft mentioning a messaging site is fine.
+  for (const toolName of ["write", "edit"]) {
+    expect(
+      (
+        await run({
+          input: { content: "see web.whatsapp.com", path: "/w/draft.md" },
+          kind: "file-change",
+          toolName,
+        })
+      ).code
+    ).toBe(0);
+  }
+});
+
+test("a write through his Life connector on any server but the agent tool server is refused", async () => {
+  const write = await run({
+    input: { item: "x" },
+    kind: "mcp",
+    toolName: "mcp__life__change_todo_item",
+  });
+  expect([write.code, write.stderr]).toEqual([
+    2,
+    expect.stringContaining("his connector's writes"),
+  ]);
+  const read = await run({
+    input: {},
+    kind: "mcp",
+    toolName: "mcp__life__read_day",
+  });
+  expect(read.code).toBe(0);
+});
+
+test("a subagent's call to the agent tool server is refused; the agent's own is not", async () => {
+  const finish = {
+    input: {},
+    kind: "mcp",
+    toolName: "mcp__agent_service__finish_assignment",
+  };
+  const helper = await run({ ...finish, isSubagent: true });
+  expect([helper.code, helper.stderr]).toEqual([
+    2,
+    expect.stringContaining("a helper through the agent tool server"),
+  ]);
+  expect((await run(finish)).code).toBe(0);
+});
+
+test("after a call: a shell's and an outside MCP server's result get the notice, the agent tool server's none; the act is kept under T3's thread", async () => {
+  rmSync(acts, { force: true });
+  const after = (call: Call) => run({ ...call, event: "postToolUse" });
+  const notice = { additionalContext: OUTSIDE_NOTICE };
+  const ran = await after({
+    ...shell("Bash", { command: "rm a.txt" }),
+    threadId: "thread-7",
+  });
+  expect([ran.code, JSON.parse(ran.stdout)]).toEqual([0, notice]);
+  const outside = await after({
+    input: {},
+    kind: "mcp",
+    threadId: "thread-7",
+    toolName: "mcp__made_up__create_issue",
+  });
+  expect(JSON.parse(outside.stdout)).toEqual(notice);
+  // A delegated task's result says what Life does at the turn's end, where T3's own words may say to end it.
+  const task = await after({
+    input: {},
+    kind: "mcp",
+    threadId: "thread-7",
+    toolName: "mcp__t3-code__delegate_task",
+  });
+  expect(JSON.parse(task.stdout)).toEqual({
+    additionalContext: `${OUTSIDE_NOTICE}\n\n${DELEGATED_NOTICE}`,
+  });
+  // Regression case: task-status-next-unanswered. T3's `next` on a task's status says to end the turn too.
+  const status = await after({
+    input: { taskId: "t1" },
+    kind: "mcp",
+    threadId: "thread-7",
+    toolName: "mcp__t3_code__task_status",
+  });
+  expect(JSON.parse(status.stdout)).toEqual({
+    additionalContext: `${OUTSIDE_NOTICE}\n\n${DELEGATED_NOTICE}`,
+  });
+  const own = await after({
+    input: {},
+    kind: "mcp",
+    toolName: "mcp__agent_service__finish_assignment",
+  });
+  expect([own.code, own.stdout]).toEqual([0, ""]);
+  // Asked only, never ran: no act.
+  await run(shell("Bash", { command: "rm never.txt" }));
+  expect(
+    readFileSync(acts, "utf8")
+      .trim()
+      .split("\n")
+      .map((l): { session: string; target: string; tool: string } =>
+        JSON.parse(l)
+      )
+      .map((a) => [a.session, a.tool, a.target])
+  ).toEqual([
+    ["thread-7", "Bash", "rm"],
+    ["thread-7", "mcp__made_up__create_issue", ""],
+    ["thread-7", "mcp__t3-code__delegate_task", ""],
+    ["thread-7", "mcp__t3_code__task_status", ""],
+  ]);
+});
+
+// Regression case: delegated-child-acts-lost. A delegated task's thread is no turn's session, so its acts were kept
+// under it and the action log, which finds an act's turn by its session, dropped them.
+test("delegated-child-acts-lost: a child's act is kept under its root turn's session, the one the action log finds", async () => {
+  rmSync(acts, { force: true });
+  const roots = join(dir, "root-sessions.json");
+  writeFileSync(roots, JSON.stringify({ "thread-child": "thread-root" }));
+  for (const threadId of ["thread-child", "thread-unlinked"]) {
+    await run(
+      {
+        ...shell("Bash", { command: "rm a.txt" }),
+        event: "postToolUse",
+        threadId,
+      },
+      { [ROOT_SESSIONS_ENV]: roots }
+    );
+  }
+  expect(
+    readFileSync(acts, "utf8")
+      .trim()
+      .split("\n")
+      .map((l): string => JSON.parse(l).session)
+  ).toEqual(["thread-root", "thread-unlinked"]);
+});
+
+test("fails closed: malformed stdin, a call missing its thread, or missing facts refuse; after a call nothing fails it", async () => {
+  expect((await run("not json")).code).toBe(2);
+  expect(
+    (
+      await run(
+        JSON.stringify({
+          event: "preToolUse",
+          input: {},
+          isSubagent: false,
+          kind: "shell",
+          toolName: "Bash",
+        })
+      )
+    ).code
+  ).toBe(2);
+  expect(
+    (await run(shell("Bash", { command: "ls" }), { [SEND_FACTS_ENV]: "" })).code
+  ).toBe(2);
+  expect(
+    (
+      await run({
+        event: "postToolUse",
+        input: null,
+        kind: "other",
+        toolName: "Weird",
+      })
+    ).code
+  ).toBe(0);
+});
+
+test("on a read-only turn's thread, every call but Life's two tool servers' and the provider's schema lookup is refused; the same calls run on any other thread", async () => {
+  const reads = `${READS_THREAD}t1`;
+  for (const call of [
+    { input: { file_path: "/etc/hosts" }, kind: "file-read", toolName: "Read" },
+    shell("Bash", { command: "ls" }),
+    { input: { path: "x" }, kind: "file-change", toolName: "write" },
+    {
+      input: { task: "x" },
+      kind: "mcp",
+      toolName: "mcp__t3-code__delegate_task",
+    },
+    { input: {}, kind: "mcp", toolName: "mcp__probe__read_thing" },
+  ]) {
+    const refused = await run({ ...call, threadId: reads });
+    expect([call.toolName, refused.code]).toEqual([call.toolName, 2]);
+    expect(refused.stderr).toContain("(a read-only turn)");
+  }
+  for (const toolName of [
+    "ToolSearch",
+    "tool_search",
+    "mcp__life_connector__search",
+    "mcp__agent_service__finish_assignment",
+  ]) {
+    expect(
+      (await run({ input: {}, kind: "mcp", threadId: reads, toolName })).code
+    ).toBe(0);
+  }
+  expect(
+    (await run({ ...shell("Bash", { command: "ls" }), threadId: "t1" })).code
+  ).toBe(0);
+});

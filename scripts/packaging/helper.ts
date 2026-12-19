@@ -40,7 +40,6 @@ export const COMPILE_FLAGS = [
 export const BUNDLES = [
   "agent-service/runtimes/send-guard-hook",
   "agent-service/runtimes/t3/t3-tool-shim",
-  "agent-service/runtimes/t3/t3-pi-extension",
 ];
 
 /**

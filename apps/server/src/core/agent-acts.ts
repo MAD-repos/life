@@ -1,23 +1,78 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { clock } from "./clock";
 
 // Agents' acts (`AGENT_ACTS`, `core/paths.ts`): what an agent of his did on his Mac beyond reading, one short line per
 // call: a shell's programs, the files it wrote, an outside tool it called. Never a command's arguments, a file's contents
-// or a tool's input. Written beside the send guard on each runtime, which sees every call (`agentActOf`,
-// `agent-service/runtimes/send-guard.ts`): the guard's hook run again on `PostToolUse`, once the call ran;
+// or a tool's input. Written beside the send guard, which sees every call (`agentActOf`,
+// `agent-service/runtimes/send-guard.ts`): the guard's hook run again after the call (T3's `postToolUse`), once it ran;
 // read by the action log, which finds the call's assignment by its session and instant. This file stays off
 // `core/paths.ts` and `core/files.ts`, so the hook's bundle stays small: the file is named by the caller or `AGENT_ACTS_ENV`.
 
 /** The environment variable naming the acts' file to the guard outside the agent service's process (the send guard's hook). */
 export const AGENT_ACTS_ENV = "LIFE_AGENT_ACTS";
 
+/**
+ * The environment variable naming the file of delegated tasks' threads and the turn session each counts under
+ * (`{<child thread>: <root session>}`), kept by the runtime while it follows them (`linkRootSession`): T3's hook names
+ * only the thread a call ran in, so a child's act goes to its root turn's session, the one the action log joins on.
+ */
+export const ROOT_SESSIONS_ENV = "LIFE_ROOT_SESSIONS";
+
+const rootSessionsIn = (file: string): Record<string, string> => {
+  try {
+    return z
+      .record(z.string(), z.string())
+      .parse(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return {};
+  }
+};
+
+/** The session an act in `session` counts under: its root turn's when it is a followed child's thread, else its own. Never throws. */
+export const rootSessionOf = (
+  session: string,
+  file = process.env[ROOT_SESSIONS_ENV]
+) => (file ? (rootSessionsIn(file)[session] ?? session) : session);
+
+/** Forgets every pair in `file`. Never throws. */
+export function clearRootSessions(file: string) {
+  rmSync(file, { force: true });
+}
+
+/**
+ * Links thread `child` to root session `root` in `file`, or unlinks it (no `root`). One process writes it, whole.
+ * Never throws: a lost link loses only the child's acts' attribution.
+ */
+export function linkRootSession(file: string, child: string, root?: string) {
+  const sessions = rootSessionsIn(file);
+  if (root === undefined) {
+    delete sessions[child];
+  } else {
+    sessions[child] = root;
+  }
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(sessions));
+    renameSync(`${file}.tmp`, file);
+  } catch {
+    // best effort
+  }
+}
+
 export const AgentAct = z
   .object({
     at: z.iso.datetime({ offset: true }),
     schemaVersion: z.literal(1),
-    /** The runtime's session the call ran in, by the runtime's own id (its hook's `session_id`); the action log reads it back through `native_session`. */
+    /** The session the call ran in: T3's thread (its tool hook's `threadId`), the turn's own session ref. */
     session: z.string().min(1),
     /** What it acted on: the programs a shell ran, the files written; none for an outside tool. */
     target: z.string(),

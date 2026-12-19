@@ -106,6 +106,10 @@ interface Following {
 }
 
 export interface T3Client {
+  /** Current server configuration, including its live instance catalog. */
+  config: () => Promise<unknown>;
+  /** Has T3 check instance `instanceId` again now (`server.refreshProviders`), as T3's own app does. */
+  refreshProvider: (instanceId: string) => Promise<unknown>;
   /** Closes the socket for good: calls in flight fail, followed threads stop. */
   close: () => void;
   /** Creates project `projectId` on folder `workspaceRoot`; an existing one is kept. */
@@ -371,6 +375,9 @@ export function t3ClientOf(
   };
 
   return {
+    config: () => call("server.getConfig", {}),
+    refreshProvider: (instanceId) =>
+      call("server.refreshProviders", { instanceId }),
     close() {
       isClosed = true;
       following.clear();

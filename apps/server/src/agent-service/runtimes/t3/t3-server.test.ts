@@ -14,6 +14,7 @@ import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
   containWindowsT3,
+  EMBEDDED_T3_BASE,
   embeddedT3FilesOf,
   isReadinessProof,
   readinessProofOf,
@@ -23,6 +24,7 @@ import {
   T3ServerRefused,
   t3LaunchOf,
   t3SettingsOf,
+  UNRUN_PROVIDERS_OFF,
 } from "./t3-server";
 
 const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
@@ -191,6 +193,45 @@ describe("the launch", () => {
       expect(launch.bootstrap).toContain(secret);
     }
     expect(launch.bootstrap.split("\n")).toHaveLength(2);
+  });
+
+  test("the agents' environment reaches T3 and its instances: his home and PATH, the guard's, the agents' mark; T3's own temp folder kept", () => {
+    const agentEnv = {
+      BUN_BE_BUN: "1",
+      HOME: "/Users/someone",
+      LIFE_AGENT_SERVICE_AGENT: "1",
+      LIFE_SEND_FACTS: "{}",
+      PATH: "/opt/someone/bin:/usr/bin",
+      TMPDIR: "/private/tmp/someone",
+    };
+    const launch = t3LaunchOf(
+      { agentEnv, base: "/state/t3", files, now: 0, port: 46_204, secrets },
+      false
+    );
+    expect(launch.env).toMatchObject({
+      ...agentEnv,
+      T3CODE_LAN: "false",
+      T3CODE_TELEMETRY_ENABLED: "false",
+      TMPDIR: "/state/t3/tmp",
+    });
+    const win = t3LaunchOf(
+      {
+        agentEnv: {
+          PATH: "C:\\Users\\someone\\bin",
+          USERPROFILE: "C:\\Users\\someone",
+        },
+        base: "C:\\Life data\\t3",
+        files: embeddedT3FilesOf("C:\\Life app\\t3", true),
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    // The bundled node and git first, then his own PATH.
+    expect(win.env.PATH?.split(";").at(0)).toBe("C:\\Life app\\t3\\bin");
+    expect(win.env.PATH?.split(";").at(-1)).toBe("C:\\Users\\someone\\bin");
+    expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });
 
   test("the bootstrap token and readiness proof match T3's derivation", () => {
@@ -420,51 +461,96 @@ describe("the settings Life holds", () => {
       ...T3_SETTINGS_LIFE_HOLDS,
       keybindings: { x: 1 },
       mcpServers: {},
+      providerInstances: UNRUN_PROVIDERS_OFF,
+      toolHooks: [],
     });
     for (const junk of [null, [], "text", 3]) {
       expect(t3SettingsOf(junk)).toEqual({
         ...T3_SETTINGS_LIFE_HOLDS,
         mcpServers: {},
+        providerInstances: UNRUN_PROVIDERS_OFF,
+        toolHooks: [],
       });
     }
   });
 
-  test("no project's own override undoes a setting Life holds (an instance turned on, cut runs continued); its other project settings stay", () => {
+  test("no project's own override undoes a setting Life holds (cut runs continued, Life's MCP servers off); its other project settings stay", () => {
     const s = t3SettingsOf({
       projectSettingsOverrides: {
         "proj-a": {
           continueThreadsAfterServerUpdate: true,
-          providerInstances: { opencode: { enabled: true } },
           scripts: [{ name: "x" }],
         },
-        "proj-b": { mcpServers: { agent_service: { enabled: false } } },
+        "proj-b": {
+          defaultAutoPull: true,
+          mcpServers: { agent_service: { enabled: false } },
+        },
       },
     });
     expect(s.projectSettingsOverrides).toEqual({
       "proj-a": { scripts: [{ name: "x" }] },
-      "proj-b": { mcpServers: { agent_service: { enabled: false } } },
+      "proj-b": { defaultAutoPull: true },
     });
   });
 
-  test("Life's provider instances and MCP servers replace the stored ones; the other providers stay off", () => {
+  test("Life's MCP servers and tool hooks replace the stored ones; T3's own provider instances are kept", () => {
     const life = {
       mcpServers: { agent_service: { enabled: true } },
-      providerInstances: { codex: { driver: "codex", enabled: true } },
+      toolHooks: [{ argv: ["bun", "guard.ts"], event: "preToolUse" }],
     };
-    const s = t3SettingsOf({ mcpServers: { stale: {} } }, life);
+    const own = { codex: { driver: "codex", enabled: true } };
+    const s = t3SettingsOf(
+      { mcpServers: { stale: {} }, providerInstances: own, toolHooks: [] },
+      life
+    );
     expect(s.mcpServers).toEqual(life.mcpServers);
-    expect(s.providerInstances).toEqual({
-      ...T3_SETTINGS_LIFE_HOLDS.providerInstances,
-      codex: { driver: "codex", enabled: true },
-    });
+    expect(s.toolHooks).toEqual(life.toolHooks);
+    expect(s.providerInstances).toEqual({ ...own, ...UNRUN_PROVIDERS_OFF });
   });
 
-  test("every default provider instance is off, and each feature that acts or reaches out without a turn", () => {
-    expect(
-      Object.values(T3_SETTINGS_LIFE_HOLDS.providerInstances).every(
-        (p) => p.enabled === false
-      )
-    ).toBe(true);
+  test("T3's default instances that run no agent of Life's are held off, so never probed; T3's own Codex, Claude Code and Pi are not", () => {
+    const s = t3SettingsOf({
+      providerInstances: { cursor: { driver: "cursor", enabled: true } },
+    });
+    expect(s.providerInstances).toEqual(UNRUN_PROVIDERS_OFF);
+    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("codex");
+    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("claudeAgent");
+    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("pi");
+  });
+
+  test("one-time conversion: the instances Life wrote into its old homes, its old Pi and its placeholders are dropped; the owner's are kept", () => {
+    const own = {
+      claudeAgent: {
+        config: { homePath: "/Users/someone/.claude" },
+        driver: "claudeAgent",
+      },
+      claudeWork: { driver: "claudeAgent", enabled: false, label: "his own" },
+    };
+    const s = t3SettingsOf({
+      providerInstances: {
+        ...own,
+        claudeLife: {
+          config: {
+            launchArgs: `--settings ${join(EMBEDDED_T3_BASE, "claude", "settings.json")}`,
+          },
+          driver: "claudeAgent",
+        },
+        codex: {
+          config: { homePath: join(EMBEDDED_T3_BASE, "codex") },
+          driver: "codex",
+        },
+        kiro: { driver: "kiro", enabled: false },
+        opencode: { enabled: false, driver: "opencode" },
+        pi: {
+          config: { launchArgs: '--extension "/x/t3-pi-extension.js"' },
+          driver: "pi",
+        },
+      },
+    });
+    expect(s.providerInstances).toEqual({ ...own, ...UNRUN_PROVIDERS_OFF });
+  });
+
+  test("each feature that acts or reaches out without a turn is off", () => {
     expect(T3_SETTINGS_LIFE_HOLDS).toMatchObject({
       autoResumeLimitedThreads: false,
       autoUpdateProviders: false,

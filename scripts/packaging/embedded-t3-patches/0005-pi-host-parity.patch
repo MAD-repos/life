@@ -1,0 +1,557 @@
+diff --git a/packages/provider-pi/src/server/adapter.test.ts b/packages/provider-pi/src/server/adapter.test.ts
+index ea4e6751..dec0f737 100644
+--- a/packages/provider-pi/src/server/adapter.test.ts
++++ b/packages/provider-pi/src/server/adapter.test.ts
+@@ -72,6 +72,7 @@ import {
+   PI_T3_COMPACTION_POINT_COMMAND,
+   PI_T3_COMPACTION_POINT_STATUS,
+   PI_T3_PREPARED_COMPACTION_COMMAND,
++  PI_T3_HOST_INSTRUCTIONS_COMMAND,
+   PI_T3_SERVICE_TIER_COMMAND,
+ } from "./mcpExtensionSource.ts";
+ import { makePiRpcConnection } from "./rpc.ts";
+@@ -1154,6 +1155,38 @@ describe("PiAdapter", () => {
+     }),
+   );
+ 
++  piTest(
++    "sets the thread's host instructions before every turn, and clears them once",
++    Effect.gen(function* () {
++      const { fake, thread } = yield* openPi();
++      const runTurn = Effect.fn("PiTest.hostInstructionsTurn")(function* (
++        text: string,
++        hostInstructions?: { revision: number; text: string },
++      ) {
++        const turn = yield* thread.startTurn(text, {
++          ...(hostInstructions === undefined ? {} : { hostInstructions }),
++        });
++        while (String((yield* fake.takeRequest("prompt"))["message"]).startsWith("/")) {}
++        yield* fake.emitTurnEnd();
++        yield* turn.awaitTerminal();
++      });
++
++      const rules = "You are the travel agent.\nNever book.";
++      yield* runTurn("First", { revision: 1, text: rules });
++      yield* runTurn("Second", { revision: 1, text: rules });
++      yield* runTurn("Cleared");
++      yield* runTurn("Still clear");
++
++      const cmd = `/${PI_T3_HOST_INSTRUCTIONS_COMMAND}`;
++      assert.deepEqual(
++        fake
++          .allRequests()
++          .flatMap((r) => (String(r["message"]).startsWith(cmd) ? [r["message"]] : [])),
++        [`${cmd} ${rules}`, `${cmd} ${rules}`, cmd],
++      );
++    }),
++  );
++
+   piTest(
+     "tracks the session file a user extension switches to during a turn",
+     Effect.gen(function* () {
+diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
+index cc0c2e6e..c1306dfc 100644
+--- a/packages/provider-pi/src/server/adapter.ts
++++ b/packages/provider-pi/src/server/adapter.ts
+@@ -95,6 +95,7 @@ import {
+   PI_T3_COMPACTION_POINT_COMMAND,
+   PI_T3_COMPACTION_POINT_STATUS,
+   PI_T3_PREPARED_COMPACTION_COMMAND,
++  PI_T3_HOST_INSTRUCTIONS_COMMAND,
+   PI_T3_SERVICE_TIER_COMMAND,
+ } from "./mcpExtensionSource.ts";
+ import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
+@@ -679,6 +680,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+       // Pi reloads extensions (resetting the tier) on paths the adapter cannot see, so a chosen tier
+       // is resent every turn; Standard sends a clear only when an earlier tier may still be set.
+       let serviceTierMayBeSet = false;
++      // Host instructions live in the extension, which a reload resets: resent every turn while set.
++      let hostInstructionsMayBeSet = false;
+       let appliedSessionName: string | null = null;
+       const outOfTurnExtensionErrors: Array<PiRpcRecord> = [];
+       let lastKnownLeaf: string | null = null;
+@@ -4052,6 +4055,25 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+         }
+       });
+ 
++      // Before every turn, wakes included: this thread's host instructions, or a clear after a set.
++      // Unlike the tier, a turn never runs without them: an unapplied set fails the turn.
++      const syncHostInstructions = Effect.fnUntraced(function* (text: string) {
++        if (text === "" && !hostInstructionsMayBeSet) return;
++        hostInstructionsMayBeSet = true;
++        const result = yield* request({
++          type: "prompt",
++          message:
++            text === ""
++              ? `/${PI_T3_HOST_INSTRUCTIONS_COMMAND}`
++              : `/${PI_T3_HOST_INSTRUCTIONS_COMMAND} ${text}`,
++        });
++        const disposition = recordString(result, "disposition");
++        if (disposition !== undefined && disposition !== "handled") {
++          return yield* protocolError("T3 Code's Pi extension did not apply the host instructions");
++        }
++        hostInstructionsMayBeSet = text !== "";
++      });
++
+       // Before every turn; cleanup runs on wakes too. Best effort: without it Pi compacts as before.
+       const syncBackgroundCompaction = Effect.fnUntraced(function* (continuation: boolean) {
+         if (yield* backgroundCompactionEnabled) {
+@@ -4221,6 +4243,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+               turnInput.message.creationSource === "provider";
+             if (!continuation) yield* applySelection(turnInput.modelSelection);
+             yield* syncBackgroundCompaction(continuation);
++            yield* syncHostInstructions(turnInput.hostInstructions?.text ?? "");
+             if (turnInput.appThread.title !== appliedSessionName) {
+               yield* request({
+                 type: "set_session_name",
+diff --git a/packages/provider-pi/src/server/fakePi.testkit.ts b/packages/provider-pi/src/server/fakePi.testkit.ts
+index 03e3f281..87b7dc98 100644
+--- a/packages/provider-pi/src/server/fakePi.testkit.ts
++++ b/packages/provider-pi/src/server/fakePi.testkit.ts
+@@ -17,6 +17,7 @@ import { makePiAdapter, PI_PROVIDER, PiAdapterDriver, type PiAdapterOptions } fr
+ import {
+   PI_T3_COMPACTION_POINT_COMMAND,
+   PI_T3_PREPARED_COMPACTION_COMMAND,
++  PI_T3_HOST_INSTRUCTIONS_COMMAND,
+   PI_T3_SERVICE_TIER_COMMAND,
+ } from "./mcpExtensionSource.ts";
+ import type { PiRpcRecord } from "./rpc.ts";
+@@ -214,6 +215,7 @@ export interface FakePiOptions {
+ const SERVICE_TIER_CMD = `/${PI_T3_SERVICE_TIER_COMMAND}`;
+ const EXTENSION_CMDS = [
+   SERVICE_TIER_CMD,
++  `/${PI_T3_HOST_INSTRUCTIONS_COMMAND}`,
+   `/${PI_T3_PREPARED_COMPACTION_COMMAND}`,
+   `/${PI_T3_COMPACTION_POINT_COMMAND}`,
+ ];
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
+index 91ba120d..7a4e4d20 100644
+--- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
+@@ -12,6 +12,7 @@ import {
+   PI_T3_COMPACTION_EXTENSION_SOURCE,
+   PI_T3_COMPACTION_POINT_COMMAND,
+   PI_T3_COMPACTION_POINT_STATUS,
++  PI_T3_HOST_INSTRUCTIONS_COMMAND,
+   PI_T3_MCP_EXTENSION_SOURCE,
+   PI_T3_PREPARED_COMPACTION_COMMAND,
+   PI_T3_SERVICE_TIER_COMMAND,
+@@ -1106,3 +1107,108 @@ describe("Pi skill references", () => {
+     }
+   });
+ });
++
++describe("Pi host parity", () => {
++  type Handler = (event: unknown, ctx: unknown) => unknown;
++  const load = async (env: Record<string, string>, registerMcpServer?: unknown) => {
++    const handlers: Array<[string, Handler]> = [];
++    const commands = new Map<string, CommandHandler>();
++    const registered: Array<[string, unknown]> = [];
++    const context = {
++      process: { env, argv: [] },
++      pi: {
++        on: (name: string, handler: Handler) => handlers.push([name, handler]),
++        registerCommand: (name: string, options: { handler: CommandHandler }) =>
++          commands.set(name, options.handler),
++        ...(registerMcpServer === undefined ? {} : { registerMcpServer }),
++      },
++      registered,
++    };
++    const source = NodeModule.stripTypeScriptTypes(
++      PI_T3_MCP_EXTENSION_SOURCE.replace(/^import .*;$/gm, "").replace(
++        "export default async function",
++        "async function",
++      ),
++    );
++    await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, context);
++    const startAgent = async (event: Record<string, unknown>) => {
++      let result: unknown;
++      for (const [name, handler] of handlers) {
++        if (name !== "before_agent_start") continue;
++        result =
++          (await handler(event, {
++            isProjectTrusted: () => true,
++            ui: { notify: () => {} },
++            cwd: "/",
++          })) ?? result;
++      }
++      return result;
++    };
++    const notices: string[] = [];
++    for (const [name, handler] of handlers) {
++      if (name === "session_start")
++        await handler(
++          {},
++          {
++            ui: {
++              notify: (message: string) =>
++                message.startsWith("T3 Code's MCP") && notices.push(message),
++            },
++          },
++        );
++    }
++    return { commands, startAgent, notices, env };
++  };
++
++  it("puts this thread's host instructions in the system prompt until cleared", async () => {
++    const { commands, startAgent } = await load({});
++    const set = commands.get(PI_T3_HOST_INSTRUCTIONS_COMMAND)!;
++    const sections: Record<string, string> = {};
++    await startAgent({ systemPrompt: "base", systemPromptOptions: { sections } });
++    assert.isUndefined(sections.host_instructions);
++
++    await set("Be the travel agent.\nNever book.");
++    await startAgent({ systemPrompt: "base", systemPromptOptions: { sections } });
++    assert.equal(sections.host_instructions, "Be the travel agent.\nNever book.");
++    const forced = (await startAgent({
++      systemPrompt: "forced",
++      systemPromptOptions: { sections: {}, forceSystemPrompt: "forced" },
++    })) as { systemPrompt: string };
++    assert.equal(forced.systemPrompt, "forced\n\nBe the travel agent.\nNever book.");
++
++    await set("");
++    const fresh: Record<string, string> = {};
++    await startAgent({ systemPrompt: "base", systemPromptOptions: { sections: fresh } });
++    assert.isUndefined(fresh.host_instructions);
++  });
++
++  it("registers the settings' MCP servers and drops them from the environment", async () => {
++    const configs = { agent_service: { command: "/bin/bridge", exposure: "direct" } };
++    const calls: Array<[string, unknown]> = [];
++    const loaded = await load(
++      { T3_MCP_SERVERS: JSON.stringify(configs) },
++      (name: string, config: unknown) => calls.push([name, config]),
++    );
++    assert.deepEqual(JSON.parse(JSON.stringify(calls)), Object.entries(configs));
++    assert.isUndefined(loaded.env.T3_MCP_SERVERS);
++    assert.deepEqual(loaded.notices, []);
++  });
++
++  it("keeps loading when a server cannot register", async () => {
++    const configs = { bad: { command: "" }, good: { command: "/bin/ok" } };
++    const calls: string[] = [];
++    const loaded = await load({ T3_MCP_SERVERS: JSON.stringify(configs) }, (name: string) => {
++      if (name === "bad") throw new Error("invalid config");
++      calls.push(name);
++    });
++    assert.deepEqual(calls, ["good"]);
++    assert.deepEqual(loaded.notices.length, 1);
++    assert.match(
++      loaded.notices[0]!,
++      /^T3 Code's MCP servers did not register: bad: .*invalid config$/,
++    );
++    assert.isDefined(loaded.commands.get(PI_T3_HOST_INSTRUCTIONS_COMMAND));
++    const old = await load({ T3_MCP_SERVERS: JSON.stringify(configs) });
++    assert.equal(old.notices.length, 1);
++  });
++});
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
+index 82d71fdb..eb5e1e1a 100644
+--- a/packages/provider-pi/src/server/mcpExtensionSource.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
+@@ -19,7 +19,11 @@ export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
+ export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+ /** The settings' tool hooks as JSON, which T3's extension runs around every tool call. */
+ export const T3_TOOL_HOOKS_ENV = "T3_TOOL_HOOKS";
++/** The settings' MCP servers as JSON, Pi `registerMcpServer` configs by name (`piMcpServersOf`). */
++export const T3_MCP_SERVERS_ENV = "T3_MCP_SERVERS";
+ export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
++/** Sets the hosting app's instructions for this thread; empty clears them. */
++export const PI_T3_HOST_INSTRUCTIONS_COMMAND = "t3-host-instructions";
+ export const PI_T3_PREPARED_COMPACTION_COMMAND = "t3-prepared-compaction";
+ // Pi reports no compaction settings over RPC, so the extension reports its model's compaction
+ // point as this status whenever a turn starts or the model changes.
+@@ -121,6 +125,8 @@ const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRU
+ const DELEGATE_ONLY_INSTRUCTIONS = ${JSON.stringify(t3CodeOrchestrationSections(false).join("\n\n"))};
+ const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
+ const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
++const HOST_INSTRUCTIONS_COMMAND = ${JSON.stringify(PI_T3_HOST_INSTRUCTIONS_COMMAND)};
++const SERVERS_ENV = ${JSON.stringify(T3_MCP_SERVERS_ENV)};
+ const PREPARED_COMPACTION_COMMAND = ${JSON.stringify(PI_T3_PREPARED_COMPACTION_COMMAND)};
+ const COMPACTION_POINT_STATUS = ${JSON.stringify(PI_T3_COMPACTION_POINT_STATUS)};
+ const COMPACTION_POINT_COMMAND = ${JSON.stringify(PI_T3_COMPACTION_POINT_COMMAND)};
+@@ -459,6 +465,51 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
+     );
+   });
+ 
++  // The hosting app's instructions for this thread alone. T3 sets them by command before each
++  // turn, never through the environment, so Pi's subagents and forks never inherit them.
++  let hostInstructions: string | undefined;
++  pi.registerCommand(HOST_INSTRUCTIONS_COMMAND, {
++    description: "Set the hosting app's instructions for this thread",
++    handler: async (args) => {
++      hostInstructions = args || undefined;
++    },
++  });
++  pi.on("before_agent_start", (event) => {
++    if (hostInstructions === undefined) return undefined;
++    const sections = event.systemPromptOptions?.sections;
++    if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
++      sections.host_instructions = hostInstructions;
++      return undefined;
++    }
++    return { systemPrompt: event.systemPrompt + "\\n\\n" + hostInstructions };
++  });
++
++  // The settings' MCP servers, as Codex and Claude get them. Read once per process and dropped
++  // from the environment, so the agent's shells never see their secrets; a reload registers again.
++  const SERVERS_KEY = Symbol.for("t3.piMcpServers");
++  const serversJson = (globalThis[SERVERS_KEY] ??= env(SERVERS_ENV));
++  delete process.env[SERVERS_ENV];
++  if (serversJson !== undefined) {
++    // A failure here must not stop this extension: its tool hooks and permissions still apply.
++    const failures: string[] = [];
++    try {
++      for (const [name, config] of Object.entries(JSON.parse(serversJson))) {
++        try {
++          pi.registerMcpServer(name, config);
++        } catch (error) {
++          failures.push(name + ": " + (error instanceof Error ? error.message : String(error)));
++        }
++      }
++    } catch (error) {
++      failures.push(error instanceof Error ? error.message : String(error));
++    }
++    if (failures.length > 0) {
++      pi.on("session_start", async (_event, ctx) => {
++        ctx.ui.notify("T3 Code's MCP servers did not register: " + failures.join("; "), "warning");
++      });
++    }
++  }
++
+   // Keep skill chips in the request. Pi expands only one leading /skill:
+   // command, so use its own frontmatter loader for every selected chip here.
+   pi.on("input", async (event, ctx) => {
+diff --git a/packages/provider-pi/src/server/mcpInjection.test.ts b/packages/provider-pi/src/server/mcpInjection.test.ts
+index 1cac8557..43e5c493 100644
+--- a/packages/provider-pi/src/server/mcpInjection.test.ts
++++ b/packages/provider-pi/src/server/mcpInjection.test.ts
+@@ -4,6 +4,7 @@ import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts"
+ import {
+   T3_MCP_BEARER_ENV,
+   T3_MCP_BROWSER_TOOLS_ENV,
++  T3_MCP_SERVERS_ENV,
+   T3_MCP_URL_ENV,
+   T3_PI_RUNTIME_MODE_ENV,
+   T3_PI_MCP_EXTENSION_PATH_ENV,
+@@ -17,6 +18,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
+ import {
+   buildPiRpcLaunch,
+   materializePiT3McpExtension,
++  piMcpServersOf,
+   resolvePiLaunchArgs,
+ } from "./mcpInjection.ts";
+ import { PI_T3_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
+@@ -206,3 +208,64 @@ describe("materializePiT3McpExtension", () => {
+     }).pipe(Effect.provide(NodeServices.layer)),
+   );
+ });
++
++describe("pi settings MCP servers", () => {
++  const servers = [
++    {
++      name: "agent_service",
++      transport: {
++        type: "stdio" as const,
++        command: "/bin/bridge",
++        args: ["--door", "pi"],
++        env: [
++          { name: "SECRET", value: "!echo pwned $HOME ${HOME}", sensitive: true },
++          { name: "GONE", value: "", sensitive: true, valueRedacted: true },
++        ],
++      },
++    },
++    {
++      name: "docs",
++      transport: {
++        type: "http" as const,
++        url: "https://mcp.example.test/mcp",
++        headers: [{ name: "Authorization", value: "Bearer $TOKEN", sensitive: true }],
++        oauth: { clientId: "client", clientSecret: { value: "!secret", sensitive: true } },
++      },
++    },
++  ];
++
++  it("passes the session's servers as literal Pi configs, thread-stamped, never inherited", () => {
++    const launch = buildPiRpcLaunch({
++      launchArgs: [],
++      environment: { [T3_MCP_SERVERS_ENV]: "inherited" },
++      mcpSession: { ...mcpSession, tools: { servers, disabledSkills: [], fingerprint: "f" } },
++      extensionPath: "/tmp/extension.ts",
++    });
++    assert.deepEqual(JSON.parse(launch.env[T3_MCP_SERVERS_ENV]!), {
++      agent_service: {
++        command: "/bin/bridge",
++        args: ["--door", "pi"],
++        env: {
++          SECRET: "$!echo pwned $$HOME $${HOME}",
++          T3CODE_THREAD_ID: threadId,
++          T3CODE_MCP_SERVER: "1",
++        },
++        exposure: "direct",
++      },
++      docs: {
++        url: "https://mcp.example.test/mcp",
++        headers: { Authorization: "Bearer $$TOKEN" },
++        oauth: { clientId: "client", clientSecret: "$!secret" },
++        exposure: "direct",
++      },
++    });
++    assert.deepEqual(piMcpServersOf([], threadId), {});
++    const none = buildPiRpcLaunch({
++      launchArgs: [],
++      environment: { [T3_MCP_SERVERS_ENV]: "inherited" },
++      mcpSession,
++      extensionPath: "/tmp/extension.ts",
++    });
++    assert.isUndefined(none.env[T3_MCP_SERVERS_ENV]);
++  });
++});
+diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
+index ee72803c..031b41f8 100644
+--- a/packages/provider-pi/src/server/mcpInjection.ts
++++ b/packages/provider-pi/src/server/mcpInjection.ts
+@@ -1,4 +1,9 @@
+-import { type ToolHook, trimUnescapedCliArgEdges } from "@t3tools/contracts";
++import {
++  mcpServerVariableRecord,
++  type ResolvedMcpServer,
++  type ToolHook,
++  trimUnescapedCliArgEdges,
++} from "@t3tools/contracts";
+ import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+ import * as Effect from "effect/Effect";
+ import * as FileSystem from "effect/FileSystem";
+@@ -9,6 +14,7 @@ import {
+   PI_T3_MCP_EXTENSION_SOURCE,
+   T3_MCP_BEARER_ENV,
+   T3_MCP_BROWSER_TOOLS_ENV,
++  T3_MCP_SERVERS_ENV,
+   T3_MCP_URL_ENV,
+   T3_PI_RUNTIME_MODE_ENV,
+   T3_TOOL_HOOKS_ENV,
+@@ -165,6 +171,66 @@ export function resolvePiLaunchArgs(launchArgs: string): PiLaunchArgsResolution
+   return { ok: true, args };
+ }
+ 
++/** Pi resolves `$NAME`, `${NAME}` and a leading `!cmd` in env, header and secret values; these are literals. */
++function piLiteral(value: string): string {
++  const escaped = value.replaceAll("$", "$$$$");
++  return escaped.startsWith("!") ? `$${escaped}` : escaped;
++}
++
++function piLiterals(record: Record<string, string>): Record<string, string> {
++  return Object.fromEntries(
++    Object.entries(record).map(([name, value]) => [name, piLiteral(value)]),
++  );
++}
++
++/**
++ * The settings' MCP servers as Pi's `registerMcpServer` configs, by name: the same servers Codex
++ * and Claude receive, declared to the model directly.
++ */
++export function piMcpServersOf(
++  servers: ReadonlyArray<ResolvedMcpServer>,
++  threadId: string,
++): Record<string, Record<string, unknown>> {
++  return Object.fromEntries(
++    servers.map((server) => {
++      const transport = server.transport;
++      if (transport.type === "stdio") {
++        return [
++          server.name,
++          {
++            command: transport.command,
++            args: [...transport.args],
++            // PortScanner.AGENT_THREAD_ENV and AGENT_MCP_SERVER_ENV, stamped as Codex does.
++            env: piLiterals({
++              ...mcpServerVariableRecord(transport.env),
++              T3CODE_THREAD_ID: threadId,
++              T3CODE_MCP_SERVER: "1",
++            }),
++            exposure: "direct",
++          },
++        ];
++      }
++      const secret = transport.oauth?.clientSecret?.value;
++      return [
++        server.name,
++        {
++          url: transport.url,
++          headers: piLiterals(mcpServerVariableRecord(transport.headers)),
++          ...(transport.oauth === undefined
++            ? {}
++            : {
++                oauth: {
++                  clientId: transport.oauth.clientId,
++                  ...(secret ? { clientSecret: piLiteral(secret) } : {}),
++                },
++              }),
++          exposure: "direct",
++        },
++      ];
++    }),
++  );
++}
++
+ function bearerTokenFromAuthorizationHeader(header: string): string {
+   return header.startsWith("Bearer ") ? header.slice("Bearer ".length) : header;
+ }
+@@ -307,6 +373,8 @@ export function buildPiRpcLaunch(input: {
+   delete environment[T3_MCP_BROWSER_TOOLS_ENV];
+   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+   delete environment[T3_TOOL_HOOKS_ENV];
++  delete environment[T3_MCP_SERVERS_ENV];
++  const userServers = input.mcpSession?.tools?.servers ?? [];
+ 
+   return {
+     args,
+@@ -334,6 +402,13 @@ export function buildPiRpcLaunch(input: {
+             ),
+           }
+         : {}),
++      ...(hasT3Mcp && input.mcpSession !== undefined && userServers.length > 0
++        ? {
++            [T3_MCP_SERVERS_ENV]: JSON.stringify(
++              piMcpServersOf(userServers, input.mcpSession.threadId),
++            ),
++          }
++        : {}),
+     },
+   };
+ }
+diff --git a/packages/provider-pi/src/server/status.ts b/packages/provider-pi/src/server/status.ts
+index f551cb24..b5f5a690 100644
+--- a/packages/provider-pi/src/server/status.ts
++++ b/packages/provider-pi/src/server/status.ts
+@@ -61,7 +61,7 @@ const PI_PRESENTATION = {
+   showInteractionModeToggle: false,
+   supportedRuntimeModes: ["approval-required", "auto-accept-edits", "full-access"],
+   reportsContextWindow: true,
+-  hostHooks: { toolHooks: true, hostInstructions: false },
++  hostHooks: { toolHooks: true, hostInstructions: true },
+ } as const;
+ 
+ const VERSION_PROBE_TIMEOUT_MS = 10_000;
+diff --git a/packages/provider-testing/src/adapterHarness.ts b/packages/provider-testing/src/adapterHarness.ts
+index af1deb99..7069279f 100644
+--- a/packages/provider-testing/src/adapterHarness.ts
++++ b/packages/provider-testing/src/adapterHarness.ts
+@@ -210,6 +210,7 @@ export interface StartTurnOptions {
+   readonly modelSelection?: ModelSelection;
+   readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
+   readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
++  readonly hostInstructions?: ProviderAdapter.ProviderAdapterTurnInput["hostInstructions"];
+   readonly inlineContextLength?: number;
+   readonly nativeThreadHasTurns?: boolean;
+   readonly restartContinuationOfRunId?: RunId;
+@@ -759,6 +760,9 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
+           modelSelection: turnModel,
+           runtimePolicy: turnPolicy,
+           ...(turnOptions.appContext === undefined ? {} : { appContext: turnOptions.appContext }),
++          ...(turnOptions.hostInstructions === undefined
++            ? {}
++            : { hostInstructions: turnOptions.hostInstructions }),
+           ...(turnOptions.inlineContextLength === undefined
+             ? {}
+             : { inlineContextLength: turnOptions.inlineContextLength }),

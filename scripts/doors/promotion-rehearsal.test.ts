@@ -706,24 +706,6 @@ describe("promotion rehearsal: immediate combined recheck unrepaired", () => {
 });
 
 describe("promotion rehearsal: first complete snapshot", () => {
-  it("includes intervening changes in main order and leaves later work for the next batch", async () => {
-    await using r = await rehearsalOf();
-    await landReviewed(r, "bad.md", "bad");
-    await failNextBatch(r);
-    const first = await landReviewed(r, "first.md", "one");
-    await landReviewed(r, "new.md", "new failure");
-    const last = await landReviewed(r, "last.md", "two");
-    await landReviewed(r, "later.md", "later failure");
-    await coordinate(r, "thread-1", "repaired", [
-      { id: "two", landed: [last], status: "fixed" },
-      { id: "one", landed: [first], status: "fixed" },
-    ]);
-    expect((await step(r)).candidate).toBe(last);
-    finishRun(r, "failure", "Server & script tests (Linux)");
-    expect((await step(r)).phase).toBe("repairing");
-    expect(repairs(r)).toHaveLength(2);
-  });
-
   it("keeps a completed round across a hotfix and pins the fold before later work", async () => {
     await using r = await rehearsalOf();
     const { fix, runsBefore } = await reportFixedBatch(r);

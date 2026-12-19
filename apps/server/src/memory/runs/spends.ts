@@ -147,6 +147,8 @@ export interface TurnSpent {
   assignment_id: string;
   /** What its provider billed for its models (pi on OpenRouter); null on a plan's runtime, or a run that came without it. */
   cost_usd: number | null;
+  /** What the tasks it delegated cost, each child at its own list price (`Usage.delegatedUsd`); null when none. */
+  delegated_usd?: number | null;
   ended_at: string;
   /** Its agent service id: turns of one assignment in the order they started. */
   id: number;
@@ -183,6 +185,15 @@ const turnCostOf = (
  * model's list price; one with no model, or no usage, has none.
  */
 export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
+  const own = ownSpendOfTurn(t);
+  // Its delegated tasks' cost, a list-price estimate whatever the turn's basis, adds to its equivalent.
+  return t.delegated_usd
+    ? { ...own, equivalentUsd: (own.equivalentUsd ?? 0) + t.delegated_usd }
+    : own;
+}
+
+/** A turn's own run's spend, its delegated tasks apart. */
+function ownSpendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   const isUsed = t.tokens_in !== null || t.tokens_out !== null;
   const tokens: Tokens = {
     cached: t.tokens_cached ?? 0,

@@ -384,6 +384,53 @@ class Admission(Fixture):
                 turn.prepare("7", changed_head)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
 
+    def pick_of(self, source, parent, tree=None):
+        """The promoter's pick of a main commit onto parent; a given tree is an edited pick."""
+        tree = tree or turn.git("merge-tree", "--write-tree", "--merge-base", f"{source}^", parent, source).split()[0]
+        return turn.git("commit-tree", tree, "-p", parent, "-m", f"Fix\n\n{turn.PICK_TRAILER}: {source}")
+
+    def main_with_fix(self):
+        """Main past production (base): unrelated work, then a fix of its own file."""
+        self.commit("other", "other.md")
+        return self.commit("fixed", "fix.md")
+
+    def test_promote_admits_a_pick_line_reaching_main(self):
+        production = self.base
+        main = self.main_with_fix()
+        pick = self.pick_of(main, production)
+        self.assertNotIn("other.md", turn.git("ls-tree", "--name-only", pick))
+        turn.require_promotable(production, pick, main)
+        turn.require_promotable(production, main, main)
+        tree = turn.git("rev-parse", f"{main}^{{tree}}")
+        root = turn.git("commit-tree", tree, "-m", "root")
+        stray = turn.git("commit-tree", tree, "-p", root, "-p", production, "-m", "stray line")
+        unpicked = turn.git("commit-tree", tree, "-p", production, "-m", "One parent, no pick")
+        edited = self.pick_of(main, production, tree)
+        on_pick = turn.git("commit-tree", tree, "-p", pick, "-m", "Not a pick on a pick")
+        for refused in (stray, unpicked, edited, on_pick):
+            with self.assertRaisesRegex(SystemExit, "no longer reaches main"):
+                turn.require_promotable(production, refused, main)
+        with self.assertRaisesRegex(SystemExit, "no longer descends from production"):
+            turn.require_promotable(pick, main, main)
+
+    def test_sync_folds_a_pick_only_production_with_main_tree(self):
+        main = self.main_with_fix()
+        production = self.pick_of(main, self.base)
+        self.assertNotIn("other.md", turn.git("ls-tree", "--name-only", production))
+        self.assertTrue(turn.is_picked_only(production, main))
+        hotfix = turn.git("commit-tree", turn.git("rev-parse", f"{self.base}^{{tree}}"), "-p", production, "-m", "Hotfix")
+        self.assertFalse(turn.is_picked_only(hotfix, main))
+        self.assertFalse(turn.is_picked_only(self.pick_of(hotfix, self.base), main))
+        # A trailer on edited content (here the source's whole tree) is not a pick: Git's own merge folds it.
+        self.assertFalse(turn.is_picked_only(self.pick_of(main, self.base, turn.git("rev-parse", f"{main}^{{tree}}")), main))
+        turn.git("push", "-q", "origin", f"{main}:refs/heads/main", f"{production}:refs/heads/production")
+        lock_path, path = turn.files_of("main")
+        with lock_path.open("a") as lock:
+            turn.sync(production, main, path, lock)
+        fold = turn.fetch_main()
+        self.assertEqual(turn.git("rev-list", "--parents", "-n", "1", fold).split()[1:], [main, production])
+        self.assertEqual(turn.git("rev-parse", f"{fold}^{{tree}}"), turn.git("rev-parse", f"{main}^{{tree}}"))
+
     def test_door_measure_trigger_runs_detached_after_lock_release(self):
         # Parses verified squash SHA from merge-pr.ts's stable verification line only.
         squash_a = "a" * 40

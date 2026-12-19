@@ -42,6 +42,8 @@ export interface Usage {
   billedUsd?: number | null;
   contextFirst: number | null;
   contextLast: number | null;
+  /** Dollars the tasks it delegated cost (each child's usage at its own list price, `t3-delegated-tasks.ts`); none when it delegated none. */
+  delegatedUsd?: number;
   tokensCached: number;
   /** Input tokens read fresh: cache reads (`tokensCached`) are never in it. */
   tokensIn: number;
@@ -85,9 +87,8 @@ export interface Agent {
   inForce?: string;
   /**
    * The main session's (role `main`): kept quick, for his phone. It reads Life through its two tool servers on the T3
-   * tool bridge (the agent tool server and the connector's reads) and, on his own Life, carries his instruction file,
-   * skills and user-scope MCP servers on Codex and on Claude, as his own sessions do (`t3/t3-codex-home.ts`,
-   * `t3/t3-claude-home.ts`), never his runtime settings, hooks, plugins or account connectors.
+   * tool bridge (the agent tool server and the connector's reads) and runs on T3's own instance, on its native home:
+   * his instruction files, skills and MCP servers, as his own sessions see them, never his own hooks or plugins.
    */
   isMainSession?: boolean;
   model: string | null;

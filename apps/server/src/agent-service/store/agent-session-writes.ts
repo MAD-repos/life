@@ -14,11 +14,11 @@ import {
   forgetShownSteps,
   markAssignmentDueNow,
   runWrite,
-  writing,
+  withAgentServiceStore,
 } from "./agent-service-writes";
 
 // Store write transitions for `agent`, `assignment` creation/repoint, `anchor`, `session` switches,
-// `agent_change`, `native_session`, `runtime_block`, `runtime_fallback`, `role_runtime_seen`, and `quiet_line` clear.
+// `agent_change`, `runtime_block`, `runtime_fallback`, `role_runtime_seen`, and `quiet_line` clear.
 // Move rows and move/resume rollbacks live in `move-writes.ts`.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
@@ -294,33 +294,6 @@ export const upsertRoleRuntimeSeen = (
   );
 
 /**
- * Records each of `nativeIds`, a runtime's own ids of session `session` (`native_session`), seen at `at`. A native id
- * already held by another session keeps its first one, which its acts were found under: returns those it refused.
- */
-export const recordNativeSessions = (
-  db: Database,
-  session: string,
-  nativeIds: readonly string[],
-  at: string
-): { nativeId: string; session: string }[] =>
-  writing(db, () =>
-    nativeIds.flatMap((nativeId) => {
-      db.run(
-        "insert into native_session (native_id, session, seen_at) values (?, ?, ?) on conflict (native_id) do nothing",
-        [nativeId, session, at]
-      );
-      const held = db
-        .query<{ session: string }, [string]>(
-          "select session from native_session where native_id = ?"
-        )
-        .get(nativeId);
-      return held && held.session !== session
-        ? [{ nativeId, session: held.session }]
-        : [];
-    })
-  );
-
-/**
  * Sets agent `agentId`'s open turn (one at most) on session `session` before its runtime is handed the prompt, so a
  * reply lost on the way still leaves the turn naming the thread its acts ran in. False when no turn is open.
  */
@@ -334,6 +307,13 @@ export const holdTurnSession = (
     "update turn set session = ? where agent_id = ? and ended_at is null",
     [session, agentId]
   ).changes > 0;
+
+/** `holdTurnSession` on the agent service's own store, opened and closed for this one write. */
+export const holdTurnSessionInStore = (
+  agentId: string,
+  session: string
+): boolean =>
+  withAgentServiceStore((db) => holdTurnSession(db, agentId, session));
 
 /** Records the latest block probe for `runtime`. */
 export const upsertRuntimeBlock = (

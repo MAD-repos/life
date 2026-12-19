@@ -102,23 +102,95 @@ const isVerifiedPromotion = (
   );
 };
 
-/** A fold is a two-parent merge of the recorded production into the old main, with Git's own merged tree. */
-const assertProductionFold = (
-  record: PublisherRecord,
-  base: string,
-  head: string
-): void => {
-  const production = String(record.production);
-  const parents = gitOut(".", ["rev-list", "--parents", "-n", "1", head])
+const PICK_SOURCE = "%(trailers:key=Picked-from-main,valueonly)";
+const parentsOf = (dir: string, commit: string): string[] =>
+  gitOut(dir, ["rev-list", "--parents", "-n", "1", commit])
     .trim()
     .split(" ")
     .slice(1);
-  const merged = gitOut(".", ["merge-tree", "--write-tree", base, production])
-    .split("\n")[0]
-    ?.trim();
+const isAncestor = (dir: string, ancestor: string, head: string): boolean =>
+  execSyncResult(["git", "merge-base", "--is-ancestor", ancestor, head], {
+    cwd: dir,
+  }).code === 0;
+
+/**
+ * A verified pick: one parent, a Picked-from-main source that is a one-parent main commit, and exactly that source's
+ * change rebuilt onto the pick's parent (the promoter's own merge-tree). A trailer alone, or edited content, is no pick.
+ */
+const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
+  const source = gitOut(dir, ["log", "-1", `--format=${PICK_SOURCE}`, commit]);
+  const [parent, ...others] = parentsOf(dir, commit);
   if (
-    parents.join(" ") !== `${base} ${production}` ||
-    gitOut(".", ["rev-parse", `${head}^{tree}`]).trim() !== merged
+    parent === undefined ||
+    others.length > 0 ||
+    !SHA.test(source) ||
+    !isAncestor(dir, source, main)
+  ) {
+    return false;
+  }
+  const [sourceParent, ...sourceOthers] = parentsOf(dir, source);
+  if (sourceParent === undefined || sourceOthers.length > 0) {
+    return false;
+  }
+  const rebuilt = execSyncResult(
+    [
+      "git",
+      "merge-tree",
+      "--write-tree",
+      "--merge-base",
+      sourceParent,
+      parent,
+      source,
+    ],
+    { cwd: dir }
+  );
+  return (
+    rebuilt.code === 0 &&
+    rebuilt.stdout.split("\n")[0]?.trim() ===
+      gitOut(dir, ["rev-parse", `${commit}^{tree}`])
+  );
+};
+
+/** Every production commit main lacks is a verified pick of a main commit. */
+const isPickedOnly = (
+  dir: string,
+  main: string,
+  production: string
+): boolean => {
+  const commits = gitOut(dir, ["rev-list", production, `^${main}`])
+    .split("\n")
+    .filter(Boolean);
+  return (
+    commits.length > 0 &&
+    commits.every((commit: string): boolean =>
+      isVerifiedPick(dir, main, commit)
+    )
+  );
+};
+
+/**
+ * A fold is a two-parent merge of the recorded production into the old main: Git's own merged tree, or main's tree as is
+ * when production holds only picks of main's own commits (a repaired batch).
+ */
+const assertProductionFold = (
+  record: PublisherRecord,
+  base: string,
+  head: string,
+  dir = "."
+): void => {
+  const production = String(record.production);
+  const tree = gitOut(dir, ["rev-parse", `${head}^{tree}`]).trim();
+  const isPickFold = (): boolean =>
+    isPickedOnly(dir, base, production) &&
+    tree === gitOut(dir, ["rev-parse", `${base}^{tree}`]).trim();
+  const isMerge = (): boolean =>
+    tree ===
+    gitOut(dir, ["merge-tree", "--write-tree", base, production])
+      .split("\n")[0]
+      ?.trim();
+  if (
+    parentsOf(dir, head).join(" ") !== `${base} ${production}` ||
+    !(isPickFold() || isMerge())
   ) {
     throw new Error("A fold must merge production into main unchanged");
   }
@@ -285,4 +357,4 @@ if (import.meta.main) {
   await mapPool(lines, 1, (line) => checkRef(line, mode));
 }
 
-export { directPath };
+export { assertProductionFold, directPath };

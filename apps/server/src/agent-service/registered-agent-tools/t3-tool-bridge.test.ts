@@ -214,29 +214,29 @@ test("a stale bridge from turn A is refused while turn B's bridge on the same th
   disarmT3Tools(thread);
 });
 
-test("a claim is refused for a wrong secret, an unarmed thread, a door it doesn't know, and a second claim of a door", () => {
+test("a claim is refused for a wrong secret, an unarmed thread, a door it doesn't know, and a second claim of a door", async () => {
   armT3Tools("thread-test-2", "agt_test", "trn_test");
-  expect(claimT3Tools("thread-test-2", "mcp", "wrong")).toBeUndefined();
+  expect(await claimT3Tools("thread-test-2", "mcp", "wrong")).toBeUndefined();
   expect(
-    claimT3Tools("thread-test-other", "mcp", t3BridgeSecret())
+    await claimT3Tools("thread-test-other", "mcp", t3BridgeSecret())
   ).toBeUndefined();
   expect(
-    claimT3Tools("thread-test-2", "guard", t3BridgeSecret())
+    await claimT3Tools("thread-test-2", "guard", t3BridgeSecret())
   ).toBeUndefined();
-  expect(claimT3Tools("thread-test-2", "mcp", t3BridgeSecret())).toEqual({
+  expect(await claimT3Tools("thread-test-2", "mcp", t3BridgeSecret())).toEqual({
     agentId: "agt_test",
     door: "mcp",
     key: "trn_test",
   });
   expect(
-    claimT3Tools("thread-test-2", "mcp", t3BridgeSecret())
+    await claimT3Tools("thread-test-2", "mcp", t3BridgeSecret())
   ).toBeUndefined();
-  expect(claimT3Tools("thread-test-2", "reads", t3BridgeSecret())?.door).toBe(
-    "reads"
-  );
+  expect(
+    (await claimT3Tools("thread-test-2", "reads", t3BridgeSecret()))?.door
+  ).toBe("reads");
   disarmT3Tools("thread-test-2");
   expect(
-    claimT3Tools("thread-test-2", "reads", t3BridgeSecret())
+    await claimT3Tools("thread-test-2", "reads", t3BridgeSecret())
   ).toBeUndefined();
 });
 

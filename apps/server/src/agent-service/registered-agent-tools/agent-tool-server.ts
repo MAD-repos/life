@@ -39,12 +39,13 @@ import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
+  issueChildTurnCredential,
   revokeTurnCredential,
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
-import { claimPiTurn, claimT3Tools } from "../runtimes/t3/t3-tool-claims";
+import { claimT3Tools } from "../runtimes/t3/t3-tool-claims";
 import {
   T3_CLAIM_PATH,
   T3_OWNER_PAIRING_PATH,
@@ -156,21 +157,17 @@ const T3_CLAIM = z.object({
  * A T3 thread's tool bridge claiming its turn (`t3-tool-claims.ts`): `{ door, secret, thread }` by POST, with no
  * `Origin` (no page asks); the door's address and the armed turn's credential, once, else 401.
  */
-async function t3ClaimFetch(req: Request) {
+async function t3ClaimFetch(agentService: AgentService, req: Request) {
   if (req.method !== "POST" || req.headers.get("origin") !== null) {
     return text("unauthorized", HTTP_UNAUTHORIZED);
   }
   const body = await bodyOf(req, (v) => T3_CLAIM.safeParse(v).data);
-  if (body?.door === "pi") {
-    const grant = claimPiTurn(body.thread, body.secret);
-    return grant
-      ? Response.json(grant)
-      : text("unauthorized", HTTP_UNAUTHORIZED);
-  }
   const c =
     body === undefined
       ? undefined
-      : claimT3Tools(body.thread, body.door, body.secret);
+      : await claimT3Tools(body.thread, body.door, body.secret, (turnKey) =>
+          issueChildTurnCredential(agentService.db, turnKey)
+        );
   log("agent-service.runtime", {
     agent: c?.agentId,
     door: body?.door.slice(0, 10),
@@ -341,7 +338,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
       return await mainSessionFetch(agentService, req, server);
     }
     if (url.pathname === T3_CLAIM_PATH) {
-      return await t3ClaimFetch(req);
+      return await t3ClaimFetch(agentService, req);
     }
     if (url.pathname === T3_OWNER_PAIRING_PATH) {
       return await t3OwnerPairingFetch(req);

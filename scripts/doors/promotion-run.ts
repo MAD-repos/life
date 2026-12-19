@@ -164,13 +164,36 @@ const writeRunEvidence = async (
   );
 };
 
+/** Creates a branch at a commit GitHub already has: "" when created, else why not. */
+const createBranchAt = (io: GhReader, branch: string, sha: string): string => {
+  const made = io.gh([
+    "api",
+    "-X",
+    "POST",
+    `repos/${io.repository}/git/refs`,
+    "-f",
+    `ref=refs/heads/${branch}`,
+    "-f",
+    `sha=${sha}`,
+  ]);
+  return made.code === 0
+    ? ""
+    : made.stderr.trim() || "could not create the branch";
+};
+
 /**
  * Creates the promotion branch at the candidate and dispatches every group on it, titled for its version. Returns ""
  * when started, else why not. A version's branch can outlive a failed attempt, so it is cleared first.
  */
 const startRunOn = (
   io: GhReader,
-  run: { branch: string; candidate: string; title?: string }
+  run: {
+    branch: string;
+    candidate: string;
+    /** Pushes a candidate GitHub does not have yet (a picked one) instead of creating the branch at it. */
+    push?: () => string;
+    title?: string;
+  }
 ): string => {
   io.gh([
     "api",
@@ -178,18 +201,9 @@ const startRunOn = (
     "DELETE",
     `repos/${io.repository}/git/refs/heads/${run.branch}`,
   ]);
-  const made = io.gh([
-    "api",
-    "-X",
-    "POST",
-    `repos/${io.repository}/git/refs`,
-    "-f",
-    `ref=refs/heads/${run.branch}`,
-    "-f",
-    `sha=${run.candidate}`,
-  ]);
-  if (made.code !== 0) {
-    return made.stderr.trim() || "could not create the branch";
+  const made = run.push?.() ?? createBranchAt(io, run.branch, run.candidate);
+  if (made !== "") {
+    return made;
   }
   const dispatched = io.gh([
     "workflow",

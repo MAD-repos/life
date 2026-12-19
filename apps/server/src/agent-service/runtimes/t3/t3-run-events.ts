@@ -122,8 +122,13 @@ export interface RunEvents {
   used: (usage: Usage) => void;
 }
 
-/** Follows the run of the user message `messageId` through a thread's stream items (`hear`). */
-export function runFollowerOf(messageId: string, on: RunEvents) {
+/** Follows one run through a thread's stream items (`hear`): the user message `of`'s, or the one `of` picks. */
+export function runFollowerOf(
+  of: string | ((r: T3Run) => boolean),
+  on: RunEvents
+) {
+  const isOurs = (r: T3Run) =>
+    typeof of === "string" ? r.userMessageId === of : of(r);
   let run: T3Run | undefined;
   let isBegun = false;
   let isEnded = false;
@@ -237,7 +242,7 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
   };
 
   const onRun = (r: T3Run) => {
-    if (r.userMessageId !== messageId) {
+    if (!isOurs(r)) {
       return;
     }
     run = r;
@@ -278,9 +283,7 @@ export function runFollowerOf(messageId: string, on: RunEvents) {
       if (item.kind === "snapshot") {
         // In order: the run first, so its items and turns are known as its; its end last, so a run that ended while
         // Life was away settles with the usage the same snapshot carries (T3 replaces an oversized replay with it).
-        const runs = t3RowsOf(RunRow, item.projection.runs).filter(
-          (r) => r.userMessageId === messageId
-        );
+        const runs = t3RowsOf(RunRow, item.projection.runs).filter(isOurs);
         for (const r of runs) {
           run = r;
         }

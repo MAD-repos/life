@@ -1,61 +1,92 @@
-import { recordAgentAct } from "../../core/agent-acts";
-import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "./send-guard";
+import { z } from "zod";
+import { recordAgentAct, rootSessionOf } from "../../core/agent-acts";
+import type { GuardedCall } from "./send-guard";
+import {
+  agentActOf,
+  readsRefusalOf,
+  SEND_FACTS_ENV,
+  sendRefusalOf,
+} from "./send-guard";
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
+  DELEGATED_NOTICE,
   OUTSIDE_NOTICE,
 } from "./tool-results";
 
-// The send guard's hook (`SEND_GUARD_HOOK`): reads the tool call on stdin and the row's facts from `SEND_FACTS_ENV`;
-// exits 2 with the refusal on stderr, which the runtime shows the agent. Any failure refuses (fails closed). Kept apart
-// from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it).
-// Run again after the call (`PostToolUse`), it never fails it: it records the call as an agent's act
-// (`core/agent-acts.ts`) under its runtime's own session id (the T3 runtime notes its thread, `native_session`), once it
-// ran, never when it was asked; and gives a shell's or an MCP
-// server's result but the agent tool server's `OUTSIDE_NOTICE` beside it (`tool-results.ts`). The connector's reads
-// come wrapped from their source: none. The embedded T3's Codex runs it as both hooks (`codexHookArgsOf`,
-// `runtimes/t3/t3-codex-home.ts`).
+// The send guard's hook: the embedded T3 runs it as its `toolHooks` before and after every tool call of every driver
+// (`guardToolHooksOf`, `send-guard-env.ts`). It reads T3's call on stdin and the row's facts from `SEND_FACTS_ENV`;
+// before a call it exits 2 with the refusal on stderr, which T3 shows the agent. Any failure refuses (fails closed).
+// Kept apart from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it).
+// After the call it never fails it: it records the call as an agent's act (`core/agent-acts.ts`) under the turn's
+// session (T3's thread, or a delegated task's root's: `rootSessionOf`), once it ran, never when it was asked; and gives
+// a shell's or an MCP server's result but the agent tool server's `OUTSIDE_NOTICE` beside it, and a delegated task's
+// `DELEGATED_NOTICE` (`tool-results.ts`). The connector's reads come wrapped from their source: none.
 
-/** A result the notice goes beside: a shell's or an MCP server's, never the agent tool server's or the connector's. */
-const OUTSIDE_RESULT = /^(Bash|PowerShell|powershell|mcp__.*)$/;
-const NOTICE = JSON.stringify({
-  hookSpecificOutput: {
-    additionalContext: OUTSIDE_NOTICE,
-    hookEventName: "PostToolUse",
-  },
+/** A call as T3's tool hooks hand it (Life's T3 patch 0004), whatever the driver. */
+const T3ToolCall = z.object({
+  event: z.enum(["preToolUse", "postToolUse"]),
+  input: z.unknown(),
+  isSubagent: z.boolean(),
+  kind: z.string(),
+  threadId: z.string().min(1),
+  toolName: z.string().min(1),
 });
+type T3ToolCall = z.infer<typeof T3ToolCall>;
 
-/** Records the call that ran as an agent's act; never fails it (it already ran). */
-const recordRan = (
-  call: Parameters<typeof agentActOf>[0] & { session_id?: unknown }
-) => {
-  const act = agentActOf(call);
-  if (act && typeof call.session_id === "string") {
-    recordAgentAct({ ...act, session: call.session_id });
-  }
+/** A shell's command as one line: a string as given, an argv joined. */
+const commandOf = (input: unknown) => {
+  const fields = (input ?? {}) as { cmd?: unknown; command?: unknown };
+  const command = fields.command ?? fields.cmd;
+  return Array.isArray(command) ? command.join(" ") : command;
 };
 
+/** T3's call as the guard reads it, said once here: every driver's shell is `Bash` (PowerShell keeps its own name). Pure. */
+const guardedCallOf = (c: T3ToolCall): GuardedCall =>
+  c.kind === "shell" && c.toolName.toLowerCase() !== "powershell"
+    ? {
+        isHelper: c.isSubagent,
+        tool_input: { command: commandOf(c.input) },
+        tool_name: "Bash",
+      }
+    : { isHelper: c.isSubagent, tool_input: c.input, tool_name: c.toolName };
+
+/** A result the notice goes beside: a shell's or an MCP server's, never the agent tool server's or the connector's. */
+const isOutsideResult = (c: GuardedCall) =>
+  /^(Bash|PowerShell|powershell|mcp__.*)$/.test(c.tool_name) &&
+  !(
+    c.tool_name.startsWith(AGENT_TOOL_PREFIX) ||
+    c.tool_name.startsWith(CONNECTOR_TOOL)
+  );
+
 try {
-  const call = JSON.parse(await Bun.stdin.text());
-  if (call.hook_event_name === "PostToolUse") {
+  const raw = T3ToolCall.parse(JSON.parse(await Bun.stdin.text()));
+  const call = guardedCallOf(raw);
+  if (raw.event === "postToolUse") {
     try {
-      recordRan(call);
+      const act = agentActOf(call);
+      if (act) {
+        recordAgentAct({ ...act, session: rootSessionOf(raw.threadId) });
+      }
     } catch {
       // It already ran: a record that fails never fails the call.
     }
-    const tool = String(call.tool_name);
-    if (
-      OUTSIDE_RESULT.test(tool) &&
-      !(tool.startsWith(AGENT_TOOL_PREFIX) || tool.startsWith(CONNECTOR_TOOL))
-    ) {
-      process.stdout.write(NOTICE);
+    const notices = [
+      ...(isOutsideResult(call) ? [OUTSIDE_NOTICE] : []),
+      ...(/__(delegate_task|task_status)$/.test(call.tool_name)
+        ? [DELEGATED_NOTICE]
+        : []),
+    ];
+    if (notices.length > 0) {
+      process.stdout.write(
+        JSON.stringify({ additionalContext: notices.join("\n\n") })
+      );
     }
     process.exit(0);
   }
-  const why = sendRefusalOf(
-    { ...call, isHelper: call.agent_id !== undefined },
-    JSON.parse(process.env[SEND_FACTS_ENV] ?? "")
-  );
+  const why =
+    readsRefusalOf(raw.threadId, raw.toolName) ??
+    sendRefusalOf(call, JSON.parse(process.env[SEND_FACTS_ENV] ?? ""));
   if (why !== undefined) {
     console.error(why);
     process.exit(2);

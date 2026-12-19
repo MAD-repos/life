@@ -113,16 +113,16 @@ describe("promotion rehearsal: repair pinned batch", () => {
     expect(
       (await readState(r.common)).repair?.causes[0]?.workers
     ).toStrictEqual(["w-1"]);
-    // One combined recheck in the same step (no interval wait), including the later feature.
+    // One combined recheck in the same step (no interval wait): the batch plus its fix, without the later feature.
     const recheck = await step(r);
-    expect(recheck.phase).toBe("hosted");
-    expect(recheck.candidate).toBe(tip(r, "main"));
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    expect(git(r.trusted, "rev-parse", `${recheck.candidate}^`)).toBe(batch);
     expect(r.runs).toHaveLength(runs + 1);
     finishRun(r, "success");
     const promoted = await step(r);
     expect(promoted.phase).toBe("idle");
     expect(promoted.repair).toBeUndefined();
-    expect(tip(r, "production")).toBe(fix);
+    expect(tip(r, "production")).toBe(recheck.candidate ?? "");
     expect(tip(r, "production")).not.toBe(before);
     expect(r.mails).toHaveLength(0);
   });
