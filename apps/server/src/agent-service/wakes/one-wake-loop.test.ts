@@ -175,6 +175,40 @@ it("agent-service-one-wake-per-message: a leased matter he handles directly hear
   ]);
 });
 
+it("agent-service-one-wake-per-message: an unleased matter's wake on a message its worker heard elsewhere opens one assignment that hears it", async () => {
+  const t = setup();
+  const matter = "matter_00000000e104";
+  seedOpenMatter(matter, [], [{ chat: "Test Ana" }]);
+  // The worker's open assignment on another matter hears the same chat.
+  const { id } = workerOn(t, "matter_00000000e105", [ANA]);
+  await pollMessages(t.agentService, readPeopleOnce());
+  advance(MIN);
+  const m = t.write("Test Ana");
+  await pollMessages(t.agentService, readPeopleOnce());
+  for (let i = 0; i < 3; i++) {
+    advance(MIN);
+    routeMatterWakes(t.agentService, [watchWake(matter, m)], {
+      isOwnerHolding: () => false,
+    });
+    // Its first turn ran and finished; the matter stays open.
+    seeding(t.agentService.db).run(
+      "update assignment set closed_at = ?, outcome = 'done' where matter_id = ? and closed_at is null",
+      [clock().toISOString(), matter]
+    );
+  }
+  const onMatter = t.agentService.db
+    .query<{ id: string }, [string, string]>(
+      "select id from assignment where agent_id = ? and matter_id = ?"
+    )
+    .all(id, matter);
+  expect(onMatter).toHaveLength(1);
+  expect(
+    queuedEvents(t.agentService.db, onMatter[0]?.id ?? "").map(
+      (e) => e.event_id
+    )
+  ).toEqual([`${matter}:watch:msg:whatsapp|${m}`]);
+});
+
 it("agent-service-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
   const t = setup();
   const matter = "matter_00000000e103";
