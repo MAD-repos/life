@@ -29,7 +29,8 @@ agents that act for him. This page says what it protects and what it does not.
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
 - Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
-  folder (`.env`, gitignored, for a checkout), and kept out of every export and backup. The sign-in keys are
+  folder (`.env`, gitignored, for a checkout), and kept out of every export and backup, as is the embedded T3 server's
+  whole base folder (`LIFE_STATE_DIR/agent-service/t3`: its settings, provider sign-ins and journals; never restored either). The sign-in keys are
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.

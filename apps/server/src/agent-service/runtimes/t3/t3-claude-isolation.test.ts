@@ -12,7 +12,6 @@ import {
   CLAUDE_HELD_ENV,
   claudeLaunchArgsOf,
   writeClaudeHome,
-  writeClaudeRules,
 } from "./t3-claude-home";
 
 // Life's Claude launch on his own Life against the real Claude Code on this Mac, with made-up settings in every place
@@ -187,7 +186,6 @@ test.skipIf(CLAUDE === null)(
     writeFileSync(guard, `${markerOf("guard")}\nexit 0\n`);
     const home = join(dir, "life-claude");
     writeClaudeHome(home, cfg);
-    writeClaudeRules(home, "Made-up rules.", cfg, true);
     const tokens = [
       ...claudeLaunchArgsOf(home, true).matchAll(/'([^']*)'|(\S+)/g),
     ].map((m) => m[1] ?? m[2] ?? "");

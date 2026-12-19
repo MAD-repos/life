@@ -1,4 +1,5 @@
 import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
+import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import type { Exchange } from "../../agent-service-reads/thread-reads";
 import { exchangesBefore } from "../../agent-service-reads/thread-reads";
@@ -98,8 +99,8 @@ export function carriedOf(
 
 /**
  * Whether main session `session` may go on: opened on the brief as it is now (a Codex thread resumed on a changed brief keeps
- * the old one, probed on 0.178), not ended since (`endFullSession`), and begun after his last deletion: its history may hold
- * the words he deleted, which nothing can take out of it.
+ * the old one, probed on 0.178), not ended since (`endFullSession`), and holding none of the words he deleted
+ * (`isSessionClearOfDeletions`): nothing can take them out of its history.
  */
 export const isSessionCurrent = (
   db: AgentService["db"],
@@ -110,10 +111,7 @@ export const isSessionCurrent = (
   if (opening?.rulesDigest !== sha256Hex(readMainBrief())) {
     return false;
   }
-  const openedAt = Date.parse(opening.startedAt);
-  return ![...(deletionsNow().deletedAt?.values() ?? [])].some(
-    (at) => Date.parse(at) >= openedAt
-  );
+  return isSessionClearOfDeletions(db, agent, session);
 };
 
 /** Whether the main session's ask starts a fresh session: none yet, its runtime no longer has it, or it may not go on (`isSessionCurrent`), which is stopped first. */

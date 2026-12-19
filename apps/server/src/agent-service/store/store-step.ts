@@ -150,6 +150,28 @@ export const STORE_STEPS: readonly StoreStep[] = [
     isBefore: (db) =>
       db.query(`select 1 ${T3_CACHE_COUNTED_TWICE} limit 1`).get() !== null,
   },
+  {
+    // Until each agent's instructions went to its own thread (§1 of `plan/2026-12-18-finish-t3.md`), every agent's brief
+    // shared one provider file that Codex rereads on resume: on 18 Dec 2026 a worker's history took in another agent's
+    // identity. So no session opened before resumes; each agent's next turn starts a fresh one, told its work from the
+    // store. The owner's word of 19 Dec 2026: "hard migrations if needed". Delete once run on his installations.
+    change: (db) => {
+      db.run(
+        "update session set ended_at = ?, why_ended = 'shared instructions' where ended_at is null",
+        [clock().toISOString()]
+      );
+      db.run(
+        "update agent set session = null, link = null where session is not null"
+      );
+    },
+    id: "end-shared-instruction-sessions",
+    isBefore: (db) =>
+      db
+        .query("select 1 from agent where session is not null limit 1")
+        .get() !== null ||
+      db.query("select 1 from session where ended_at is null limit 1").get() !==
+        null,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

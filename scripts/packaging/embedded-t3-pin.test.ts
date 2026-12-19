@@ -26,6 +26,7 @@ describe("the pin", () => {
     expect(EMBEDDED_T3_PIN.patches.map((p) => p.file)).toEqual([
       "0001-pi-session-servers.patch",
       "0002-claude-setting-sources.patch",
+      "0003-host-thread-instructions.patch",
     ]);
   });
 

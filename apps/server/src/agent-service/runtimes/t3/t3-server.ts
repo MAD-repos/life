@@ -12,7 +12,7 @@ import { join, posix, win32 } from "node:path";
 import { z } from "zod";
 import { sameSecret } from "../../../core/hash";
 import { held, releasePath, takeOwned } from "../../../core/lock";
-import { LIFE_STATE_DIR } from "../../../core/paths";
+import { EMBEDDED_T3_BASE } from "../../../core/paths";
 import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
 import { allowlistEnv, killGroup } from "../../../core/proc";
 import { writePrivate } from "../../../core/secret";
@@ -180,7 +180,7 @@ export function embeddedT3FilesOf(
 }
 
 /** The private base folder: T3's own home (`--base-dir`), never a personal T3's `~/.t3`. */
-export const EMBEDDED_T3_BASE = join(LIFE_STATE_DIR, "agent-service", "t3");
+export { EMBEDDED_T3_BASE };
 
 /**
  * The only variables of Life's environment the server sees; everything else (Life's keys, the Keychain's secrets the

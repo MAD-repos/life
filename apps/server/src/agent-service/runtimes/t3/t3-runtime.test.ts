@@ -17,10 +17,11 @@ import {
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
-import type { T3Client } from "./t3-client";
+import type { T3Client, T3Instructions } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
 import type { T3Prepared, T3RuntimeDeps } from "./t3-runtime";
 import {
+  instructionsOf,
   lifeTitleOf,
   prepareT3Providers,
   REAL_T3_RUNTIME_DEPS,
@@ -29,7 +30,7 @@ import {
   toolBridgesOf,
 } from "./t3-runtime";
 import { EMBEDDED_T3_BASE } from "./t3-server";
-import { claimT3Tools, t3BridgeSecret } from "./t3-tool-claims";
+import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 import type { T3Run, T3StreamItem } from "./t3-wire";
 import { T3TurnItem } from "./t3-wire";
 
@@ -51,10 +52,12 @@ function fakeT3(
     /** Why T3 fails a thread's projection, if it does. */
     projectionFailure?: (threadId: string) => Error | undefined;
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
+    /** T3 refuses the turn's instructions (a later revision held, or no host channel). */
+    refuseInstructions?: boolean;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
-  const rulesWritten: { home: string; rules: string; runtime: string }[] = [];
+  const instructionsSet: T3Instructions[] = [];
   const nativeNoted: { nativeIds: readonly string[]; threadId: string }[] = [];
   const listeners = new Map<string, (item: Heard) => void>();
   const exited = Promise.withResolvers<number | null>();
@@ -89,6 +92,16 @@ function fakeT3(
     pairingCredential: (scopes, label) => {
       calls.push({ kind: "pairingCredential", value: { label, scopes } });
       return Promise.resolve({ credential: "c", expiresAt: "e" });
+    },
+    setInstructions: (instructions) => {
+      calls.push({ kind: "instructions", value: { ...instructions } });
+      if (o.refuseInstructions === true) {
+        return Promise.reject(
+          new T3CallFailed("HostThreadInstructionsError", "refused")
+        );
+      }
+      instructionsSet.push(instructions);
+      return Promise.resolve();
     },
     projection: (threadId) => {
       const failure = o.projectionFailure?.(threadId);
@@ -128,10 +141,6 @@ function fakeT3(
     prepare: () =>
       Promise.resolve({
         blocked: o.blocked ?? {},
-        homes: {
-          claude: o.blocked?.claude ? undefined : "/nowhere/claude",
-          codex: o.blocked?.codex ? undefined : "/nowhere/codex",
-        },
         mcpServers: {},
         providerInstances: {
           ...(o.blocked?.claude ? {} : { claudeAgent: {} }),
@@ -148,9 +157,6 @@ function fakeT3(
         url: "http://t3.test",
       }),
     usdOf: (_, __, u) => u.tokensIn / 1000,
-    writeRules: (runtime, home, rules) => {
-      rulesWritten.push({ home, rules, runtime });
-    },
   };
   const play = (threadId: string, item: Heard) =>
     listeners.get(threadId)?.(item);
@@ -250,7 +256,7 @@ function fakeT3(
     live,
     nativeNoted,
     play,
-    rulesWritten,
+    instructionsSet,
     run,
     usage,
   };
@@ -990,7 +996,7 @@ test("a read-only turn is refused before anything is dispatched, as a pre-prompt
   expect(f.calls).toEqual([]);
 });
 
-test("a Claude ask runs on T3's Claude instance at its effort, with its rules in Life's Claude folder and the turn's credential armed", async () => {
+test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps, "claude");
   const r = await rt.talk(
@@ -1007,8 +1013,8 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules in
     },
     runtimeMode: "full-access",
   });
-  expect(f.rulesWritten).toEqual([
-    { home: "/nowhere/claude", rules: "Test rules.", runtime: "claude" },
+  expect(f.instructionsSet).toMatchObject([
+    { subject: "agt_test", text: "Test rules.", threadId: r.ref },
   ]);
   expect(claimT3Tools(r.ref, "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
   f.run(r.ref, "id_2", "completed");
@@ -1065,8 +1071,8 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
       options: [{ id: "thinking", value: "medium" }],
     },
   });
-  // Pi takes its rules in the turn's grant: no rules file is written.
-  expect(f.rulesWritten).toEqual([]);
+  // Pi takes its rules in the turn's grant: nothing goes through T3's host channel.
+  expect(f.instructionsSet).toEqual([]);
   const home = join(EMBEDDED_T3_BASE, "pi");
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, "turn-" + run.ref + ".usd"), "0.0123");
@@ -1085,7 +1091,7 @@ test("Pi refuses permanent keys and records the managed route's provider charge"
 test("Windows prepares no provider or tool bridge, even for an existing thread", async () => {
   const f = fakeT3();
   const prepared = await prepareT3Providers(true);
-  expect(prepared.homes).toEqual({});
+  expect(prepared.blocked.codex).toBeDefined();
   expect(prepared.providerInstances).toEqual({});
   expect(prepared.mcpServers).toEqual({});
   const set = t3RuntimesOf({ ...f.deps, prepare: async () => prepared });
@@ -1128,4 +1134,108 @@ test("the owner's T3 app is paired at T3's full-access level, never terminal, fi
       },
     },
   ]);
+});
+
+test("instructions-per-thread: two overlapping agents each give their own thread their own instructions, never a shared file, both start orders", async () => {
+  for (const order of [
+    ["a", "b"],
+    ["b", "a"],
+  ] as const) {
+    const f = fakeT3();
+    const set = t3RuntimesOf(f.deps);
+    const agents = {
+      a: agent({
+        agentToolConnection: {
+          key: "trn_a",
+          url: "http://127.0.0.1:1/mcp/agt_a",
+        },
+        id: "agt_a",
+        inForce: "SENTINEL-A in force",
+        isMainSession: false,
+        rules: "You are SENTINEL-A.",
+      }),
+      b: agent({
+        agentToolConnection: {
+          key: "trn_b",
+          url: "http://127.0.0.1:1/mcp/agt_b",
+        },
+        id: "agt_b",
+        inForce: "SENTINEL-B in force",
+        isMainSession: false,
+        rules: "You are SENTINEL-B.",
+      }),
+    };
+    const runs = await Promise.all(
+      order.map((k) => set.runtime("codex").start(agents[k], `brief ${k}`))
+    );
+    const byThread = new Map(
+      f.instructionsSet.map((i) => [i.threadId, i] as const)
+    );
+    expect(byThread.size).toBe(2);
+    for (const [i, k] of order.entries()) {
+      const given = byThread.get(runs[i]?.ref ?? "");
+      const other = k === "a" ? "B" : "A";
+      expect(given?.subject).toBe(`agt_${k}`);
+      expect(given?.text).toContain(`SENTINEL-${k.toUpperCase()}`);
+      expect(given?.text).not.toContain(`SENTINEL-${other}`);
+      // What holds on every request goes with the instructions, never into the message as quoted text.
+      expect(given?.text).toContain("in force");
+      expect(
+        f.calls.find(
+          (c) => c.kind === "launch" && c.value.threadId === runs[i]?.ref
+        )?.value
+      ).toMatchObject({ initialMessage: { text: `brief ${k}` } });
+    }
+    // Each set lands before its own thread's prompt.
+    for (const r of runs) {
+      const at = (kind: string) =>
+        f.calls.findIndex(
+          (c) => c.kind === kind && c.value.threadId === r?.ref
+        );
+      expect(at("instructions")).toBeLessThan(at("launch"));
+      f.run(r?.ref ?? "", "x", "completed");
+    }
+  }
+});
+
+test("instructions-per-thread: each turn's revision is later than the one before, so a later turn's instructions supersede the earlier", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(agent(), null, "one", () => undefined);
+  f.run(first.ref, "id_2", "completed");
+  await first.ended;
+  const second = await rt.talk(
+    agent({ inForce: "Changed priority: the flight first." }),
+    first.ref,
+    "two",
+    () => undefined
+  );
+  const [r1, r2] = f.instructionsSet;
+  expect(r1?.threadId).toBe(first.ref);
+  expect(r2?.threadId).toBe(first.ref);
+  expect(r2?.revision ?? 0).toBeGreaterThan(r1?.revision ?? 0);
+  expect(r2?.text).toContain("Changed priority: the flight first.");
+  f.run(second.ref, "id_3", "completed");
+  await second.ended;
+});
+
+test("instructions-per-thread: a turn whose instructions T3 refuses never starts, and its credential is never armed", async () => {
+  const f = fakeT3({ refuseInstructions: true });
+  const rt = t3RuntimeOf(f.deps);
+  disarmT3Tools("id_1");
+  await expect(
+    rt.talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  expect(
+    f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
+  ).toBe(false);
+  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+});
+
+test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {
+  expect(instructionsOf({ inForce: " Voice. ", rules: " Rules. " })).toBe(
+    "Rules.\n\nVoice."
+  );
+  expect(instructionsOf({ rules: "Rules." })).toBe("Rules.");
+  expect(instructionsOf({ inForce: "  ", rules: "Rules." })).toBe("Rules.");
 });

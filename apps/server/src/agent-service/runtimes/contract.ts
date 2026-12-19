@@ -79,7 +79,8 @@ export interface Agent {
   id: string;
   /**
    * What holds on every request (Life's voice, his standing instructions), added after compaction and never part of it:
-   * a runtime re-reads it on each request of the run, or gets it ahead of each message. None: nothing added.
+   * a runtime gives it with the turn's own instructions, at instruction priority, never as quoted message text. None:
+   * nothing added.
    */
   inForce?: string;
   /**
@@ -105,6 +106,13 @@ export interface Runtime {
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
+  /**
+   * Deletes session `ref` in the runtime for good (the embedded T3's `thread.delete`, which also purges its
+   * conversation), once nothing runs on it: true once the runtime holds it deleted or never held it, false when not now
+   * (a run on it, or the runtime not up); throws when the runtime failed it. Only a session that may hold words he
+   * deleted is discarded (`discardDeletedContentThreads`).
+   */
+  discard?: (ref: string) => Promise<boolean>;
   /** Warms the runtime for session `ref` without prompting (his presence on Ask Life, `keepMainSession`). */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**

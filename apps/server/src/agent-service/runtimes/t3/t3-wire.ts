@@ -11,9 +11,12 @@ export const T3_ORCHESTRATION_PROTOCOL = "2";
 
 /** The RPC methods Life calls (`ORCHESTRATION_V2_WS_METHODS` at the pin). */
 export const T3_METHODS = {
+  /** Life's patch 0003 (`scripts/packaging/embedded-t3-patches/`): a thread's own instructions, from the host session alone. */
+  clearThreadInstructions: "host.clearThreadInstructions",
   dispatchCommand: "orchestration.dispatchCommand",
   getThreadProjection: "orchestration.getThreadProjection",
   launchThread: "orchestration.launchThread",
+  setThreadInstructions: "host.setThreadInstructions",
   subscribeThread: "orchestration.subscribeThread",
 } as const;
 
@@ -198,6 +201,11 @@ export const T3Projection = z.object({
   providerThreads: z.array(z.unknown()).default([]),
   providerTurns: z.array(z.unknown()).default([]),
   runs: z.array(z.unknown()).default([]),
+  /** The thread itself, as far as Life reads it: `deletedAt` once T3 deleted it (`thread.delete`; its row stays as a tombstone). */
+  thread: z
+    .object({ deletedAt: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
   turnItems: z.array(z.unknown()).default([]),
 });
 export type T3Projection = z.infer<typeof T3Projection>;

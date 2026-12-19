@@ -665,3 +665,39 @@ const incompatibleExport = async (statement: string): Promise<string> => {
     await rm(dirname(AGENT_SERVICE_STORE), { recursive: true, force: true });
   }
 };
+
+test("an older export holding the embedded T3 server's folder restores without it, and says so", async () => {
+  const dir = await exported();
+  const canary = "CANARY-made-up-t3-secret-41bd";
+  const t3 = join(dir, "state", "agent-service", "t3");
+  mkdirSync(join(t3, "userdata"), { recursive: true });
+  writeFileSync(join(t3, "userdata", "settings.json"), `{"key":"${canary}"}`);
+  writeFileSync(join(t3, "auth.json"), `{"token":"${canary}"}`);
+  const store = new Database(join(t3, "state.sqlite"));
+  store.run("create table journal (said text)");
+  store.run(`insert into journal values ('${canary}')`);
+  store.close();
+  const manifestFile = join(dir, "manifest.json");
+  const m: {
+    counts: { rows: Record<string, Record<string, number>> };
+    files: { mtime: number; path: string; sha256: string; size: number }[];
+  } = JSON.parse(readFileSync(manifestFile, "utf8"));
+  for (const p of ["userdata/settings.json", "auth.json", "state.sqlite"]) {
+    const path = `state/agent-service/t3/${p}`;
+    // biome-ignore lint/performance/noAwaitInLoops: three files
+    const sha256 = await sha256Of(join(dir, path));
+    m.files.push({ mtime: 0, path, sha256, size: 1 });
+  }
+  // A count that would never match: the folder is not even counted.
+  m.counts.rows["state/agent-service/t3/state.sqlite"] = { journal: 99 };
+  writeFileSync(manifestFile, JSON.stringify(m));
+  const to = install();
+  const r = await restore(dir, to);
+  expect(r.notRestored).toEqual({
+    files: 3,
+    folder: "state/agent-service/t3",
+  });
+  expect(existsSync(join(to.state, "agent-service", "t3"))).toBe(false);
+  expect(existsSync(`${to.state}.importing`)).toBe(false);
+  expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
+});

@@ -19,7 +19,6 @@ import {
   readOwnerClaudeInstructions,
   readOwnerClaudeServers,
   writeClaudeHome,
-  writeClaudeRules,
 } from "./t3-claude-home";
 
 // Life's Claude Code instance on the embedded T3: what it reads of his Claude setup (nothing but the login folder he
@@ -104,12 +103,10 @@ test("his claude.ai account's connectors stay off, whatever the environment it w
   ]);
 });
 
-test("the rules are written private, in Life's folder", () => {
+test("instructions-per-thread: Life's rules file is written private and holds no agent's brief", () => {
   const home = join(mkdtempSync(join(tmpdir(), "life-claude-")), "claude");
-  writeClaudeRules(home, "  Answer briefly.  ");
-  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
-    "Answer briefly.\n"
-  );
+  writeClaudeHome(home, undefined, false);
+  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe("");
   // Readable by its owner alone: no bit for the group or others.
   expect(statSync(claudeRulesFileOf(home)).mode.toString(8).slice(-2)).toBe(
     "00"
@@ -214,14 +211,12 @@ test("his instruction file follows the agent's rules, its imports read in; a sec
     "Top rule.\nShared rule.\nDeeper rule.\n@./missing.md\nMail @someone stays.\n"
   );
   const home = join(root, "claude");
-  writeClaudeRules(home, "Answer briefly.", login, true);
+  writeClaudeHome(home, login, true);
   expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
-    "Answer briefly.\n\n---\n\n# Personal Claude instructions\n\nTop rule.\nShared rule.\nDeeper rule.\n@./missing.md\nMail @someone stays.\n"
+    "# Personal Claude instructions\n\nTop rule.\nShared rule.\nDeeper rule.\n@./missing.md\nMail @someone stays.\n"
   );
-  writeClaudeRules(home, "Answer briefly.", login, false);
-  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe(
-    "Answer briefly.\n"
-  );
+  writeClaudeHome(home, login, false);
+  expect(readFileSync(claudeRulesFileOf(home), "utf8")).toBe("");
 });
 
 test("under-agent-mark-claude: every tool Claude runs carries the agents' mark, so `bun life` refuses to write as him", () => {

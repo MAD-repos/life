@@ -227,6 +227,7 @@ const fakeStage = () =>
     format: 1,
     leftOut: {
       codex: "",
+      embeddedT3: "",
       env: [],
       keychain: "",
       secrets: "",

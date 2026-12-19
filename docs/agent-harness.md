@@ -43,6 +43,8 @@ For example, “Tell me immediately if delivery slips today” belongs with the 
 
 Ask Life and workers receive their playbook as standing rules. Life refreshes active owner instructions for each turn through `sessionAgentFor` and `readInForce`. Check the input a resumed session actually receives, including after a priority changes.
 
+Each agent's standing rules and active owner instructions reach its own thread alone, at instruction priority. Codex and Claude Code get them through the embedded T3's host channel (`host.setThreadInstructions`, Life's T3 patch 0003): only Life's bootstrap-signed session may set them, each turn sets a later immutable revision before its prompt, and a turn whose revision T3 refused never starts. Codex receives them as developer context on every turn, Claude Code in its system prompt when a session begins and, once they change, with each prompt (Claude Code keeps a resumed session's first system prompt; checked on 2.1.349). Pi claims them once with the turn's grant. A file every thread reads holds only the owner's own instructions. Never write an agent's brief there: Codex rereads it on resume, and on 18 Dec 2026 one worker received another's identity that way.
+
 ## Improve the working environment
 
 On a full turn, a missing tool can be part of the task. The agent can inspect available software, install a trusted skill or CLI, build a local utility and verify it on a representative input. Keep useful work at the narrowest appropriate scope. A temporary script can stay temporary. A reusable converter can live in a user tool directory alongside a skill that explains its inputs and checks. Verify that another session can discover and run it before claiming reuse.

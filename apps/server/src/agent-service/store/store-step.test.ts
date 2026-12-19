@@ -216,7 +216,7 @@ describe("the old shape", () => {
   });
 
   it("native-session adds the runtimes' own session ids, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(STORE_VERSION - 3);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("drop table native_session");
     db.run(
@@ -242,7 +242,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 3);
+    const { dir, path } = freshAt(STORE_VERSION - 4);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -286,7 +286,7 @@ describe("the old shape", () => {
   // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
   // `tokens_in` too. Made-up agents, sessions and counts.
   it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into session (agent_id, runtime, ref, link, started_at) values
@@ -341,6 +341,57 @@ describe("the old shape", () => {
       expect(
         readdirSync(dir).filter((f) =>
           f.startsWith("agent-service-before-t3-cache-counted-once-")
+        )
+      ).toHaveLength(1);
+    } finally {
+      upgraded.close();
+    }
+  });
+
+  // Regression case shared-instructions-identity: sessions opened while every agent's brief shared one provider file
+  // never resume. Made-up agents and sessions.
+  it("end-shared-instruction-sessions ends every open session and clears each agent's, once, behind its own copy", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      `insert into agent (id, brief, runtime, folder, session, link, status, created_at) values
+        ('agt_a', 'b', 'codex', '/tmp/a', 'thr_a', 't3-thread:thr_a', 'active', '2026-12-18T09:00:00Z'),
+        ('agt_b', 'b', 'claude', '/tmp/b', null, null, 'active', '2026-12-18T09:00:00Z')`
+    );
+    db.run(
+      `insert into session (agent_id, runtime, ref, link, started_at, ended_at, why_ended) values
+        ('agt_a', 'codex', 'thr_a', 't3-thread:thr_a', '2026-12-18T15:00:00Z', null, null),
+        ('agt_a', 'codex', 'thr_old', 't3-thread:thr_old', '2026-12-18T10:00:00Z', '2026-12-18T11:00:00Z', 'fresh'),
+        ('agt_b', 'claude', 'thr_b', 't3-thread:thr_b', '2026-12-18T16:00:00Z', null, null)`
+    );
+    db.close();
+
+    runStoreSteps(path, dir, STORE_STEPS);
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded.query("select id, session, link from agent order by id").all()
+      ).toStrictEqual([
+        { id: "agt_a", link: null, session: null },
+        { id: "agt_b", link: null, session: null },
+      ]);
+      expect(
+        upgraded
+          .query(
+            "select ref, why_ended, ended_at is not null as isEnded from session order by ref"
+          )
+          .all()
+      ).toStrictEqual([
+        { isEnded: 1, ref: "thr_a", why_ended: "shared instructions" },
+        { isEnded: 1, ref: "thr_b", why_ended: "shared instructions" },
+        { isEnded: 1, ref: "thr_old", why_ended: "fresh" },
+      ]);
+      expect(
+        readdirSync(dir).filter((f) =>
+          f.startsWith("agent-service-before-end-shared-instruction-sessions-")
         )
       ).toHaveLength(1);
     } finally {

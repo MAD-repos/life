@@ -133,6 +133,22 @@ export interface T3Client {
   ) => Promise<{ credential: string; expiresAt: string }>;
   /** Thread `threadId`'s projection now. */
   projection: (threadId: string) => Promise<T3Projection>;
+  /**
+   * Gives thread `threadId` its own instructions, revision `revision` (`T3Instructions`), through T3's host channel:
+   * only this client, signed in by the bootstrap secret Life alone holds, may set them; T3 hands them to that thread
+   * alone at instruction priority on its next provider turn. Resolves once T3 holds that revision; refused when T3
+   * holds a later one.
+   */
+  setInstructions: (instructions: T3Instructions) => Promise<void>;
+}
+
+/** One revision of a thread's own instructions: immutable once set, superseded only by a later revision. */
+export interface T3Instructions {
+  revision: number;
+  /** Who they are for (the agent's id): T3 keeps it beside them. */
+  subject: string;
+  text: string;
+  threadId: string;
 }
 
 const AccessToken = z.object({ access_token: z.string() });
@@ -417,6 +433,14 @@ export function t3ClientOf(
       return z
         .object({ credential: z.string(), expiresAt: z.string() })
         .parse(await post("/api/auth/pairing-token", { label, scopes }));
+    },
+    async setInstructions({ revision, subject, text, threadId }) {
+      await call(T3_METHODS.setThreadInstructions, {
+        revision,
+        subject,
+        text,
+        threadId,
+      });
     },
     async projection(threadId) {
       return T3Projection.parse(
