@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
@@ -48,17 +48,12 @@ import {
   recordTranscriptUnavailablePress,
 } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
-import {
-  hearings,
-  holdFor,
-  resumed,
-  retryHearing,
-  saveHearings,
-} from "./hearing-queue";
+import { hearings, holdFor, resumed } from "./hearing-queue";
 import {
   afterPoll,
   drainPendingPresses,
   fileDescriptions,
+  hearPage,
   watch,
   watchMessagesArrived,
 } from "./watch";
@@ -128,21 +123,62 @@ test("a conversation is heard once its speech is complete: 5 s after his last tu
   expect(pending.size).toBe(0);
 });
 
-test("a failed transcript stays due beyond five failures, a restart and the replay window", () => {
+test("the watcher recovers one wake after six failed fetches and a restart beyond the replay window", async () => {
   const store = voiceStore();
+  const start = Date.parse("2026-10-10T00:00:00.000Z");
+  const from = new Date(start).toISOString();
+  let attempts = 0;
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => {
+      attempts += 1;
+      return attempts <= 6
+        ? null
+        : { turns: [{ speakerId: null, text: "Hey Life, check the plants" }] };
+    },
+  });
   const pending: Pending = new Map();
-  const from = "2026-10-10T00:00:00.000Z";
-  const now = Date.parse("2026-10-20T00:00:00.000Z");
-  retryHearing(pending, { conversation: "missing", from, tries: 5 }, now);
-  saveHearings(store, pending);
-  const restarted = resumed(store, now);
-  expect(hearings(restarted, [], now, () => "complete")).toEqual([]);
-  expect(hearings(restarted, [], now + HOUR, () => "complete")).toEqual([
-    { conversation: "missing", from, tries: 6 },
-  ]);
-  saveHearings(store, restarted);
-  expect(resumed(store, now + HOUR).size).toBe(0);
-  store.db.close();
+  const pollOnce = (
+    queue: Pending,
+    owner: { at: string; conversation: string }[] = []
+  ) => hearPage(store, queue, new Map(), { owner, presses: [] }, null);
+  try {
+    setSystemTime(start);
+    apply(
+      store,
+      pageFixture({ turns: [fed(0, from, "p-me", "Me", "c1", true)] }),
+      from
+    );
+    await pollOnce(pending, [{ at: from, conversation: "c1" }]);
+    // A newer page moves c1 outside the restart replay window before its first fetch.
+    apply(
+      store,
+      pageFixture({ turns: [fed(1, from, "p-other", "Other", "c2")] }),
+      new Date(start + HOUR).toISOString()
+    );
+    expect(resumed(store, start + HOUR).has("c1")).toBe(true);
+    for (let i = 1; i <= 6; i += 1) {
+      setSystemTime(start + i * HOUR);
+      // biome-ignore lint/performance/noAwaitInLoops: a sequence of polls
+      await pollOnce(pending);
+      expect(attempts).toBe(i);
+      expect(readTasks()).toHaveLength(0);
+    }
+    const now = start + 10 * 24 * HOUR;
+    setSystemTime(now);
+    const restarted = resumed(store, now);
+    expect(restarted.get("c1")?.tries).toBe(6);
+    expect(await pollOnce(restarted)).toEqual(new Date(from));
+    expect(attempts).toBe(7);
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
+      "Hey Life, check the plants",
+    ]);
+    expect(resumed(store, now).has("c1")).toBe(false);
+  } finally {
+    setSystemTime();
+    server.close();
+    store.db.close();
+    rmSync(LEDGER, { force: true });
+  }
 });
 
 test("after a 3-day outage, his turns from before it are still heard, once, from his first turn", (): void => {
