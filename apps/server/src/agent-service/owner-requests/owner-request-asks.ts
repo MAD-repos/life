@@ -236,7 +236,7 @@ export async function submitAgentRequest(
       agentQuestionsNow().filter((d) => isDroppedOf(d) || isTakenOverOf(d)),
       { matter, chat }
     );
-    if (problem) {
+    if (typeof problem === "string") {
       throw new Error(`Not done: ${problem}.`);
     }
     return { instructions, sourceVersions };

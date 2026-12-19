@@ -327,7 +327,7 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
         options: [{ icon: "drop", id: "drop", label: "Drop" }],
         sourceVersions,
       },
-    ] as unknown as Parameters<typeof agentRequestOf>[1];
+    ] as Parameters<typeof agentRequestOf>[1];
     const result = agentRequestOf(ask, earlier, { matter: A });
     expect(result.sourceVersions).toBe(sourceVersions);
     // His Drop holds while the stamped sources are unchanged (his silence alone would refuse nothing).
