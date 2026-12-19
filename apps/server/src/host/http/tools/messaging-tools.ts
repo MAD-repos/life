@@ -230,7 +230,7 @@ export function messagingToolsOf(
       },
       says: [
         "One chat's messages, or one person's chats merged.",
-        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points, the chat's Life-only marks (a merged page's folded), its newest open draft (`draft`) and every open draft whole (`drafts`: on a person's page every network's, each with the `cardVersion` an answer names). `watch: true`: the page is open (a 60 s lease, renewed while it stays open).",
+        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points, the chat's Life-only marks (a merged page's folded), every open draft whole (`drafts`: on a person's page every network's, each with the `cardVersion` an answer names). `watch: true`: the page is open (a 60 s lease, renewed while it stays open).",
       ],
       surfaces: ["connector"],
     }),

@@ -538,6 +538,8 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
   ]);
   const page = await readChatPage();
   expect(page.chat.takes).toEqual(takes);
+  // Before the match: `toMatchObject` writes its matchers into the object it checks.
+  expectWire("read_messaging_chat_page_draft", steadyTokens(page));
   expect(page.drafts).toMatchObject([
     {
       cardVersion: expect.stringMatching(CARD_VERSION_HEX),
@@ -556,7 +558,6 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
       requestForOwner: "dec_000000000001",
     },
   ]);
-  expectWire("read_messaging_chat_page_draft", steadyTokens(page));
 });
 
 test("multi-bubble-remainder-never-resends: the page's draft card names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
