@@ -669,6 +669,20 @@ export const jobAudioMap = (db: Db, jobId: string) =>
     .where(eq(transcriptionJobs.id, jobId))
     .get();
 
+// The completed jobs of one source whose audio was stored, with their time maps.
+export const storedJobAudioOfSource = (db: Db, sourceId: string) =>
+  db
+    .select({ id: jobs.id, key: jobs.objectKey, map: jobs.map })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.sourceId, sourceId),
+        eq(jobs.state, "completed"),
+        isNotNull(jobs.objectKey)
+      )
+    )
+    .all();
+
 export const earliestBusyCapture = (db: Db, start: Date, end: Date) =>
   db
     .select({ at: min(jobs.captureStart) })

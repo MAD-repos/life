@@ -24,7 +24,7 @@ public actor LibraryStore {
     private let encoder = {
         let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e
     }()
-    private let decoder = JSONDecoder.json()
+    let decoder = JSONDecoder.json()
 
     public init(directory: URL, report: @escaping @Sendable (any Error) -> Void = { _ in }) throws {
         try self.init(directory: directory, flushes: true, report: report)

@@ -1,5 +1,6 @@
 // Backups of the phone's raw audio (docs/sync.md, "Who owns what"; logic in backup.ts): the sealed packs and the
 // phone's source.sqlite. Both are stored, neither is ever admitted as a job or read back by a processor.
+// And one read: what the server holds of a recording imported from the old app.
 import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Context } from "hono";
@@ -14,8 +15,10 @@ import {
 } from "../backup/index";
 import type { Services } from "../services";
 import { Hex64, Instant } from "../shared/index";
+import { storedJobAudioOfSource } from "../store/index";
 import { ApiError, json, router, SourceId, Stored, sizeLimit } from "./common";
 
+const OldId = z.string().regex(/^[A-Za-z0-9._-]{1,121}$/);
 const Name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const ShaHeader = z.object({ "x-content-sha256": Hex64 });
 const body = {
@@ -119,6 +122,53 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
       }),
       async (c) =>
         c.json(await readBackup(db, audio, c.req.valid("param").sourceId), 200)
+    )
+    .openapi(
+      createRoute({
+        description:
+          "The audio the server holds of one recording imported from the old app (source " +
+          "`import:<oldId>`): each completed job whose audio is in the audio store, read back now, with " +
+          "the capture stretches it keeps. The phone drops its own copy of the recording only when " +
+          "these cover it. Read-only.",
+        method: "get",
+        path: "/imported-recordings/{oldId}/audio",
+        request: { params: z.object({ oldId: OldId }) },
+        responses: {
+          200: json(
+            z
+              .object({
+                jobs: z.array(
+                  z.object({
+                    jobId: z.uuid(),
+                    segments: z.array(z.tuple([z.int(), z.int()])),
+                  })
+                ),
+              })
+              .openapi("ImportedRecordingAudio"),
+            "The jobs whose audio is held; none when the server holds none"
+          ),
+          503: json(
+            ApiError,
+            "The audio store is down (audio_store_unavailable)"
+          ),
+        },
+      }),
+      async (c) => {
+        const sourceId = `import:${c.req.valid("param").oldId}`;
+        const held: { jobId: string; segments: [number, number][] }[] = [];
+        try {
+          // Sequential reads: an imported recording has a few jobs.
+          for (const job of storedJobAudioOfSource(db, sourceId)) {
+            if (job.key && job.map && (await audio.get(job.key))) {
+              held.push({ jobId: job.id, segments: job.map.segments });
+            }
+          }
+        } catch {
+          c.header("Retry-After", "30");
+          return c.json(unavailable, 503);
+        }
+        return c.json({ jobs: held }, 200);
+      }
     );
 
   // Reads the body, checks it against the declared hash and keeps it; the answer for both uploads.

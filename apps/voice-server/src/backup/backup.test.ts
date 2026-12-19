@@ -129,6 +129,43 @@ test("an audio store that is down records nothing, and the pack goes in when it 
   expect((await held(app)).packs).toHaveLength(1);
 });
 
+test("an imported recording's held audio lists only its own completed jobs whose audio the store has", async () => {
+  const app = setup();
+  const imported = (
+    seconds: number,
+    key: string | null,
+    source = "import:old-1"
+  ) => {
+    const job = completedJob(seconds, key);
+    mapJob(env.db, job.id, [[1000 * seconds, 1000 * seconds + 500]]);
+    env.db
+      .update(transcriptionJobs)
+      .set({ sourceId: source })
+      .where(eq(transcriptionJobs.id, job.id))
+      .run();
+    return job;
+  };
+  const stored = imported(1, "jobs/a.ogg");
+  app.audioStore.objects.set("jobs/a.ogg", stored.data);
+  imported(2, "jobs/lost.ogg"); // recorded as stored, gone from the store
+  imported(3, null); // never sent
+  app.audioStore.objects.set(
+    "jobs/other.ogg",
+    imported(4, "jobs/other.ogg", "import:old-2").data
+  );
+  const read = () =>
+    app.request("/imported-recordings/old-1/audio", { headers: auth });
+  expect(await (await read()).json()).toEqual({
+    jobs: [{ jobId: stored.id, segments: [[1000, 1500]] }],
+  });
+  const none = await app.request("/imported-recordings/old-9/audio", {
+    headers: auth,
+  });
+  expect(await none.json()).toEqual({ jobs: [] });
+  app.audioStore.down = true;
+  expect((await read()).status).toBe(503);
+});
+
 test("source.sqlite keeps one snapshot per date and the last 7 dates", async () => {
   const app = setup();
   const path = `/backup/source-db/${SOURCE}`;

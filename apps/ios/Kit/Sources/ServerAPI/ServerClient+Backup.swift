@@ -37,6 +37,23 @@ extension ServerClient {
         try await sendRaw(try request("backup/source-db/\(source)", method: "PUT"), file: file, sha256: sha256)
     }
 
+    /// The capture stretches (epoch ms `[from, to]`) whose audio the server holds of a recording imported from the
+    /// old app, by its old id (`GET /imported-recordings/{oldId}/audio`); none when it holds none.
+    public func importedRecordingAudio(_ recordingID: String) async throws -> [[Int64]] {
+        struct Held: Decodable {
+            struct Job: Decodable { var segments: [[Int64]] }
+            var jobs: [Job]
+        }
+        guard
+            let id = recordingID.addingPercentEncoding(
+                withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._")))
+        else {
+            throw URLError(.badURL)
+        }
+        let held = try decode(Held.self, try await send(try request("imported-recordings/\(id)/audio")))
+        return held.jobs.flatMap(\.segments)
+    }
+
     /// A job's audio as the server keeps it (Ogg Opus), for a voice card's clip to play.
     public func jobAudio(_ job: UUID) async throws -> Data {
         try await send(try request("transcripts/\(lower(job))/audio"))

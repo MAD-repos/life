@@ -181,6 +181,7 @@ export {
   type SubmittedPosition,
   settledSpendingJobs,
   sourcePages,
+  storedJobAudioOfSource,
   submittedJobs,
   takeOpenFragment,
   unsettledSpendingJobs,

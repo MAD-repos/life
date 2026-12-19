@@ -81,6 +81,8 @@ final class SyncStore {
     @ObservationIgnored private var polling: Task<Void, Never>?
     /// The raw backup's round going on, beside the runs (`backUp`).
     @ObservationIgnored private var backingUp: Task<Void, Never>?
+    /// The one-time cleanup of the old app's imported recordings ran this launch (`dropImportedAudioTheServerHolds`).
+    @ObservationIgnored private var importedAudioChecked = false
     /// Keeps the app running while a run finishes after it went to the background (about 30 s).
     @ObservationIgnored private var awake = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var backgroundRunRequested = false
@@ -391,7 +393,23 @@ final class SyncStore {
     private func backUp() {
         guard backingUp == nil, mayBackUp, let uploader = driver?.uploader else { return }
         stayAwake()
+        var cleanup: (LibraryStore, ServerClient)?
+        if !importedAudioChecked, let library, let client {
+            (cleanup, importedAudioChecked) = ((library, client), true)
+        }
         backingUp = Task {
+            if let cleanup {
+                let (library, client) = cleanup
+                let done = await library.dropImportedAudioTheServerHolds { try await client.importedRecordingAudio($0) }
+                if done != LibraryStore.ImportedAudioCleanup() {
+                    appEvent(
+                        "importedAudio.cleanup",
+                        [
+                            "deleted": "\(done.deleted)", "notHeld": "\(done.notHeld)",
+                            "unanswered": "\(done.unanswered)",
+                        ])
+                }
+            }
             do {
                 for item in try await uploader.backUp() { appEvent("backup.skipped", ["item": item]) }
             } catch {

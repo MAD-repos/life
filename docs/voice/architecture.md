@@ -93,7 +93,7 @@ Kit builds and tests on the Mac:
   `backUp`, and the `Driver` (the one run; its steps are listed in `Driver.swift`).
 - `Library`: `library.sqlite`: the feed's conversations and quiet ranges, the only rows the phone reads
   (`LibraryCache.swift`; its turns, chapters, people and edits are not kept), this phone's playback quiet ranges, the location history to send, each imported
-  recording's audio file.
+  recording's audio file until the server is shown to hold it (docs/voice/formats.md, "Old app").
 - `ServerAPI`: `ServerClient`, one file per server domain, and `Outbox.swift`: the owner's edits (`OwnerIntent`) kept
   in `library.sqlite`, made into requests when replayed, and shown as waiting (`PendingEdits`); `DeviceToken`, the pairing
   with the voice server.
