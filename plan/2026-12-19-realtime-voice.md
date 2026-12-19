@@ -7,7 +7,7 @@ Thread: T3 Runtime Integration for Life
 PRs: none yet
 
 Step 2 of three, after [Hey Life reliable](2026-12-19-hey-life-reliable.md) and
-[Instant Hey Life](2026-12-19-instant-hey-life.md). Blocked on the owner's three items under "Waiting on the owner".
+[Instant Hey Life](2026-12-19-instant-hey-life.md). Blocked on the owner's two items under "Waiting on the owner".
 
 ## Goal
 
@@ -49,8 +49,10 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
 - [ ] Feel test · V01. A scratch page on the Mac against GPT-Live with a fake backend that waits 10 to 40 s and
   returns canned answers. No Life code, no Life data. The one question: does the fill-in conversation feel good at
   Life's real turn lengths? He judges.
-- [ ] Real answers · V02. Swap the fake backend for a local script that calls `ask_life` with his paired token,
-  on headphones, for an afternoon. Life's answers now reach OpenAI.
+- [ ] Real answers · V02. Swap the fake backend for a local script that asks Life at `reads`, on headphones, for
+  an afternoon. Life's answers now reach OpenAI. `ask_life` on his paired token is full power, so the script uses a
+  door that is `reads` by role, as the Siri session is. If none fits a script, stop and say so: V02 never runs at
+  full power.
 - [ ] Gate · V03. Build the product only if he wants it after V02.
 - [ ] Broker · V04. The Mac's session route and delegation handler. His transcript verbatim as the ask's words.
   Steps to progress, the answer to speech, an interruption to a steer.
@@ -68,12 +70,14 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
 - **GPT-Live with client delegation**, not classic Realtime with a tool. The delegation hands the app an id and
   the app builds the request from his transcript, which fits "his words verbatim". A tool call's arguments would be
   the model's words.
-- **Open, the owner's: the provider.** "Model calls go only through the provider he chose"
-  (`.claude/rules/models-and-prompts.md`). OpenAI's API on a key is a new one. It needs his dated ruling in the PR.
+- **The owner's ruling of 19 Dec 2026, for the tests only.** Asked "may your voice go to OpenAI's API? OpenAI
+  keeps abuse logs up to 30 days unless zero retention is granted", he picked "Yes, with real answers". That
+  covers V01 and V02, read-only as the option he picked said. It is not the product's provider ruling: "model calls go only through
+  the provider he chose" (`.claude/rules/models-and-prompts.md`) still needs his dated word in the product's PR.
 - **Open, the owner's: the power of a voice ask.** Three facts weigh against full power. He reads dictated text
   before he sends it, and here nothing is read. The session has no speaker check, and the microphone hears anyone.
   The Siri session is `reads` because another company's model stood between him and Life. For full power: he opened
-  the session on his own unlocked phone, as he does to type an ask. Proposed: `reads` for V02. Full power in the
+  the session on his own unlocked phone, as he does to type an ask. V02 is `reads` by his ruling. Full power in the
   product only with his ruling and a named proof that the words are his. Sends stay on a card's tap either way.
 - **Open, the owner's: where the voice surface lives**, under "nothing draws over the thread".
 
@@ -81,8 +85,6 @@ benefit. Listed price: $0.05 a minute active, $0.02 standby, about $45 a month a
 
 1. Claim the API credits in his ChatGPT billing settings and link an API organisation.
 2. An API key from it, in the Agents vault.
-3. His yes that his voice goes to OpenAI's API for V01, and Life's answers for V02, knowing OpenAI keeps abuse logs
-   up to 30 days unless zero retention is granted.
 
 ## Unverified
 
@@ -96,4 +98,4 @@ Read from OpenAI's docs on 19 Dec 2026 by a research agent. Nothing was run.
 
 ## Next safe action
 
-None until item 3. Then V01.
+V01 as soon as the key exists.

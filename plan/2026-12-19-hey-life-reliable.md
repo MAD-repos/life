@@ -76,10 +76,10 @@ The chain test comes first and must fail on main for each bug below before its f
 
 - **Tests before fixes** (19 Dec 2026): he has iterated on this many times without a chain test. The test is the
   deliverable. The fixes prove it.
-- **Open, the owner's: an unsure voice.** Today a wake whose speaker Life cannot confirm is refused. Proposed: keep
-  the refusal for anything that acts and let the main session answer a read-only question (`reads` power). The
-  refusal is what stops a bystander commanding Life, so it stays as it is until he rules.
-
+- **The owner's ruling of 19 Dec 2026: an unsure voice is refused.** Asked what Life should do when it hears
+  "Hey Life" but cannot confirm the voice was his, he wrote: "It should refuse, but also we just gotta make sure
+  that it's 100% reliable, that it's know it's me and it's fast". The refusal stays. Knowing his voice, reliably and
+  fast, is this plan's work: measured first on a copy of the voice store, counts only.
 - **Open, the owner's: a wake credited to someone else.** Today it makes no ask and shows nothing. Showing a
   failure for each would notify him of a bystander's or a television's "hey Life". Proposed: no notification, and
   one logged line each, so a run of them is visible.
