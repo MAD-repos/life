@@ -292,6 +292,7 @@ test("Windows' guard command means the same in every shell and refuses on any fa
     "base64"
   ).toString("utf16le");
   expect(script.startsWith("trap { exit 2 }")).toBe(true);
+  expect(script).toContain("Write-Error $why -ErrorAction Continue");
   expect(script).toContain("-PathType Leaf");
   expect(script).toContain("if ($code -eq 0) { exit 0 }");
   expect(script.trimEnd().endsWith("exit 2")).toBe(true);

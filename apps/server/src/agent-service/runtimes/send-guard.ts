@@ -41,7 +41,8 @@ const UNIX_GUARD =
 const WINDOWS_GUARD_SCRIPT = [
   "trap { exit 2 }",
   "$ErrorActionPreference = 'Stop'",
-  "function Refuse($why) { try { [Console]::Error.WriteLine($why) } catch {} ; exit 2 }",
+  // Codex refuses an exit 2 only with a reason: Write-Error still writes one where [Console] is blocked (Constrained Language Mode).
+  "function Refuse($why) { try { [Console]::Error.WriteLine($why) } catch { Write-Error $why -ErrorAction Continue } ; exit 2 }",
   "try {",
   "  if (-not (Test-Path -LiteralPath $env:LIFE_SEND_GUARD -PathType Leaf)) { throw 'its script is missing' }",
   "  $call = New-Object System.IO.MemoryStream",
