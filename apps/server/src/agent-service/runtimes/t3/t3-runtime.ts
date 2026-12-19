@@ -181,12 +181,23 @@ interface Running {
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
 
+/** What a read-only turn is told of its limit up front, so it never learns it only from a refusal; the guard enforces it. */
+export const READS_LIMIT =
+  "On this turn you can call only the `agent_service` and `life_connector` tools; every other tool, instruction file or skill that names one is refused here, so answer with those two.";
+
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
- * voice, his standing instructions). Both go at instruction priority, never into the message as quoted text. Pure.
+ * voice, his standing instructions), then a read-only turn's limit (`READS_LIMIT`). All go at instruction priority,
+ * never into the message as quoted text. Pure.
  */
-export const instructionsOf = (agent: Pick<Agent, "inForce" | "rules">) =>
-  [agent.rules?.trim(), agent.inForce?.trim()]
+export const instructionsOf = (
+  agent: Pick<Agent, "inForce" | "power" | "rules">
+) =>
+  [
+    agent.rules?.trim(),
+    agent.inForce?.trim(),
+    agent.power === "reads" ? READS_LIMIT : undefined,
+  ]
     .filter((part): part is string => Boolean(part))
     .join("\n\n");
 

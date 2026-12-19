@@ -15,6 +15,7 @@ import type { T3RuntimeDeps } from "./t3-runtime";
 import {
   instructionsOf,
   lifeTitleOf,
+  READS_LIMIT,
   REAL_T3_RUNTIME_DEPS,
   t3RuntimeOf,
   t3RuntimesOf,
@@ -877,6 +878,10 @@ test("a read-only turn runs on a fresh thread the send guard holds to Life's too
   expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
     threadId: r.ref,
   });
+  expect(f.instructionsSet.at(-1)).toMatchObject({
+    text: `Test rules.\n\n${READS_LIMIT}`,
+    threadId: r.ref,
+  });
   expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
   expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
   f.run(r.ref, "id_2", "completed");
@@ -889,6 +894,7 @@ test("a read-only turn runs on a fresh thread the send guard holds to Life's too
   );
   expect(full.ref).not.toBe(r.ref);
   expect(full.ref.startsWith(READS_THREAD)).toBe(false);
+  expect(f.instructionsSet.at(-1)?.text).not.toContain(READS_LIMIT);
   expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
@@ -1072,11 +1078,13 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
 });
 
 test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {
-  expect(instructionsOf({ inForce: " Voice. ", rules: " Rules. " })).toBe(
-    "Rules.\n\nVoice."
-  );
-  expect(instructionsOf({ rules: "Rules." })).toBe("Rules.");
-  expect(instructionsOf({ inForce: "  ", rules: "Rules." })).toBe("Rules.");
+  expect(
+    instructionsOf({ inForce: " Voice. ", power: "full", rules: " Rules. " })
+  ).toBe("Rules.\n\nVoice.");
+  expect(instructionsOf({ power: "full", rules: "Rules." })).toBe("Rules.");
+  expect(
+    instructionsOf({ inForce: "  ", power: "full", rules: "Rules." })
+  ).toBe("Rules.");
 });
 
 test("Pi turns are priced as OpenRouter's (never free) and start on Pi's own default model", () => {
