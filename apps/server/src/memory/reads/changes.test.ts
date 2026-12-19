@@ -421,8 +421,7 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     const read = await readObservation(older.id);
     expect(read.status).toMatchObject({ state: "retired", why: null });
     const p = items.find((i) => i.type === "inferred_person");
-    expect(p).toBeDefined();
-    expect((p!.record as InferredPerson).evidence).toEqual([
+    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
       { deleted: true, unit: o.unit } as never,
       evidence("a kept made-up line", "unit_000000000ok1"),
       { deleted: true, unit: "unit_00000000gone" } as never,
@@ -560,8 +559,7 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       types: ["observation", "inferred_person"],
     });
     const p = items.find((i) => i.type === "inferred_person");
-    expect(p).toBeDefined();
-    expect((p!.record as InferredPerson).evidence).toEqual([
+    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
       { deleted: true, unit: hit.id } as never,
       { quote: "a kept made-up line", unit: kept.id },
     ]);

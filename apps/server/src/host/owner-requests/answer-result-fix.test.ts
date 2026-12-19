@@ -45,9 +45,10 @@ test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-ch
     at: new Date().toISOString(),
     kind: "messages-check",
   });
-  const showOnComputer = ("showMessages" +
-    "AutomationOnComputer") as keyof typeof macAccess;
-  const show = spyOn(macAccess, showOnComputer).mockResolvedValueOnce({
+  const show = spyOn(
+    macAccess,
+    "showMessagesAutomationOnComputer"
+  ).mockResolvedValueOnce({
     at: new Date().toISOString(),
     computerHandoff: {
       acknowledgedAt: "2026-12-18T14:00:01.000Z",

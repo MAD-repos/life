@@ -586,11 +586,8 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
 
       // Scope with no unit_/ep_ deletions never touches index/disk; queue-level scope reads by id lazily
       // at most once across items, and still hides a timeless clip from another day in the same queue.
-      const readUnits = ("readRaw" + "UnitsByIds") as keyof typeof memoryReads;
-      const readEpisodes = ("readEpisodes" +
-        "ByIds") as keyof typeof memoryReads;
-      const unitsSpy = spyOn(memoryReads, readUnits);
-      const episodesSpy = spyOn(memoryReads, readEpisodes);
+      const unitsSpy = spyOn(memoryReads, "readRawUnitsByIds");
+      const episodesSpy = spyOn(memoryReads, "readEpisodesByIds");
       try {
         const cleanScope = voiceDeletionScopeOf({
           ...NO_DELETIONS,

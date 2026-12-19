@@ -103,7 +103,7 @@ test("a person or area page shows no line citing an observation he deleted", () 
         kind: "deleted",
         oldHashes: ["dddddddddddddddd"],
         refs: ["obs_aaaaaaaaaaaa", "msg:whatsapp|m2"],
-        said: "made-up digest",
+        said: "0123456789abcdef",
         schemaVersion: 1,
         shown: [],
         withSources: false,
