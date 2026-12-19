@@ -17,7 +17,7 @@ and **Quit Life**. While something needs you, the **L** carries a flag.
 
 ## Sign in with Claude
 
-Choose **Claude** to use your Pro or Max plan for memory. Ask Life is unavailable in Windows pilot 0.12.2. Life checks for the native Claude Code installation, installs it if
+Choose **Claude** to use your Pro or Max plan for memory and Ask Life. Life checks for the native Claude Code installation, installs it if
 needed and opens your browser. Finish sign-in on this PC. Choose **Open it again** if the tab is missing.
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose
 **Set up Claude later** and pair your phone. Return to **Set up Life…** to finish signing in before using memory.

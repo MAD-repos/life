@@ -8,6 +8,7 @@ import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
+import { WINDOWS } from "../../core/platform";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
@@ -28,15 +29,99 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
+/** The Mac's guard command: the script is checked first, since `bun` given no file prints its help and exits 0. */
+const UNIX_GUARD =
+  '[ -f "$LIFE_SEND_GUARD" ] && BUN_BE_BUN=1 "$LIFE_BUN" "$LIFE_SEND_GUARD" || exit 2';
+
 /**
- * The guard as a `PreToolUse` command hook: a shell command, the same text everywhere (a runtime may trust it by its
- * hash), any failure a refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
+ * The guard in PowerShell. PowerShell hands no stdin to a native command, so it reads the call's raw bytes and passes
+ * them to the guard itself (no re-encoding); the guard's stdout and stderr stay the hook's. Anything but the guard's own
+ * 0 refuses, with a reason (Codex blocks on exit 2 only with stderr); `trap` refuses whatever fails, even the reason.
  */
-export const SEND_GUARD_HOOK = {
-  command:
-    '[ -f "$LIFE_SEND_GUARD" ] && BUN_BE_BUN=1 "$LIFE_BUN" "$LIFE_SEND_GUARD" || exit 2',
-  matcher: ".*",
+const WINDOWS_GUARD_SCRIPT = [
+  "trap { exit 2 }",
+  "$ErrorActionPreference = 'Stop'",
+  // Codex refuses an exit 2 only with a reason: Write-Error still writes one where [Console] is blocked (Constrained Language Mode).
+  "function Refuse($why) { try { [Console]::Error.WriteLine($why) } catch { Write-Error $why -ErrorAction Continue } ; exit 2 }",
+  "try {",
+  "  if (-not (Test-Path -LiteralPath $env:LIFE_SEND_GUARD -PathType Leaf)) { throw 'its script is missing' }",
+  "  $call = New-Object System.IO.MemoryStream",
+  "  [Console]::OpenStandardInput().CopyTo($call)",
+  "  $start = New-Object System.Diagnostics.ProcessStartInfo $env:LIFE_BUN",
+  "  $start.Arguments = '\"' + $env:LIFE_SEND_GUARD + '\"'",
+  "  $start.UseShellExecute = $false",
+  "  $start.RedirectStandardInput = $true",
+  "  $start.EnvironmentVariables['BUN_BE_BUN'] = '1'",
+  "  $guard = [System.Diagnostics.Process]::Start($start)",
+  "  $bytes = $call.ToArray()",
+  "  $guard.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)",
+  "  $guard.StandardInput.Close()",
+  "  $guard.WaitForExit()",
+  "  $code = $guard.ExitCode",
+  "} catch {",
+  '  Refuse "Life\'s send guard could not run, so this call is refused: $_"',
+  "}",
+  "if ($code -eq 0) { exit 0 }",
+  'if ($code -ne 2) { Refuse "Life\'s send guard failed ($code), so this call is refused." }',
+  "exit 2",
+].join("\n");
+
+/** Windows PowerShell by its full path: a hook's environment may carry no PATH. Forward slashes read alike in every shell. */
+const POWERSHELL = `${(process.env.SystemRoot ?? "C:\\Windows").replaceAll("\\", "/")}/System32/WindowsPowerShell/v1.0/powershell.exe`;
+
+/** Windows' guard as a program and its arguments: Claude Code starts it with no shell between (`args`). */
+export const WINDOWS_GUARD = {
+  args: [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-EncodedCommand",
+    Buffer.from(WINDOWS_GUARD_SCRIPT, "utf16le").toString("base64"),
+  ],
+  program: POWERSHELL,
 };
+
+/**
+ * Windows' guard command. A hook there runs in Git Bash, PowerShell or cmd depending on the runtime and the PC, and any
+ * exit but 2 lets the call through: so one command every shell reads the same way, nothing in it a shell interprets
+ * (letters, digits, spaces, slashes and base64).
+ */
+export const WINDOWS_GUARD_COMMAND = [
+  WINDOWS_GUARD.program,
+  ...WINDOWS_GUARD.args,
+].join(" ");
+
+/**
+ * The oldest runtimes whose Windows hooks hold the guard: Claude Code's `args` and `onFailure` (2.1.295) and its settled
+ * Windows hook shell (2.1.310); Codex's `onFailure` (0.173.0). An older one would let a call through when the guard
+ * can't start, so Life refuses it on Windows.
+ */
+export const WINDOWS_HOOK_FLOORS = { claude: "2.1.310", codex: "0.173.0" };
+
+/** Whether the first `x.y.z` in `text` (a `--version` line) is at least `floor`; no version, false. Pure. */
+export const isVersionAtLeast = (text: string, floor: string) => {
+  const found = text.match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!found) {
+    return false;
+  }
+  const have = found.slice(1).map(Number);
+  const need = floor.split(".").map(Number);
+  const at = have.findIndex((part, i) => part !== need[i]);
+  return at === -1 || (have[at] ?? 0) > (need[at] ?? 0);
+};
+
+/**
+ * The guard as a `PreToolUse` command hook: one text per platform (a runtime may trust it by its hash), any failure a
+ * refusal (exit 2). On Windows its spawn failing refuses too (`onFailure`, read by Claude Code and newer Codex).
+ */
+export const SEND_GUARD_HOOK: {
+  command: string;
+  matcher: string;
+  onFailure?: "block";
+} = WINDOWS
+  ? { command: WINDOWS_GUARD_COMMAND, matcher: ".*", onFailure: "block" }
+  : { command: UNIX_GUARD, matcher: ".*" };
 
 const MESSAGING_SITES =
   /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i;

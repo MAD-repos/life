@@ -10,6 +10,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../../core/paths";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
+import { exec } from "../../../core/proc";
 import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import {
@@ -27,6 +28,7 @@ import {
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
+import { isVersionAtLeast, WINDOWS_HOOK_FLOORS } from "../send-guard";
 import { readGuardEnv } from "../send-guard-env";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
 import {
@@ -190,6 +192,23 @@ export function codexInstanceOf(o: {
 /** Why a side of the preparation failed, as its runtime's block. */
 const whyOf = (error: unknown) => errorOf(error).error;
 
+/** On Windows, refuses a runtime older than its hook floor (`WINDOWS_HOOK_FLOORS`): its hooks could let a call through. */
+async function refuseOldHookRunner(
+  runtime: keyof typeof WINDOWS_HOOK_FLOORS,
+  binary: string
+) {
+  if (!WINDOWS) {
+    return;
+  }
+  const floor = WINDOWS_HOOK_FLOORS[runtime];
+  const result = await exec([binary, "--version"], { timeout: 30_000 });
+  if (result.code !== 0 || !isVersionAtLeast(result.stdout, floor)) {
+    throw new Error(
+      `Life's agents on Windows need ${runtime === "claude" ? "Claude Code" : "Codex"} ${floor} or newer: update it, then try again`
+    );
+  }
+}
+
 /** Life's Codex instance: Life's managed Codex, its home under T3's base, the guard's trust and environment. */
 async function prepareCodex(guardEnv: Record<string, string>) {
   const codex = await resolveManagedCodex();
@@ -199,6 +218,7 @@ async function prepareCodex(guardEnv: Record<string, string>) {
   const home = join(EMBEDDED_T3_BASE, "codex");
   writeCodexHome(home, undefined, isOwnLife());
   const binary = codex.binary.stagedPath;
+  await refuseOldHookRunner("codex", binary);
   const trust = await readCodexHooksTrust(binary, home);
   return {
     home,
@@ -213,11 +233,12 @@ async function prepareCodex(guardEnv: Record<string, string>) {
 }
 
 /** Life's Claude instance: his Claude Code, on the login folder he chose (`agentService.claudeLogin`), the guard as its hooks. */
-function prepareClaude(guardEnv: Record<string, string>) {
+async function prepareClaude(guardEnv: Record<string, string>) {
   const binary = claudeProgram();
   if (!claudeInstalled(binary)) {
     throw new Error("Claude Code is not installed on this machine");
   }
+  await refuseOldHookRunner("claude", binary);
   const home = join(EMBEDDED_T3_BASE, "claude");
   const loginDir = readClaudeLoginDir();
   writeClaudeHome(home, loginDir, isOwnLife());
@@ -242,19 +263,7 @@ function preparePi() {
 }
 
 /** The real preparation: each runtime's instance, one failing never keeping the other off; the tool bridges for both. */
-export async function prepareT3Providers(
-  windows = WINDOWS
-): Promise<T3Prepared> {
-  // Setup's memory login is independent. No Windows agent probes, logins or tools
-  // until the packaged provider, its hooks and a full turn are verified together.
-  if (windows) {
-    const why = "Life’s agents aren’t available on Windows yet.";
-    return {
-      blocked: { claude: why, codex: why, pi: why },
-      mcpServers: {},
-      providerInstances: {},
-    };
-  }
+export async function prepareT3Providers(): Promise<T3Prepared> {
   if (SHIM === undefined) {
     throw new Error(
       "Life's T3 tool bridge is missing: no agent starts without its tools"
@@ -271,7 +280,7 @@ export async function prepareT3Providers(
   };
   const sides: [T3RuntimeName, () => Promise<{ instance: unknown }>][] = [
     ["codex", () => prepareCodex(guardEnv)],
-    ["claude", () => Promise.resolve().then(() => prepareClaude(guardEnv))],
+    ["claude", () => prepareClaude(guardEnv)],
     ["pi", () => Promise.resolve().then(preparePi)],
   ];
   await Promise.all(

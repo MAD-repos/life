@@ -8,9 +8,11 @@ import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
+  isVersionAtLeast,
   programsOf,
   SEND_GUARD_HOOK,
   sendRefusalOf,
+  WINDOWS_GUARD_COMMAND,
 } from "./send-guard";
 
 // The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
@@ -277,6 +279,33 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
   expect(
     (await run(bash("ls"), { ...withFacts, LIFE_SEND_GUARD: "" })).code
   ).toBe(2);
+});
+
+// Regression case: windows-guard-any-shell (the bash one-liner misread by PowerShell or cmd exits 1: the call went through).
+// The script itself runs on Windows only: the Windows proof (windows-codex.yml) runs it through every shell.
+test("Windows' guard command means the same in every shell and refuses on any failure", () => {
+  const command = WINDOWS_GUARD_COMMAND;
+  expect(command).toMatch(/^[A-Za-z0-9 .+/=:-]+$/);
+  expect(command).toMatch(/^[A-Z]:\/.*\/powershell\.exe /);
+  const script = Buffer.from(
+    command.split(" ").at(-1) ?? "",
+    "base64"
+  ).toString("utf16le");
+  expect(script.startsWith("trap { exit 2 }")).toBe(true);
+  expect(script).toContain("Write-Error $why -ErrorAction Continue");
+  expect(script).toContain("-PathType Leaf");
+  expect(script).toContain("if ($code -eq 0) { exit 0 }");
+  expect(script.trimEnd().endsWith("exit 2")).toBe(true);
+});
+
+test("a runtime's --version line meets its Windows hook floor or not", () => {
+  expect(isVersionAtLeast("2.1.310 (Claude Code)", "2.1.310")).toBe(true);
+  expect(isVersionAtLeast("2.2.0 (Claude Code)", "2.1.310")).toBe(true);
+  expect(isVersionAtLeast("2.1.299 (Claude Code)", "2.1.310")).toBe(false);
+  expect(isVersionAtLeast("codex-cli 0.179.0", "0.173.0")).toBe(true);
+  expect(isVersionAtLeast("codex-cli 0.162.1", "0.173.0")).toBe(false);
+  expect(isVersionAtLeast("codex-cli 1.0.0", "0.173.0")).toBe(true);
+  expect(isVersionAtLeast("unknown", "0.173.0")).toBe(false);
 });
 
 // Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no

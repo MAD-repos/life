@@ -74,8 +74,12 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
               message: { role: "user" },
               systemPromptOptions: { sections: {} },
             });
-          if (name === "tool_call") call = invoke;
-          if (name === "tool_result") after = invoke;
+          if (name === "tool_call") {
+            call = invoke;
+          }
+          if (name === "tool_result") {
+            after = invoke;
+          }
         },
         registerMcpServer: (name) => {
           order.push(name);

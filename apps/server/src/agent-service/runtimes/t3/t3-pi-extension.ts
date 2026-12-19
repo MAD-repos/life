@@ -37,8 +37,9 @@ export default async function install(
 ) {
   pi.on("project_trust", () => ({ trusted: "no" }));
   // T3 probes the installed CLI without a session. No provider, key or tools for discovery.
-  if (env.T3CODE_THREAD_ID === undefined && env.LIFE_PI_SERVERS === undefined)
+  if (env.T3CODE_THREAD_ID === undefined && env.LIFE_PI_SERVERS === undefined) {
     return;
+  }
   const servers: Server[] = JSON.parse(env.LIFE_PI_SERVERS ?? "[]");
   const agent = servers.find((s) => s.name === "agent_service");
   delete env.LIFE_PI_SERVERS;
@@ -97,7 +98,9 @@ export default async function install(
     phase: "PreToolUse" | "PostToolUse"
   ) => {
     const tool = event.toolName;
-    if (!(env.LIFE_BUN && env.LIFE_SEND_GUARD)) return undefined;
+    if (!(env.LIFE_BUN && env.LIFE_SEND_GUARD)) {
+      return;
+    }
     return spawnSync(env.LIFE_BUN, [env.LIFE_SEND_GUARD], {
       encoding: "utf8",
       env: { ...env, BUN_BE_BUN: "1" },
@@ -122,7 +125,9 @@ export default async function install(
   // Pi skips tool_result for blocked calls. Only an executed tool belongs in the action log.
   pi.on("tool_result", (event) => {
     const guard = runGuard(event, "PostToolUse");
-    if (guard?.status !== 0 || !guard.stdout) return undefined;
+    if (guard?.status !== 0 || !guard.stdout) {
+      return;
+    }
     try {
       const notice: unknown = JSON.parse(guard.stdout).hookSpecificOutput
         ?.additionalContext;
@@ -131,7 +136,6 @@ export default async function install(
         : undefined;
     } catch {
       // The tool already ran. A malformed hook reply must never cause a retry.
-      return undefined;
     }
   });
   let billed: number | null = 0;
