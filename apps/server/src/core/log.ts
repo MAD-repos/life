@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeHeapSnapshot } from "node:v8";
 import { SECOND } from "./clock";
@@ -199,18 +200,22 @@ const TRIM_EVERY_TICKS = 60;
 export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
   heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
 
+const NOT_A_NAME = /[^a-z0-9-]/g;
 /**
- * A developer's `kill -USR2 <pid>` writes this process's heap snapshot to `LIFE_STATE_DIR/heap/`, to see what holds its
- * memory. The file holds what the process holds, his words included: it stays in his state folder, and whoever asked
- * for it deletes it. The process stops while it is written (about 2 s per 100 MB of heap).
+ * A developer's `kill -USR2 <pid>` writes this process's heap snapshot, to see what holds its memory. The file holds
+ * what the process holds, his words and keys included, so it goes to his own temporary folder, readable by him alone:
+ * outside the state folder, which exports and backups copy. Whoever asked for it deletes it. The process stops while
+ * it is written (about 2 s per 100 MB of heap), so anything waiting on a lock it holds may answer busy.
  */
 function writeHeapSnapshotFile(command: string | undefined) {
   try {
-    const dir = join(LIFE_STATE_DIR, "heap");
-    mkdirSync(dir, { mode: 0o700, recursive: true });
-    writeHeapSnapshot(
-      join(dir, `${command ?? "life"}-${process.pid}.heapsnapshot`)
+    const name = (command ?? "life").replace(NOT_A_NAME, "");
+    const file = join(
+      tmpdir(),
+      `life-heap-${name}-${process.pid}.heapsnapshot`
     );
+    writeHeapSnapshot(file);
+    chmodSync(file, 0o600);
   } catch {
     // A failed diagnostic must never take the process down.
   }
