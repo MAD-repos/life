@@ -123,6 +123,16 @@ export function openAgentServiceStore(path = AGENT_SERVICE_STORE) {
   return db;
 }
 
+/** Opens the agent service's store for one call and closes it after, for callers outside the store. */
+export const withAgentServiceStore = <T>(fn: (db: Database) => T): T => {
+  const db = openAgentServiceStore();
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+};
+
 export const saveCursor = (db: Database, name: string, value: string | null) =>
   value === null
     ? runWrite(db, "delete from cursor where name = ?", [name])

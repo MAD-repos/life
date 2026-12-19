@@ -19,7 +19,7 @@ import {
   readClaudeLoginDir,
   resolveManagedCodex,
 } from "../../../models/runtime-auth";
-import { openAgentServiceStore } from "../../store/agent-service-writes";
+import { withAgentServiceStore } from "../../store/agent-service-writes";
 import {
   holdTurnSession,
   recordNativeSessions,
@@ -323,37 +323,18 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   // Claude Code's own alias for its strongest model, as T3's catalog takes it.
   defaultModel: (runtime) => (runtime === "codex" ? managedModelOf() : "opus"),
   newId: randomUUID,
-  holdTurnSession: (agentId, threadId) => {
-    const db = openAgentServiceStore();
-    try {
-      return holdTurnSession(db, agentId, threadId);
-    } finally {
-      db.close();
-    }
-  },
-  noteNativeSessions: (threadId, nativeIds) => {
-    const db = openAgentServiceStore();
-    try {
-      return recordNativeSessions(
-        db,
-        threadId,
-        nativeIds,
-        clock().toISOString()
-      );
-    } finally {
-      db.close();
-    }
-  },
+  holdTurnSession: (agentId, threadId) =>
+    withAgentServiceStore((db) => holdTurnSession(db, agentId, threadId)),
+  noteNativeSessions: (threadId, nativeIds) =>
+    withAgentServiceStore((db) =>
+      recordNativeSessions(db, threadId, nativeIds, clock().toISOString())
+    ),
   prepare: prepareT3Providers,
   spendingStop: inTurnSpendingStop,
-  unnotedSessions: () => {
-    const db = openAgentServiceStore();
-    try {
-      return unnotedSessionsOf(db, readActSessions(AGENT_ACTS));
-    } finally {
-      db.close();
-    }
-  },
+  unnotedSessions: () =>
+    withAgentServiceStore((db) =>
+      unnotedSessionsOf(db, readActSessions(AGENT_ACTS))
+    ),
   start: (settings) => startT3Server(REAL_T3_SERVER_DEPS, { settings }),
   usdOf: (runtime, model, usage) => runningUsdOf(runtime, model, usage),
 };
