@@ -2,7 +2,7 @@ import Foundation
 
 /// Crash-safe on-disk recovery store for dictation recordings: raw 16 kHz mono Int16 PCM is written progressively
 /// during capture beside atomic property-list metadata, and is deleted ONLY after transcribed words confirm insertion
-/// into the destination draft or the user explicitly cancels/discards.
+/// into the destination draft, the user explicitly cancels/discards, or it waited past `keptFor`.
 public struct DictationRecoveryStore: Sendable {
     public struct PendingRecording: Codable, Equatable, Sendable {
         public let id: UUID
@@ -50,8 +50,12 @@ public struct DictationRecoveryStore: Sendable {
         return (entry, pcm)
     }
 
-    /// All unlanded recordings with non-empty PCM audio on disk, newest first.
-    public func pending(forTarget target: String? = nil) -> [PendingRecording] {
+    /// How long an unlanded recording waits to be tried again. Past it, it is deleted: one in a mode, pairing or chat
+    /// he left is never offered again, and each holds up to ~19 MB of his voice.
+    public static let keptFor: TimeInterval = 7 * 86_400
+
+    /// All unlanded recordings with non-empty PCM audio on disk, newest first. Deletes those older than `keptFor`.
+    public func pending(forTarget target: String? = nil, now: Date = .now) -> [PendingRecording] {
         let fileManager = FileManager()
         let files: [URL]
         do {
@@ -63,6 +67,10 @@ public struct DictationRecoveryStore: Sendable {
             guard url.pathExtension == "plist",
                 let entry: PendingRecording = readMeta(at: url)
             else { return nil }
+            if now.timeIntervalSince(entry.createdAt) > Self.keptFor {
+                delete(id: entry.id)
+                return nil
+            }
             if let target, entry.target != target { return nil }
             let pcm: URL = pcmURL(for: entry.id)
             return fileSize(at: pcm) > 0 ? entry : nil
@@ -87,8 +95,8 @@ public struct DictationRecoveryStore: Sendable {
         try Data(contentsOf: pcmURL(for: id))
     }
 
-    /// Deletes both the `.pcm` journal and `.plist` metadata for `id`. Call ONLY after confirmed draft insertion or
-    /// explicit user discard.
+    /// Deletes both the `.pcm` journal and `.plist` metadata for `id`. Call ONLY after confirmed draft insertion,
+    /// expiry or explicit user discard.
     public func delete(id: UUID) {
         let fileManager = FileManager()
         do { try fileManager.removeItem(at: pcmURL(for: id)) } catch { /* ignore missing file */  }

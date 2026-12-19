@@ -130,6 +130,24 @@ final class TimelineStore {
         try decode("SELECT json FROM clock WHERE device_id = ?1 ORDER BY first_page", [.text(deviceID)])
     }
 
+    /// The clock syncs that bound pages `pages` (`ClockModel.errorBound`): the last at or below its start, those
+    /// inside, and the first past its end. A window reads these few, never every sync since the first.
+    func clock(deviceID: String, bounding pages: ClosedRange<UInt64>) throws -> [ClockEntry] {
+        let device = SQLValue.text(deviceID)
+        let low = SQLValue.int(Int64(pages.lowerBound))
+        let high = SQLValue.int(Int64(pages.upperBound))
+        return try decode(
+            "SELECT json FROM clock WHERE device_id = ?1 AND first_page <= ?2 ORDER BY first_page DESC LIMIT 1",
+            [device, low])
+            + decode(
+                "SELECT json FROM clock WHERE device_id = ?1 AND first_page > ?2 AND first_page <= ?3"
+                    + " ORDER BY first_page",
+                [device, low, high])
+            + decode(
+                "SELECT json FROM clock WHERE device_id = ?1 AND first_page > ?2 ORDER BY first_page LIMIT 1",
+                [device, high])
+    }
+
     /// The last two spans starting below page `index`, latest first.
     func spans(deviceID: String, startingBelow index: UInt64) throws -> [CaptureSpan] {
         try decode(

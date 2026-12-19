@@ -54,6 +54,9 @@ public actor HealthOutbox {
         envelope.body = try Self.encode(value)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try write(envelope, to: url)
+        // Counting names is enough to know nothing is over; only then are the reports read to find the oldest.
+        let waiting = (try? FileManager.default.contentsOfDirectory(atPath: directory.path).count) ?? 0
+        guard waiting > Self.limit else { return }
         for (url, _) in pending().dropLast(Self.limit) { try? FileManager.default.removeItem(at: url) }
     }
 
