@@ -108,8 +108,9 @@ public final class ChatPageStore {
     public private(set) var places: [ChatRuns.Place] = []
     public private(set) var days: [ChatDisplayDay] = []
     public private(set) var language: String?
-    /// Each held message's place in `messages`: a row's ticks compare places without scanning the page.
-    @ObservationIgnored private var positions: [MessageRef: Int] = [:]
+    /// Each held message's place in `messages`: a row's ticks compare places without scanning the page. Observed, so
+    /// a row redraws its ticks when a message its receipt names arrives after the receipt.
+    private var positions: [MessageRef: Int] = [:]
 
     @ObservationIgnored var reconcileSends: ([ChatMessage]) -> Void = { _ in }
     private func rebuildDisplay() {
@@ -205,7 +206,9 @@ public final class ChatPageStore {
         guard message.fromMe else { return nil }
         // A chat's bounds are its own messages, so their places in the whole page order them as in the chat.
         guard let i = positions[message.id] else { return message.delivery }
-        let isBy = { (bound: MessageRef?) in bound.flatMap { positions[$0] }.map { i <= $0 } ?? false }
+        let isBy = { (bound: MessageRef?) in
+            bound.flatMap { positions[$0] }.map { i <= $0 && messages[$0].chat == message.chat } ?? false
+        }
         if isBy(theirs[message.chat]) { return .read }
         if isBy(delivered[message.chat]) { return .delivered }
         return message.delivery ?? .sent
