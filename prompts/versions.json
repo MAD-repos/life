@@ -29,6 +29,11 @@
     "rechecked": "2 live fabricated cases passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
     "sha256": "fabab30e57363befcc6cf7f90f1ebc7d4b8677dc20f9423f22ec889be5781f93"
   },
+  "ask-push-page.v1.md": {
+    "receipt": "prompts/rechecks/ask-push-page.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-push-page: ask-push-page-push-now, ask-push-page-push-good-moment, ask-push-page-push-none; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "ceb4cde705a72844f410e39c49c9e9244f088bb027280c4c1e232e322b68f9e8"
+  },
   "ask-qr-page.v3.md": {
     "sha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
     "receipt": "prompts/rechecks/ask-qr-page.json",
@@ -185,9 +190,9 @@
     "sha256": "93b0c08c16ba716f555137654bc8c24dee08321d14d7e06dc3a571f10a70e01c",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "owner-request-rules.v4.md": {
-    "sha256": "fe8d5d21423c425d291fcdcca62dbcc595236b290b7064e3ce36d71bb2a01130",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act, q4-owner-request-rules-push-now, q4-owner-request-rules-push-good-moment, q4-owner-request-rules-push-none; 5/5 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+  "owner-request-rules.v5.md": {
+    "sha256": "8c95a7511585aeceb5d094f81406d60036e08cf690a19851a7e2a318d0249ef6",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs); the push cases moved to ask-push-page with its detail",
     "receipt": "prompts/rechecks/owner-request-rules.json"
   },
   "owner-request-self-check.v1.md": {

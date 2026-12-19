@@ -1,0 +1,71 @@
+[
+  {
+    "id": "ask-push-page-push-now",
+    "input": {
+      "scenario": "The owner's card: the flight boards in 90 minutes, the airline moved it to another gate and offers a free rebooking that closes in 30 minutes. The owner must pick before it closes.",
+      "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 189,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "ok": true,
+      "output": 69,
+      "prompt": "ask-push-page.v1",
+      "router": "openrouter",
+      "run": "prompt-case-1004d4e5-fbf5-46ce-b0c7-68972e0925a6"
+    },
+    "output": {
+      "push": "now"
+    },
+    "run": "prompt-case-1004d4e5-fbf5-46ce-b0c7-68972e0925a6",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+  },
+  {
+    "id": "ask-push-page-push-good-moment",
+    "input": {
+      "scenario": "The owner's card: pick one of two dentist slots next week; the clinic holds both until tomorrow evening.",
+      "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 170,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "ok": true,
+      "output": 268,
+      "prompt": "ask-push-page.v1",
+      "router": "openrouter",
+      "run": "prompt-case-846d775e-e903-44c4-af04-bdc3439ea0e8"
+    },
+    "output": {
+      "push": "good_moment"
+    },
+    "run": "prompt-case-846d775e-e903-44c4-af04-bdc3439ea0e8",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+  },
+  {
+    "id": "ask-push-page-push-none",
+    "input": {
+      "scenario": "The owner's card: a yearly newsletter subscription renewed for free; the owner only needs to confirm he still wants it, any time this month, and nothing changes meanwhile.",
+      "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 182,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "ok": true,
+      "output": 188,
+      "prompt": "ask-push-page.v1",
+      "router": "openrouter",
+      "run": "prompt-case-0e8c8721-7dd7-4324-b9e8-f2f162d9c4c7"
+    },
+    "output": {
+      "push": "none"
+    },
+    "run": "prompt-case-0e8c8721-7dd7-4324-b9e8-f2f162d9c4c7",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+  }
+]

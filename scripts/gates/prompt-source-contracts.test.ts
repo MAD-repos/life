@@ -278,7 +278,7 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["owner-request-rules", "owner-request-rules.v4"],
+  ["owner-request-rules", "owner-request-rules.v5"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v7"],
@@ -294,7 +294,7 @@ const named = (text: string): string =>
 describe("owner request and matter instructions", () => {
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
-      ["owner-request-rules.v4.md", "connector-instructions.v4.md"].map(
+      ["owner-request-rules.v5.md", "connector-instructions.v4.md"].map(
         (file) => Bun.file(join(LIFE_CODE_DIR, "prompts", file)).text()
       )
     );
@@ -338,11 +338,12 @@ const beforeClarifications = (stage: string, text: string): string => {
           "what changed since an earlier card on this subject",
           "re-asking an unanswered subject; on a matter, only after a source changed"
         )
-        // v4, the owner's yes of 19 Dec 2026: when to use a card's `push`.
+        // v4, the owner's yes of 19 Dec 2026: when to use a card's `push`; v5 moved its detail to `ask/push`.
         .replace(
-          "; `push`, how to tell {{owner}}: `now` when waiting for {{owner}}'s next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when {{owner}} loses nothing by seeing it only on opening Life (unset: pushed only when asked within 12h of the deadline; {{owner}}'s quiet, batch and a bad moment still hold it)",
+          "; `push`, how to tell {{owner}} (`now`, `good_moment` or `none`)",
           ""
         )
+        .replace("`plan`, `push`, a need's kind", "`plan`, a need's kind")
     );
   }
   if (stage === "ask-pages") {

@@ -165,6 +165,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/wire/answer-blocks.ts",
   ],
   "ask-pages": [],
+  "ask-push-page": [],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
