@@ -183,7 +183,7 @@ const linkOf = (threadId: string) => `t3-thread:${threadId}`;
 
 /** What a read-only turn is told of its limit up front, by the tool servers it has; the guard enforces it. Pure. */
 export const readsLimitOf = (servers: string[]) =>
-  `On this turn you can call only the tools of ${servers.map((n) => `\`${n}\``).join(" and ")}; any other tool call is refused here.`;
+  `On this turn you can call only the tools of ${servers.map((n) => `\`${n}\``).join(" and ")}; your provider's tool-schema lookup also runs; any other tool call is refused here.`;
 
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
@@ -193,7 +193,7 @@ export const readsLimitOf = (servers: string[]) =>
  */
 export const instructionsOf = (
   agent: Pick<Agent, "inForce" | "power" | "rules">,
-  servers: string[] = []
+  servers: string[]
 ) =>
   [
     agent.rules?.trim(),

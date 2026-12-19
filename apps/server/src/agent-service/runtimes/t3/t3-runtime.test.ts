@@ -1083,11 +1083,14 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
 
 test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {
   expect(
-    instructionsOf({ inForce: " Voice. ", power: "full", rules: " Rules. " })
+    instructionsOf(
+      { inForce: " Voice. ", power: "full", rules: " Rules. " },
+      []
+    )
   ).toBe("Rules.\n\nVoice.");
-  expect(instructionsOf({ power: "full", rules: "Rules." })).toBe("Rules.");
+  expect(instructionsOf({ power: "full", rules: "Rules." }, [])).toBe("Rules.");
   expect(
-    instructionsOf({ inForce: "  ", power: "full", rules: "Rules." })
+    instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
   ).toBe("Rules.");
 });
 

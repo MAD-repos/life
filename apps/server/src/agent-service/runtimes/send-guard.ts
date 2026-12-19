@@ -119,7 +119,7 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
   !SCHEMA_LOOKUPS.has(toolName) &&
   !toolName.startsWith(AGENT_TOOL_PREFIX) &&
   !toolName.startsWith(CONNECTOR_TOOL)
-    ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`); answer from them.`
+    ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
     : undefined;
 
 /** Each rule: why it refuses the call, or undefined when it doesn't. */
