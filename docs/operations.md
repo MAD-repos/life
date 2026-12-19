@@ -276,11 +276,11 @@ bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|m
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
   the watcher calls `poll`: a page folded in anywhere else would never be heard. Its `marks` table (his spans'
   spans, refs only) is the one thing there not rebuilt from the feed.
-- It hears a conversation once its speech is complete (`speechIn`, `hear-wake-words.ts`), by the voice server's own signals (its
-  voice-source contract): a recording nobody spoke after for 30 s (`endedOnSilence`), or a conversation the voice server settled
-  (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
-  40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
-  becomes an ask only once the voice server names the owner.
+- For a spoken wake the watcher checks the transcript 5 s after the last relevant update if speech is complete,
+  or 60 s after it if still open (`speechIn`, `SPEECH_WAIT_MS`). Unavailable transcripts stay queued across
+  restarts. A wake with no speaker waits until 40 s after arrival (`NAMING_MS`) before it can be refused.
+  A later owner match can reopen that refusal once, under the same ask id. A misheard wake only becomes
+  a low-confidence ask when attributed to the owner.
 - The to-do list read (`host/watcher/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
   stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch
   hears it), hourly besides, and again once Life's own write leaves its 30 s lag; Google Tasks each minute. The read

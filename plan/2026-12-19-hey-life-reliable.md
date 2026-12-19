@@ -1,10 +1,10 @@
-# Hey Life that never silently fails, and a gate that keeps it so [IMPLEMENTING]
+# Hey Life that never silently fails, and a gate that keeps it so [DONE]
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/hey-life-actions
+Branch: t3/hey-life-docs
 Thread: T3 Runtime Integration for Life
-PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720), [R04](https://github.com/eric-edouard/life/pull/3721), [R05](https://github.com/eric-edouard/life/pull/3722)
+PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720), [R04](https://github.com/eric-edouard/life/pull/3721), [R05](https://github.com/eric-edouard/life/pull/3722), [R06](https://github.com/eric-edouard/life/pull/3725)
 
 Step 0 of three. [Instant Hey Life](2026-12-19-instant-hey-life.md) and
 [realtime voice](2026-12-19-realtime-voice.md) build on it.
@@ -23,7 +23,7 @@ Observable success:
   This blocks delivery, not merge.
 - A break the tests cannot see (attribution, uploads, pushes) shows up in Life's own health within a day.
 
-## What is wrong today
+## Starting state before R01
 
 Read from code on main and from the live ask log of 16 to 18 Dec. Nothing was run end to end.
 
@@ -77,7 +77,7 @@ The chain test comes first and must fail on main for each bug below before its f
   [Instant I06](2026-12-19-instant-hey-life.md) owns the priority experiment. Thresholds stay unchanged.
 - [x] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
   exchange. Stop is the existing stop on the answer key.
-- [ ] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
+- [x] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
   watcher's wait on still-open speech (`host/watcher/hearing-queue.ts`) against "Hearing a conversation".
 
 ## Decisions
@@ -103,4 +103,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Align the product and research docs with the shipped code in R07.
+Step 0 is complete on main. Next is the offline replay in [Instant I01](2026-12-19-instant-hey-life.md).

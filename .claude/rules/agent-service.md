@@ -265,5 +265,7 @@ alert thresholds only. A refusal goes straight to its outcome. Apple acceptance 
 
 ## Hearing a conversation
 
-The watcher and the agent service take a conversation's or call's words only once the voice server's own signals say they are complete
-(`endedOnSilence`, `closed`; `recordingsOf`), never by a timing rule of Life's (`docs/operations.md`).
+For a wake, the watcher checks the transcript 5 seconds after the last relevant update when speech
+is complete, or 60 seconds after it while still open (`speechIn`, `SPEECH_WAIT_MS`). A press sets its own
+boundary. The agent service's ordinary recording reads wait for the voice server's completion signals
+(`endedOnSilence`, `closed`, `recordingsOf`).
