@@ -118,10 +118,13 @@ struct SentFileTile: View {
     let file: ThreadFile
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var loaded: UIImage?
+    /// With its file's id: a tile reused for another file never keeps the last one's photo.
+    @State private var loaded: (id: String, image: UIImage)?
     @State private var zoomScope = UUID()
     /// Decoded once while the app runs (`Thumbnails`): a tile scrolled back into view draws its photo at once.
-    private var thumbnail: UIImage? { loaded ?? Thumbnails.image(file.id) }
+    private var thumbnail: UIImage? {
+        loaded.flatMap { $0.id == file.id ? $0.image : nil } ?? Thumbnails.image(file.id)
+    }
 
     var body: some View {
         Button {
@@ -173,7 +176,7 @@ struct SentFileTile: View {
                     at: kept, maxPixels: Int(Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
             else { return }
             Thumbnails.keep(image, for: file.id)
-            loaded = image
+            loaded = (file.id, image)
         }
     }
 }

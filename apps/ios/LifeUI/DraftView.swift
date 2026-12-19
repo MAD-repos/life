@@ -661,9 +661,12 @@ private struct DraftThumb: View {
     let name: String
     let isVideo: Bool
     let loader: DraftThumbnails?
-    @State private var loaded: UIImage?
+    /// With its key: a tile reused for another file never keeps the last one's picture.
+    @State private var loaded: (key: String, image: UIImage)?
     /// Decoded once while the app runs (`Thumbnails`): drawn at once when the tile comes back.
-    private var image: UIImage? { loaded ?? Thumbnails.image(source.key) }
+    private var image: UIImage? {
+        loaded.flatMap { $0.key == source.key ? $0.image : nil } ?? Thumbnails.image(source.key)
+    }
 
     var body: some View {
         ZStack {
@@ -686,7 +689,7 @@ private struct DraftThumb: View {
                 let image = await loader.load(source)
             else { return }
             Thumbnails.keep(image, for: source.key)
-            loaded = image
+            loaded = (source.key, image)
         }
     }
 }
