@@ -718,7 +718,12 @@ public final class LifeThread {
 extension LifeThread.Kept {
     /// Encodes and writes off the main actor.
     @concurrent fileprivate func write(key: String, gate: ReadCache.WriteGate) async {
-        guard let data = try? JSONEncoder().encode(self) else { return }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(self)
+        } catch {
+            return
+        }
         await gate.store(String(decoding: data, as: UTF8.self), key: key)
     }
 
