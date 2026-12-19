@@ -29,6 +29,15 @@ test("only a one-use code's own field names read as one", () => {
     "verify_code",
     "sms-code",
     "emailcode",
+    "signInCode",
+    "authenticationCode",
+    "twoFactorCode",
+    "two_factor_code",
+    "passcode",
+    "tfa_code",
+    "code1",
+    "code-0",
+    "verification",
   ];
   const others = [
     "zipcode",

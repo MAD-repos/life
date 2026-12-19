@@ -326,7 +326,7 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   const recorded: string[][] = [];
   const parts = {
     eventIds: ["ev4", "ev5", "ev6"],
-    onPartial: async (ids: string[]) => {
+    onDeleted: async (ids: string[]) => {
       recorded.push(ids);
     },
     sentAt: at,
@@ -349,4 +349,6 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   } as Descriptor;
   await unsendDraft(d, { ...parts, deleted: recorded[0] }, [again]);
   expect(retried).toEqual(["ev4"]);
+  // Done, every part is recorded too: an Undo failing after the delete never deletes them again.
+  expect(recorded.at(-1)?.toSorted()).toEqual(["ev4", "ev5", "ev6"]);
 });

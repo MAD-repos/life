@@ -207,7 +207,7 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
     await unsendDraft(draft, {
       deleted: d.partsDeleted?.deleted,
       eventIds: eventIdsOf(send),
-      onPartial: (deleted) => recordPartsDeleted(ref, deleted),
+      onDeleted: (deleted) => recordPartsDeleted(ref, deleted),
       sentAt: firstSentAtOf({ ...d, send }),
     });
     unsent = send.eventId;

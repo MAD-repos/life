@@ -95,11 +95,12 @@ const DEBUG_OUT_FD = 3;
 const DEBUG_IN_FD = 4;
 
 /**
- * A one-use code field's name or id, in lower case with its camelCase split (`WORDS`): `code` alone, a one-time,
- * otp, totp, 2fa or mfa word, or a code of a verification, sign-in, sms or email; never `zipcode` or `promo_code`.
+ * A one-use code field's name or id, in lower case with its camelCase split (`WORDS`): `code` (or `code1`) alone, a
+ * one-time, otp, totp, 2fa, mfa or verification word, or a code of a verification, sign-in, two-factor, sms, email or
+ * pass; never `zipcode`, `postal_code` or `promo_code`.
  */
 const CODE_FIELD =
-  /^code$|one.?time|(^|[^a-z0-9])(otp|totp|2fa|mfa)([^a-z0-9]|$)|(verif[a-z]*|auth|sms|email|login|signin|security)[^a-z0-9]?code/;
+  /^code([^a-z]|$)|one.?time|(^|[^a-z0-9])(otp|totp|2fa|mfa|tfa|verification)([^a-z0-9]|$)|(verif|auth|sms|email|login|sign.?in|security|two.?factor|tfa|pass)[a-z_-]*code/;
 /** `n`'s words for `CODE_FIELD`, in the page's script. */
 const WORDS = 'n.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()';
 

@@ -46,20 +46,20 @@ export function unsendLineOf(
  * Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows
  * it now counted from `sentAt`, its first part's send (`unsendLineOf`); the last part first, so a failure leaves the
  * first one, the card's message. Parts in `deleted` (an earlier Undo's) are skipped. Resolves once its network confirmed
- * each; on a failure after some went, `onPartial` gets every part deleted so far (`deleted` included), then it throws
- * `not deleted: …`.
+ * each; whenever any part went, `onDeleted` gets every part deleted so far (`deleted` included), on a failure before
+ * it throws `not deleted: …`, so a retry deletes only the rest.
  */
 export async function unsendDraft(
   draft: StoredDraft,
   {
     deleted = [],
     eventIds,
-    onPartial,
+    onDeleted,
     sentAt,
   }: {
     deleted?: readonly string[];
     eventIds: readonly string[];
-    onPartial?: (deleted: string[]) => Promise<unknown>;
+    onDeleted?: (deleted: string[]) => Promise<unknown>;
     sentAt: string;
   },
   sources = enabledSources()
@@ -75,6 +75,19 @@ export async function unsendDraft(
     throw notDeleted("this chat allows no delete now");
   }
   const gone = eventIds.filter((id) => deleted.includes(id));
+  // A record that fails costs only a retry of parts already gone: never the network's own words.
+  const record = async () => {
+    if (gone.length > deleted.length) {
+      await onDeleted?.(gone).catch((e: Error) =>
+        log("draft.send", {
+          channel: draft.channel,
+          error: e.message,
+          ok: false,
+          outcome: "deleted-unrecorded",
+        })
+      );
+    }
+  };
   for (const eventId of eventIds.toReversed()) {
     if (gone.includes(eventId)) {
       continue;
@@ -82,9 +95,7 @@ export async function unsendDraft(
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
     await path.unsend(chat, eventId).catch(async (e: Error) => {
       const why = refusalWordsOf(e, "not_deleted");
-      if (gone.length > 0) {
-        await onPartial?.(gone);
-      }
+      await record();
       throw notDeleted(
         `${why}${gone.length > 0 ? ` (${gone.length} of its ${eventIds.length} parts were deleted)` : ""}`
       );
@@ -97,4 +108,5 @@ export async function unsendDraft(
       outcome: "deleted",
     });
   }
+  await record();
 }
