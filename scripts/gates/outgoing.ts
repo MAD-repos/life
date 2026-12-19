@@ -113,7 +113,45 @@ const isAncestor = (dir: string, ancestor: string, head: string): boolean =>
     cwd: dir,
   }).code === 0;
 
-/** Every production commit main lacks is a one-parent pick whose Picked-from-main source is already on main. */
+/**
+ * A verified pick: one parent, a Picked-from-main source that is a one-parent main commit, and exactly that source's
+ * change rebuilt onto the pick's parent (the promoter's own merge-tree). A trailer alone, or edited content, is no pick.
+ */
+const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
+  const source = gitOut(dir, ["log", "-1", `--format=${PICK_SOURCE}`, commit]);
+  const [parent, ...others] = parentsOf(dir, commit);
+  if (
+    parent === undefined ||
+    others.length > 0 ||
+    !SHA.test(source) ||
+    !isAncestor(dir, source, main)
+  ) {
+    return false;
+  }
+  const [sourceParent, ...sourceOthers] = parentsOf(dir, source);
+  if (sourceParent === undefined || sourceOthers.length > 0) {
+    return false;
+  }
+  const rebuilt = execSyncResult(
+    [
+      "git",
+      "merge-tree",
+      "--write-tree",
+      "--merge-base",
+      sourceParent,
+      parent,
+      source,
+    ],
+    { cwd: dir }
+  );
+  return (
+    rebuilt.code === 0 &&
+    rebuilt.stdout.split("\n")[0]?.trim() ===
+      gitOut(dir, ["rev-parse", `${commit}^{tree}`])
+  );
+};
+
+/** Every production commit main lacks is a verified pick of a main commit. */
 const isPickedOnly = (
   dir: string,
   main: string,
@@ -124,19 +162,9 @@ const isPickedOnly = (
     .filter(Boolean);
   return (
     commits.length > 0 &&
-    commits.every((commit: string): boolean => {
-      const source = gitOut(dir, [
-        "log",
-        "-1",
-        `--format=${PICK_SOURCE}`,
-        commit,
-      ]).trim();
-      return (
-        parentsOf(dir, commit).length === 1 &&
-        SHA.test(source) &&
-        isAncestor(dir, source, main)
-      );
-    })
+    commits.every((commit: string): boolean =>
+      isVerifiedPick(dir, main, commit)
+    )
   );
 };
 

@@ -6,7 +6,8 @@
 // landings; require independent approval of any remaining verifier changes at C; run all four hosted groups
 // on a temporary promote/* branch at C; run the remaining private checks locally on C; fast-forward production from P
 // to C through scripts/doors/publication.py. After a repair, C is the batch's pinned snapshot plus only its fixes,
-// picked from main (promotion-candidate.ts), so main's later work never enters it. A failure leaves production alone; promotion-repair.ts repairs the batch.
+// picked from main (promotion-candidate.ts), so main's later work never enters it. A failure leaves production alone;
+// promotion-repair.ts repairs the batch.
 // A healthy batch makes no model call except a required independent approval.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,7 +21,12 @@ import {
   isApproved,
   tokenHashOf,
 } from "./promotion-approval";
-import { pinCandidate, pushCandidate, recheckOf } from "./promotion-candidate";
+import {
+  dropPickedRef,
+  pinCandidate,
+  pushCandidate,
+  recheckOf,
+} from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -139,6 +145,7 @@ const finishPromotion = async (
     `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
   );
   await hasVersionTag(io, head, state.version);
+  dropPickedRef(io);
   return save(io, {
     lastGreen: head,
     lastPromoted: {

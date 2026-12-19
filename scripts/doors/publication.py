@@ -329,10 +329,30 @@ PICK_TRAILER = "Picked-from-main"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
+def parents_of(commit):
+    return git("rev-list", "--parents", "-n", "1", commit).split()[1:]
+
+
+def is_verified_pick(commit, main_tip):
+    """A one-parent commit whose Picked-from-main source is a one-parent main commit, and whose tree is exactly that
+    source's change picked onto its parent (the promoter's own rebuild). A trailer alone, or edited content, is no pick."""
+    source = git("log", "-1", f"--format=%(trailers:key={PICK_TRAILER},valueonly)", commit)
+    parents = parents_of(commit)
+    if len(parents) != 1 or SHA.fullmatch(source) is None or not contains(source, main_tip):
+        return False
+    source_parents = parents_of(source)
+    if len(source_parents) != 1:
+        return False
+    rebuilt = subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base", source_parents[0], parents[0], source],
+                             capture_output=True, text=True)
+    return rebuilt.returncode == 0 and rebuilt.stdout.split()[:1] == [git("rev-parse", f"{commit}^{{tree}}")]
+
+
 def reaches_main(candidate, main_tip):
-    """A main snapshot, or a repaired batch's picks whose first-parent line reaches one (main's later work left out)."""
+    """A main snapshot, or a repaired batch's verified picks whose first-parent line reaches one (main's later work
+    left out)."""
     off_main = git("rev-list", "--first-parent", candidate, "--not", main_tip).split()
-    return not off_main or len(git("rev-list", "--parents", "-n", "1", off_main[-1]).split()) > 1
+    return all(is_verified_pick(commit, main_tip) for commit in off_main)
 
 
 def require_promotable(production, candidate, main_tip):
@@ -341,13 +361,9 @@ def require_promotable(production, candidate, main_tip):
 
 
 def is_picked_only(production, main_tip):
-    """Every production commit main lacks is a one-parent pick whose Picked-from-main source is on main."""
+    """Every production commit main lacks is a verified pick of a main commit."""
     commits = git("rev-list", production, "--not", main_tip).split()
-    def is_pick(commit):
-        source = git("log", "-1", f"--format=%(trailers:key={PICK_TRAILER},valueonly)", commit)
-        return (len(git("rev-list", "--parents", "-n", "1", commit).split()) == 2
-                and SHA.fullmatch(source) is not None and contains(source, main_tip))
-    return bool(commits) and all(is_pick(commit) for commit in commits)
+    return bool(commits) and all(is_verified_pick(commit, main_tip) for commit in commits)
 
 
 def promote(production, candidate, evidence_path, path, lock):

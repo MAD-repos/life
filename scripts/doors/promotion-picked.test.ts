@@ -2,7 +2,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
-import { PICK_TRAILER } from "./promotion-candidate";
+import { PICK_TRAILER, PICKED_REF } from "./promotion-candidate";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   APPROVAL_TOKEN,
@@ -79,6 +79,7 @@ describe("promotion rehearsal: picked recheck, main keeps breaking", () => {
       branch: recheck.branch,
       headSha: picked,
     });
+    expect(git(r.trusted, "rev-parse", PICKED_REF)).toBe(picked);
     // More broken work lands while the recheck runs: it never enters the batch.
     await landReviewed(r, "broken-3.md", "broken");
     finishRun(r, "success");
@@ -86,6 +87,9 @@ describe("promotion rehearsal: picked recheck, main keeps breaking", () => {
     expect(promoted.lastPromoted?.head).toBe(picked);
     expect(tip(r, "production")).toBe(picked);
     expect(git(r.origin, "tag", "--points-at", picked)).toBe("v0.0.1");
+    expect(
+      sh(["git", "rev-parse", "--verify", PICKED_REF], r.trusted).code
+    ).not.toBe(0);
     expect(git(r.origin, "for-each-ref", "refs/heads/promote")).toBe("");
   });
 });

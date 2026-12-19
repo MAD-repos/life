@@ -28,6 +28,7 @@ interface FoldRepo extends AsyncDisposable {
     text: string,
     message: string
   ) => string;
+  fix: string;
   foldOf: (production: string, tree: string) => string;
   mainTree: string;
   mergedTreeOf: (production: string) => string;
@@ -74,6 +75,7 @@ const repoOf = async (): Promise<FoldRepo> => {
     admits: (production: string, fold: string): void =>
       assertProductionFold({ production }, main, fold, dir),
     commitOf,
+    fix,
     foldOf: (production: string, tree: string): string =>
       git("commit-tree", tree, "-p", main, "-p", production, "-m", "Fold"),
     mainTree: git("rev-parse", `${main}^{tree}`),
@@ -113,6 +115,19 @@ describe("outgoing fold admission: picks", () => {
     const offMain = repo.pickOf("e".repeat(SHA_LENGTH));
     expect(() =>
       repo.admits(offMain, repo.foldOf(offMain, repo.mainTree))
+    ).toThrow();
+  });
+
+  it("refuses main's tree when a commit carries the trailer but its content was edited", async () => {
+    await using repo = await repoOf();
+    const edited = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed, plus an emergency edit",
+      `Fix\n\nPicked-from-main: ${repo.fix}`
+    );
+    expect(() =>
+      repo.admits(edited, repo.foldOf(edited, repo.mainTree))
     ).toThrow();
   });
 });

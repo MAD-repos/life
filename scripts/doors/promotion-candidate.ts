@@ -7,6 +7,14 @@ import { nextVersionOf, promotionTitleOf } from "./promotion-version";
 /** The trailer a picked fix carries: the main commit it was picked from (publication.py and outgoing.ts read it). */
 const PICK_TRAILER = "Picked-from-main";
 
+/** Keeps the batch's picked candidate reachable in the promoter's checkout until the batch ends. */
+const PICKED_REF = "refs/life-promotion/picked";
+
+/** Drops the picked candidate's local ref: its batch ended or fell back to main. Absent is fine. */
+const dropPickedRef = (io: Io): void => {
+  io.gitOk(["update-ref", "-d", PICKED_REF]);
+};
+
 interface Tips {
   main: string;
   production: string;
@@ -148,8 +156,11 @@ const recheckOf = (
         ? pickedCandidateOf(io, pinned, repair.causes, tips.main)
         : undefined;
     if (picked !== undefined) {
+      // The picked candidate exists only in this checkout until pushed: a local ref keeps gc from pruning it.
+      io.git(["update-ref", PICKED_REF, picked]);
       return { main: picked, pinned };
     }
+    dropPickedRef(io);
     const snapshot =
       firstFixedSnapshot(io, repair.causes, pinned, tips.main) ?? pinned;
     return { main: recheckWithProduction(io, snapshot, tips) };
@@ -233,8 +244,10 @@ const pinCandidate = async (
 };
 
 export {
+  dropPickedRef,
   firstFixedSnapshot,
   PICK_TRAILER,
+  PICKED_REF,
   pinCandidate,
   pushCandidate,
   recheckOf,

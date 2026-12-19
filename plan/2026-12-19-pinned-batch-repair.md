@@ -36,9 +36,12 @@ round fixed all its causes and still hit the 4-round cap twice.
   commit (an emergency fix) folds by Git's own merge, as today.
 - **D4c · Agent (plan review).** State keeps the original pin (`pinned`) apart from the patched candidate; each round
   rebuilds the picks from the pin and persists the patched sha (commit-tree is not deterministic across runs).
-- **D5 · Agent.** The patched candidate is pushed to its `promote/v<version>` branch before the run is started there
-  (`startRunOn` skips its delete and recreate when the branch is already at the sha; no ruleset covers `promote/*`);
-  local private checks run on it as on any candidate. Tags, approval range (P..S) and fold are unchanged.
+- **D5 · Agent.** The patched candidate exists only in the promoter's checkout (a local ref,
+  `refs/life-promotion/picked`, keeps it from gc until the batch ends or falls back). At dispatch `startRunOn` always
+  deletes the `promote/v<version>` branch through the API, then pushes the candidate there instead of creating the
+  branch (no ruleset covers `promote/*`); the push is bounded at 5 minutes, and a refused or timed-out push is an
+  infrastructure failure that retries the same candidate. Local private checks run on it as on any candidate. Tags,
+  approval range (C..S narrowing an approval of C) and fold are unchanged.
 - **D6 · Agent.** Escalation is per cause (two failed attempts), as today. The 4-round batch cap was the symptom of
   main leaking in; it becomes a safety cap of 8 rounds.
 - **D7 · Agent.** The coordinator's brief: reproduce on the pinned candidate, land each fix on main as its own
