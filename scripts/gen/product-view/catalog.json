@@ -123,7 +123,7 @@
           "summary": "Alerts · quiet times · requests · snooze · offline recovery",
           "body": "Rules, urgency and signals like a meeting or a call shape when Life interrupts. You can defer, revise, reject or answer. Some offline answers can wait for reconnection. A chat send cannot be queued for later.",
           "journeys": ["J005", "J002", "J013", "J035", "J036"],
-          "related": ["paid", "budget"]
+          "related": ["budget"]
         },
         {
           "id": "inbox",
@@ -151,9 +151,9 @@
         {
           "id": "delegate",
           "title": "Delegate and stay in control",
-          "summary": "Agents · event waits · paid runs · takeover · activity history",
-          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can approve a capped Apify run, and ask Life directly to fix a memory mistake or draft a feedback email. Taking over holds automatic events until you hand work back.",
-          "journeys": ["J049", "J050", "J037", "J006", "J051"],
+          "summary": "Agents · event waits · takeover · activity history",
+          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can ask Life directly to fix a memory mistake or draft a feedback email. Taking over holds automatic events until you hand work back.",
+          "journeys": ["J049", "J050", "J006", "J051"],
           "related": ["budget", "rules"]
         }
       ]

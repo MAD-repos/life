@@ -248,18 +248,9 @@
       "hasCompleteCostData": true
     },
     {
-      "provider": "apify",
-      "meteredUsageCost": {
-        "amount": 0.86,
-        "basis": "meteredUsageCost",
-        "currency": "USD"
-      },
-      "hasCompleteCostData": true
-    },
-    {
       "provider": "web_search",
       "meteredUsageCost": {
-        "amount": 0.6,
+        "amount": 1.46,
         "basis": "meteredUsageCost",
         "currency": "USD"
       },
@@ -305,15 +296,7 @@
     {
       "kind": "web_search",
       "meteredUsageCost": {
-        "amount": 0.6,
-        "basis": "meteredUsageCost",
-        "currency": "USD"
-      }
-    },
-    {
-      "kind": "apify",
-      "meteredUsageCost": {
-        "amount": 0.86,
+        "amount": 1.46,
         "basis": "meteredUsageCost",
         "currency": "USD"
       }

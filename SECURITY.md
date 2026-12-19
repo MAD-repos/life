@@ -404,11 +404,6 @@ Mac only, never through Ask Life or a phone field (one exception: a card's site 
   routes to a worker on his default agent runtime even while Only what I ask for is on. Its runtime receives the chat
   words, style and related records the worker reads, like any matter. Turn it off in Messaging settings or by asking Life.
   The same explicit approval is required before a send.
-- To Apify (`api.apify.com`), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
-  a query), and, only on his pick of a card's `runs` option alone, that card's actor and input exactly as he saw
-  them, held under the card's dollar cap by Apify (his word of 22 Nov 2026: "don't waste his credits without him
-  knowing"). The token stays in the Keychain and the helper; no agent is given it. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
-  by its brief.
 - His chats in Messaging (`read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT

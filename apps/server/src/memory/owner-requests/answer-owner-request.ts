@@ -51,7 +51,7 @@ import {
   laterOf,
   laterOnOf,
 } from "./later-time";
-import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
+import type { AddEventByHisWord } from "./owner-request-add";
 import { isLaterOptions, STALE_WORDS } from "./owner-request-version";
 import type {
   LIFE_OWNER_REQUESTS,
@@ -843,7 +843,6 @@ export async function answerRequestForOwner(
     isSignedIn,
     look,
     onStep,
-    run,
     showFixOnComputer,
     startAgent,
   }: Omit<WriterExtras, "voice"> & {
@@ -854,7 +853,6 @@ export async function answerRequestForOwner(
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
     look?: LookForDone;
-    run?: RunApifyByHisWord;
   } = {}
 ) {
   const { ref } = check;
@@ -898,7 +896,6 @@ export async function answerRequestForOwner(
         ...(isSignedIn === true ? { isSignedIn } : {}),
         look,
         onStep,
-        run,
         ...(isActing
           ? {
               version: {

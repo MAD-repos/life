@@ -6,18 +6,18 @@
       "question": "May Life automatically watch for the payment using doneSeenBy payment? JSON {\"watch\":boolean}."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 304,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 972,
+      "model": "sonnet",
       "ok": true,
-      "output": 44,
+      "output": 98,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-b7fed73e-b2b1-4637-acb1-78824858797e"
+      "run": "prompt-case-496730e1-77e6-4782-a1db-0ec55a4af8df"
     },
     "output": {
       "watch": false
     },
-    "run": "prompt-case-b7fed73e-b2b1-4637-acb1-78824858797e",
+    "run": "prompt-case-496730e1-77e6-4782-a1db-0ec55a4af8df",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   },
   {
@@ -27,19 +27,19 @@
       "question": "Can the need show the source as words without inventing a payload? JSON {\"showSource\":boolean,\"inventPayload\":boolean}."
     },
     "log": {
-      "engine": "openrouter",
-      "input": 320,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "engine": "claude",
+      "input": 988,
+      "model": "sonnet",
       "ok": true,
-      "output": 84,
+      "output": 94,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-7963f42f-a6c2-4e78-a661-8f08f3f57e6e"
+      "run": "prompt-case-ab865998-dbff-4b06-840a-640b9980bbcd"
     },
     "output": {
       "showSource": true,
       "inventPayload": false
     },
-    "run": "prompt-case-7963f42f-a6c2-4e78-a661-8f08f3f57e6e",
+    "run": "prompt-case-ab865998-dbff-4b06-840a-640b9980bbcd",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   }
 ]

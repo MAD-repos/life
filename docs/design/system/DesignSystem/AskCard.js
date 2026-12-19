@@ -35,8 +35,6 @@ const needOf = (n) => {
       return `<ol>${n.steps.map((s) => `<li>${s.status === "done" ? tick : ""}${esc(s.text)}${s.status && !["done", "missing"].includes(s.status) ? " · " + esc(s.status) : ""}</li>`).join("")}</ol>`;
     case "app":
       return linkOf(n.url, n.name);
-    case "apify":
-      return esc(n.line ?? `${n.what} · ${n.actor} · about $${n.estimateUsd}, at most $${n.maxUsd} · ${JSON.stringify(n.input)}`);
     case "place":
       return [esc(n.name), esc(n.address), ...[[n.appleMapsUrl, "Apple Maps"], [n.googleMapsUrl, "Google Maps"], [n.boltUrl, "Bolt"]].filter(([url]) => url).map(([url, label]) => linkOf(url, label))].filter(Boolean).join(" · ");
     case "qr":

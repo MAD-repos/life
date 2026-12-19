@@ -192,7 +192,7 @@
     {
       "title": "Which decision am I approving?",
       "trigger": "Owner taps option pills, ticks multiSelect rows, enters free-text note, or answers offline on iPhone",
-      "outcome": "answer_request_for_owner validates cardVersion on acting answers, appends answered once via oneAnswerAtATime, and runs outgoing sends, ends, looks, calendar adds, or Apify runs; sending a new-message draft calls preemptChatOf to withdraw all other pending or held cards into that same chat, and typed sends also take those matters for the owner.",
+      "outcome": "answer_request_for_owner validates cardVersion on acting answers, appends answered once via oneAnswerAtATime, and runs outgoing sends, ends, looks, or calendar adds; sending a new-message draft calls preemptChatOf to withdraw all other pending or held cards into that same chat, and typed sends also take those matters for the owner.",
       "limits": "multiSelect forbids drafts, plans, and action marks, and rejects combining its plain-no option with other picks; outgoing chat drafts cannot queue offline on iOS; cards without a plain-no option auto-receive Life's Drop option; agents can only keep 1 pending non-lapsed card per matter.",
       "sources": [
         "apps/server/src/host/http/tools/owner-request-tools.ts:181",

@@ -120,8 +120,6 @@ export const drawnAs: Record<string, RegExp> = {
   "main-session line: words": /\bAnswerView\(/,
   "need kind: account": /\bNeedRows\(/,
   "need kind: amount": /\bNeedRows\(/,
-  // The outcome rows of a calendar add, a paid run and a look for it done (`ItemRow.outcome`) and the cards' own parts.
-  "need kind: apify": /\bSpendLine\(|\.kind == \.apify|\.apify\)/,
   "need kind: app": /\bNeedRows\(/,
   "need kind: event": /\bEventBox\(|\.event\)/,
   "need kind: link": /\bLinkCard\(/,

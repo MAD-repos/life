@@ -49,7 +49,6 @@ These are example paths through Life. The linked domains define the outcomes, ex
 - J002 · Review the pending question → Choose an answer → Check it is current → Apply the decision
 - J035 · Queue an answer offline → Reconnect to the issuing computer → Reconcile the pending answer
 - J036 · Choose a card or matter → Set a delay → Return when it is due
-- J037 · Inspect the proposed run → Review its cost → Authorize that run → Check the outcome
 - J058 · Enter a phrase → Choose the language → Show or play the result
 
 ## [Conversations and sending](specs/messaging/spec.md)

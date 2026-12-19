@@ -6,7 +6,7 @@ import UserNotifications
 import UserNotificationsUI
 
 /// A card's expanded notification: renders any request richly (`NotificationCardView` — drafts as their full platform
-/// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
+/// chat strip, plans, payments/QR codes, events, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
 /// (`OwnerRequestNotification.actions`). It reads nothing from Life: the request came with the notification, and a
 /// draft-ready notification (a chat-draft card) is drawn from the title and body the service wrote. Links and a

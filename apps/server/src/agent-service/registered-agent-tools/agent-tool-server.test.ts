@@ -9,7 +9,6 @@ import {
   currentAssignmentOf,
   eventHeard,
 } from "../../agent-service-reads/agent-service-read";
-import { APIFY_KEY_ENV } from "../../apify/backend";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { recentEvents } from "../../core/log";
@@ -270,20 +269,16 @@ test("an agent's card submits directly in one call and returns shown", async () 
   expect(agentQuestionsNow()).toHaveLength(before + 1);
 });
 
-// Each registered agent tool declares its access and data-ness (`tool()`): its reads alone are read-only (`find_apify_actors`, a store
-// search, is one), and their answers come as data, but `read_agent_turn_context`, Life's own contract with the agent.
+// Each registered agent tool declares its access and data-ness (`tool()`): its reads alone are read-only, and their answers
+// come as data, but `read_agent_turn_context`, Life's own contract with the agent.
 test("a worker's agent tool server marks only its reads read-only, and wraps their answers as data but its packet", async () => {
   const id = agent();
   const key = turnKeyOf(id);
-  process.env[APIFY_KEY_ENV] = "test-apify-token";
-  const tools = await listAgentTools(service, id).finally(() => {
-    delete process.env[APIFY_KEY_ENV];
-  });
-  expect(tools.map((t) => t.name)).toContain("find_apify_actors");
+  const tools = await listAgentTools(service, id);
   for (const t of tools) {
     expect([t.name, t.annotations.readOnlyHint]).toEqual([
       t.name,
-      t.name.startsWith("read_") || t.name === "find_apify_actors",
+      t.name.startsWith("read_"),
     ]);
   }
   const asked = await submitRequestForOwner(id, key, planAsk("Test: data?"));
@@ -677,13 +672,12 @@ describe("a read-only turn's reads", () => {
   });
 });
 
-/** What the agent tool server of an agent of each role lists, every tool offered: his own Life, Apify set, his to-do list and `told-life` on. */
+/** What the agent tool server of an agent of each role lists, every tool offered: his own Life, his to-do list and `told-life` on. */
 async function everyRoleToolServer() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
   const wasSources = settings().sources;
   setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
-  process.env[APIFY_KEY_ENV] = "test-apify-token";
   try {
     // One agent per standing role (`one_agent_per_role`), made once.
     const ofRole = (role: "main") => {
@@ -703,7 +697,6 @@ async function everyRoleToolServer() {
       worker: await listAgentTools(service, agent()),
     };
   } finally {
-    delete process.env[APIFY_KEY_ENV];
     own.mockRestore();
     todoList.mockRestore();
     setSettings({ sources: wasSources });
@@ -713,17 +706,12 @@ async function everyRoleToolServer() {
 // Reach: what a role's listing and its tool pages point to is there for that role. Every `ask/<tool>` it is shown opens
 // on its reads, and a Life tool it is shown but cannot call is named only to say who does that (the reviewed list
 // below), never as a step for it to take.
-// `ask/apify` is a versioned prompt (`ask-apify-page`): its worker-only steps (`find_apify_actors`) go with Apify's removal.
 const NAMED_FOR_ANOTHER_ROLE = [
-  "main: ask/apify names find_apify_actors",
-  "main: ask/apify names read_apify_run",
   "main: ask/read_matters names read_people_and_organization_pictures",
   "main: ask/read_pending_owner_requests names answer_request_for_owner",
   "main: ask/read_people_and_organizations names answer_request_for_owner",
   "main: ask/submit_request_for_owner names read_contested_request",
   "main: read_pending_owner_requests names answer_request_for_owner",
-  "reader: ask/apify names find_apify_actors",
-  "reader: ask/apify names read_apify_run",
   "reader: ask/read_instructions names apply_owner_instruction",
   "reader: ask/read_instructions names delete_from_memory",
   "reader: ask/read_matters names read_people_and_organization_pictures",
@@ -755,7 +743,6 @@ const NAMED_FOR_ANOTHER_ROLE = [
 test("each role opens every tool page it is pointed to and is told to call only its own tools", async () => {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
-  process.env[APIFY_KEY_ENV] = "test-apify-token";
   try {
     const main =
       agentInRole(service.db, "main")?.id ??
@@ -823,7 +810,6 @@ test("each role opens every tool page it is pointed to and is told to call only 
       NAMED_FOR_ANOTHER_ROLE
     );
   } finally {
-    delete process.env[APIFY_KEY_ENV];
     own.mockRestore();
     todoList.mockRestore();
   }
@@ -907,10 +893,8 @@ const ROLE_TOOL_SERVERS = {
       "answer_assignment_question",
       "change_setting",
       "create_matter",
-      "find_apify_actors",
       "finish_assignment",
       "read_agent_turn_context",
-      "read_apify_run",
       "read_assignment_origin_conversation",
       "read_assignment_question",
       "read_contested_request",

@@ -11,7 +11,6 @@ import { ZONES } from "../../memory/store/memory-paths";
 import { noteZones } from "../../memory/time/note-zones";
 import { dayStart } from "../../memory/time/zone-store";
 import {
-  apifySpendsOf,
   budgetOf,
   readModelSpendingDay,
   spendingStopOf,
@@ -126,32 +125,6 @@ test("a day is read only once its next local midnight has passed, whatever today
   expect(second[0]).toBe("2020-03-14");
   expect(second.filter((d) => first.includes(d))).toEqual([]);
   expect(readModelSpendingDay("2020-03-14")?.unsettled).toBe(0);
-});
-
-test("an Apify run counts once its bill is whole; one running or just ended keeps its day unsettled", () => {
-  const now = new Date("2026-11-20T10:00:00Z");
-  const run = (finishedAt: string | null, usd: number | null) => ({
-    at: "2026-11-19T09:00:00Z",
-    finishedAt,
-    usd,
-  });
-  const { spends, unsettled } = apifySpendsOf(
-    [
-      run("2026-11-19T09:01:00Z", 0.0026),
-      run(null, 0.000_05),
-      run("2026-11-20T09:59:30Z", 0.000_05),
-    ],
-    now
-  );
-  expect(spends).toEqual([
-    expect.objectContaining({
-      hasCompleteCostData: true,
-      kind: "apify",
-      provider: "apify",
-      usd: 0.0026,
-    }),
-  ]);
-  expect(unsettled).toBe(2);
 });
 
 test("a piece of work stops at 2% of the month, three times that when important, or at what his budget instruction says", () => {

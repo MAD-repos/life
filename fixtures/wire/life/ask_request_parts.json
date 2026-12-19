@@ -286,74 +286,6 @@
     "links": [],
     "onMatters": [],
     "onSilence": null,
-    "ask": "Pick one",
-    "changed": null,
-    "doneSeen": null,
-    "doneSeenBy": "tap",
-    "edits": null,
-    "gathered": null,
-    "needs": [
-      {
-        "actor": "made/up-actor",
-        "estimateUsd": 0.1,
-        "input": {
-          "query": "clinics"
-        },
-        "kind": "apify",
-        "maxUsd": 0.5,
-        "what": "20 clinics",
-        "line": "Apify: 20 clinics, by made/up-actor, about $0.1, at most $0.5. Input: {\"query\":\"clinics\"}"
-      }
-    ],
-    "notSent": null,
-    "options": [
-      {
-        "id": "do",
-        "label": "Do it",
-        "runs": true,
-        "takes": null
-      },
-      {
-        "id": "no",
-        "label": "No",
-        "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
-        "plainNo": true,
-        "takes": null
-      }
-    ],
-    "plan": null,
-    "recommended": "do",
-    "replaces": null,
-    "revised": null,
-    "revision": null,
-    "openingPart": "now",
-    "pushId": "push-dec_000000000005",
-    "question": "Do it?",
-    "ref": "dec_000000000005",
-    "title": "Run"
-  },
-  {
-    "about": [],
-    "agent": null,
-    "asker": "planner",
-    "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000006",
-    "clips": [],
-    "context": "A made-up reason to ask.",
-    "deadline": "2026-11-18T10:00:00.000Z",
-    "draft": null,
-    "group": "agent question",
-    "isPlan": false,
-    "kind": "agent question",
-    "likelyPeople": [],
-    "links": [],
-    "onMatters": [],
-    "onSilence": null,
     "ask": "Sign in for the invoice",
     "changed": null,
     "doneSeen": null,
@@ -395,9 +327,9 @@
     "revised": null,
     "revision": null,
     "openingPart": "now",
-    "pushId": "push-dec_000000000006",
+    "pushId": "push-dec_000000000005",
     "question": "Sign in to get the invoice?",
-    "ref": "dec_000000000006",
+    "ref": "dec_000000000005",
     "title": "Sign in"
   },
   {
@@ -405,7 +337,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000007",
+    "cardVersion": "0000000000000006",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -462,9 +394,9 @@
     "revised": null,
     "revision": null,
     "openingPart": "now",
-    "pushId": "push-dec_000000000007",
+    "pushId": "push-dec_000000000006",
     "question": "Do it?",
-    "ref": "dec_000000000007",
+    "ref": "dec_000000000006",
     "title": "Edit by hand"
   },
   {
@@ -472,7 +404,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000008",
+    "cardVersion": "0000000000000007",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -533,9 +465,9 @@
       "words": "Shorter, please"
     },
     "openingPart": "now",
-    "pushId": "push-dec_000000000008",
+    "pushId": "push-dec_000000000007",
     "question": "Do it?",
-    "ref": "dec_000000000008",
+    "ref": "dec_000000000007",
     "title": "Being redone"
   },
   {
@@ -543,7 +475,7 @@
     "agent": null,
     "asker": "planner",
     "at": "2026-11-18T10:00:00.000Z",
-    "cardVersion": "0000000000000009",
+    "cardVersion": "0000000000000008",
     "clips": [],
     "context": "A made-up reason to ask.",
     "deadline": "2026-11-18T10:00:00.000Z",
@@ -603,9 +535,9 @@
     },
     "revision": null,
     "openingPart": "now",
-    "pushId": "push-dec_000000000009",
+    "pushId": "push-dec_000000000008",
     "question": "Do it?",
-    "ref": "dec_000000000009",
+    "ref": "dec_000000000008",
     "title": "Changed"
   }
 ]

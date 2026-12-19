@@ -112,7 +112,7 @@ const paths = {
     "apps/server/src/host/http/tools/{todo-list,money,appointment}*",
   ],
   delegate: [
-    "apps/server/src/{agent-service,agent-service-reads,apify}/**",
+    "apps/server/src/{agent-service,agent-service-reads}/**",
     "apps/server/src/host/agents",
     "apps/claude-plugin",
   ],

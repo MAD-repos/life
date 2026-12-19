@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { startRun } from "../../apify/backend";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { cursorAt } from "../../memory/asks/draft";
 import { sendDraft } from "../../memory/owner-requests/draft-send";
@@ -27,7 +26,6 @@ test("an outward act is refused in a measured copy, before it reads anything", a
   await expect(changeTodoItem({ change: {} } as never)).rejects.toThrow(
     refused
   );
-  await expect(startRun("a~b", {}, 1)).rejects.toThrow(refused);
   await expect(
     writeVoiceServer({ body: {}, method: "POST", path: "/notifications" })
   ).rejects.toThrow(refused);

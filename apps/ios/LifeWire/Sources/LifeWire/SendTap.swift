@@ -7,7 +7,6 @@ public enum SendTap {
         option.outgoing == true
             || option.signsIn == true
             || option.adds == true
-            || option.runs == true
             || option.role == .runCheck
             || option.role == .showOnComputer
             || (requestForOwner.doneSeenBy == .access && option.looks == true)
@@ -21,7 +20,6 @@ public enum SendTap {
         if option.outgoing == true { return "Sending needs your computer." }
         if option.signsIn == true { return "Signing in needs your computer." }
         if option.adds == true { return "Adding to Calendar needs your computer." }
-        if option.runs == true { return "Running this needs your computer." }
         if option.role == .runCheck { return "Checking this needs your computer." }
         if option.role == .showOnComputer { return "Needs your computer to answer." }
         if requestForOwner.doneSeenBy == .access && option.looks == true { return "Checking this needs your computer." }
@@ -35,7 +33,7 @@ public enum SendTap {
     }
 
     /// Whether `request` on `requestForOwner` may queue while out of reach: never for any outward action (sending a
-    /// chat or mail draft, signing in, adding to Calendar, starting an external run, checking his computer) and never
+    /// chat or mail draft, signing in, adding to Calendar, checking his computer) and never
     /// for a chat draft edit; his word about himself (Done, Not yet, Later, Drop, naming) queues (SHARED-RULES §5).
     public static func delivery(for request: AnswerRequest, on requestForOwner: RequestForOwner?) -> DeliveryMode {
         if let requestForOwner {

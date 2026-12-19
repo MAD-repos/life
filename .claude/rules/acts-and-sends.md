@@ -4,7 +4,6 @@ paths:
   - "apps/server/src/sources/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
-  - "apps/server/src/apify/**"
 ---
 
 # What Life writes and sends, and the connector
@@ -47,9 +46,6 @@ Models return JSON that zod validates; every quote is checked against its source
   `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
   `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
   an agent's event always asks.
-- An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
-  (his token only: `runApifyByHisWord`, `host/owner-requests/owner-request-apify-run.ts`), never retried, pay-per-event actors only, under the
-  card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them.
 - An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
   sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
   sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
@@ -148,7 +144,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 
 - reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
-  agent service), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
+  agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his
   words on the same card, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)

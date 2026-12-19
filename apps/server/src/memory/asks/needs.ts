@@ -74,29 +74,6 @@ const App = z
     url: https.optional(),
   })
   .strict();
-/** The most one Apify run may be capped at, in dollars: a bigger job is several cards. */
-export const APIFY_RUN_MAX_USD = 20;
-/** The most of an actor's input a card holds, as JSON. */
-const APIFY_INPUT_CHARS = 4000;
-const Apify = z
-  .object({
-    /** The store's `username/name`. */
-    actor: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-    /** The agent's estimate of what the run costs, from the actor's prices at his tier (`find_apify_actors`). */
-    estimateUsd: z.number().positive(),
-    /** The actor's input, exactly as the run gets it. */
-    input: z
-      .record(z.string(), z.unknown())
-      .refine((i) => JSON.stringify(i).length <= APIFY_INPUT_CHARS, {
-        message: `the input is ${APIFY_INPUT_CHARS} characters of JSON at most`,
-      }),
-    kind: z.literal("apify"),
-    /** The cap Apify holds the run under: it never charges more. */
-    maxUsd: z.number().positive().max(APIFY_RUN_MAX_USD),
-    /** What the run gets him, in a few words: shown in the need's line. */
-    what: oneLine(120),
-  })
-  .strict();
 const Event = z
   .object({
     end: isoDateTime,
@@ -162,7 +139,6 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
   Amount,
-  Apify,
   App,
   Event,
   Link,
@@ -201,15 +177,6 @@ const KINDS: {
     about: "what to pay (value, currency)",
     line: (n) => amountWordsOf(n.value, n.currency),
     page: '`{kind: "amount", value, currency, payer?}`: `value` a positive number, `currency` its ISO code (`THB`, `EUR`); `payer` only when he pays as a project or organization of his directory (its `project:` or `person:` ref). He copies the plain number. Life adds the app he pays with in that currency, as that payer, when his settings name one. With `doneSeenBy: "payment"`, Life looks for a payment of exactly this amount in this currency to the payee (`fetch("ask/payment")`). Example: `{"kind":"amount","value":4500,"currency":"THB"}`.',
-  },
-  apify: {
-    about: "a paid Apify run",
-    line: (n) =>
-      `Apify: ${n.what}, by ${n.actor}, about $${n.estimateUsd}, at most $${n.maxUsd}. Input: ${JSON.stringify(n.input)}`,
-    page: briefText("ask-apify-page.v3", [], {
-      apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
-      owner: "{{owner}}",
-    }),
   },
   app: {
     about: "an app (name, link)",
@@ -417,10 +384,6 @@ export const isToPayee = (
 /** The refs a card's needs name (a QR's message): each must open, like its `context`'s links. */
 export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
   needs.flatMap((n) => (n.kind === "qr" && n.ref ? [n.ref] : []));
-
-/** The run a card's `runs` option starts: its one `apify` need. */
-export const apifyRunOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"apify"> => n.kind === "apify");
 
 /** The event a card's `adds` option writes: its one `event` need. */
 /** The card's one `signin` need, if it has one. */

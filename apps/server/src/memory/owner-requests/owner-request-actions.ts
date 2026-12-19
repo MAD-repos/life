@@ -10,7 +10,7 @@ import { readSubmittedRequestsByIds } from "./submitted-requests";
 // The action log's card acts: what his answers did outside Life, read from the owner request index (`owner_request_acts`).
 
 /**
- * His answers' acts outside Life (a sent message, a calendar event added, an Apify run), newest first, strictly before
+ * His answers' acts outside Life (a sent message, a calendar event added), newest first, strictly before
  * the instant `before`: at most `limit`, each with its card settled by the one card fold; cards `isGone` in `deleted`
  * are skipped and the page refilled, so a page is never short while older acts remain. `more`: older acts remain.
  */

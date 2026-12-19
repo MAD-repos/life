@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { turnsEndedIn } from "../../agent-service-reads/agent-service-turn-reads";
-import { readRun } from "../../apify/backend";
 import { clock, daysBefore } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isThere, readJson, writeJson } from "../../core/files";
@@ -11,7 +10,6 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, settings } from "../../core/settings";
 import { decidingOf, instructionsFor } from "../../memory/ledger/instructions";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { assembleRuns } from "../../memory/runs/run-log";
 import { spareQuota } from "../../memory/runs/schedule";
 import type {
@@ -20,11 +18,7 @@ import type {
   SpendKind,
   SpendProvider,
 } from "../../memory/runs/spends";
-import {
-  spendOfApifyRun,
-  spendsOf,
-  spendsOfVoice,
-} from "../../memory/runs/spends";
+import { spendsOf, spendsOfVoice } from "../../memory/runs/spends";
 import {
   dayNow,
   dayRanges,
@@ -64,7 +58,7 @@ export interface DaySpending {
   byKind: KindSpending[];
   byProvider: ProviderSpending[];
   day: string;
-  /** Voice jobs and runs, and Apify runs, still unsettled when the day was written (after `SETTLE_DAYS`): not counted. */
+  /** Voice jobs and runs still unsettled when the day was written (after `SETTLE_DAYS`): not counted. */
   unsettled: number;
 }
 
@@ -120,41 +114,6 @@ function linesIn(names: string[], from: string, to: string) {
   };
 }
 
-/** How long after a run ends Apify's bill of it (`usageTotalUsd`) is whole: before, it is still being summed. */
-const APIFY_SETTLES_MS = 2 * 60_000;
-
-/** Apify's runs as billed at `now`: a run still running or whose bill is still being summed is unsettled (the day waits, as for Voice). */
-export function apifySpendsOf(
-  runs: { at: string; finishedAt: string | null; usd: number | null }[],
-  now: Date
-) {
-  const settled = runs.filter(
-    (r) =>
-      r.finishedAt &&
-      now.getTime() - Date.parse(r.finishedAt) >= APIFY_SETTLES_MS
-  );
-  return {
-    spends: settled.map((r) => spendOfApifyRun(r.at, r.usd)),
-    unsettled: runs.length - settled.length,
-  };
-}
-
-/** The Apify runs his yes started from `from` to `to` (each card's `ran`), read from Apify; throws when one can't be read (no token, a failure): the day is tried again, never written without it. */
-const readApifySpends = async (from: string, to: string) =>
-  apifySpendsOf(
-    await Promise.all(
-      agentQuestionsNow()
-        .flatMap((d) =>
-          d.ran?.runId && d.ran.at >= from && d.ran.at < to ? [d.ran] : []
-        )
-        .map(async (r) => ({
-          at: r.at,
-          ...(await readRun(r.runId as string, false)),
-        }))
-    ),
-    clock()
-  );
-
 /** Voice's spending, or none while Voice is not set up. */
 const voiceSpending = (from: string, to: string) =>
   // Set up without its token: it can't be read, so the day waits (never written without Voice).
@@ -166,8 +125,7 @@ const voiceSpending = (from: string, to: string) =>
 export async function readDaySpends(
   day: string,
   names?: string[],
-  readVoice = voiceSpending,
-  readApify = readApifySpends
+  readVoice = voiceSpending
 ) {
   const logs = names ?? (await logDays());
   const chunks = await Promise.all(
@@ -181,10 +139,7 @@ export async function readDaySpends(
       if (agentService.state === "unreadable") {
         throw new Error(`agent service: ${agentService.why}`);
       }
-      const [voice, apify] = await Promise.all([
-        readVoice(from, to),
-        readApify(from, to),
-      ]);
+      const voice = await readVoice(from, to);
       return {
         spends: [
           ...spendsOf(
@@ -193,9 +148,8 @@ export async function readDaySpends(
             agentService.state === "ok" ? agentService.value : []
           ),
           ...spendsOfVoice(voice),
-          ...apify.spends,
         ],
-        unsettled: voice.unsettled + apify.unsettled,
+        unsettled: voice.unsettled,
       };
     })
   );

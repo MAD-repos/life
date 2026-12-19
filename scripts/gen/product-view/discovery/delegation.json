@@ -28,7 +28,7 @@
     {
       "title": "Who am I connecting when I pair an assistant?",
       "trigger": "When an external client such as Claude, ChatGPT, or a CLI-paired agent calls the connector",
-      "outcome": "An assistant paired as the owner with no agent claim receives unredacted messaging reads, payee IBANs, people pictures, unbounded pages, immediate card submission, Ask Life access, and card answering that can dispatch drafts, calendar events, or paid Apify runs. A client paired as an agent receives data-tagged reads capped at 30,000 characters, must preview cards before submitting, and is refused all owner-only tools and file routes.",
+      "outcome": "An assistant paired as the owner with no agent claim receives unredacted messaging reads, payee IBANs, people pictures, unbounded pages, immediate card submission, Ask Life access, and card answering that can dispatch drafts, or calendar events. A client paired as an agent receives data-tagged reads capped at 30,000 characters, must preview cards before submitting, and is refused all owner-only tools and file routes.",
       "limits": "External assistant access depends on pairing identity and individual tool checks. The full matrix of permitted writes for each pairing needs a direct synthetic check.",
       "sources": [
         "apps/server/src/host/http/auth.ts:128",
@@ -94,7 +94,7 @@
     {
       "title": "How much access does a local agent have?",
       "trigger": "When a registered agent runs tools on the Mac through the embedded T3 (Codex, Claude or pi)",
-      "outcome": "Registered agents run in full-access no-ask mode with the owner's login environment (minus engine billing keys and gated keys like Apify), while a pre-tool send guard and CLI owner-write allowlist block outward sends, messaging apps and sites, non-owner calendar invites, connector writes outside the agent tool server, unapproved GitHub comments, and owner-only CLI commands.",
+      "outcome": "Registered agents run in full-access no-ask mode with the owner's login environment (minus engine billing keys), while a pre-tool send guard and CLI owner-write allowlist block outward sends, messaging apps and sites, non-owner calendar invites, connector writes outside the agent tool server, unapproved GitHub comments, and owner-only CLI commands.",
       "limits": "The send guard covers a defined set of tool calls. It is not a general boundary on what an account or application can do. Review local access independently.",
       "sources": [
         "apps/server/src/agent-service/runtimes/send-guard.ts:141",
@@ -176,7 +176,7 @@
     {
       "title": "What has to happen before a card reaches me?",
       "trigger": "When an agent or phone composer submits a request card or the owner answers, edits, or requests revisions",
-      "outcome": "Agents must preview each card first and resubmit unchanged with the preview digest; Life allows at most one open card per matter, blocks unasked cards in out mode and drafts in tell mode, and blocks repeated cards after silence or drops unless sources change. Typed composer cards are silent, phone-only, and cannot carry forwards or message edits from any other caller. Acting answers require the current card version, and silence can never trigger outgoing sends, calendar adds, Apify runs, or step closures.",
+      "outcome": "Agents must preview each card first and resubmit unchanged with the preview digest; Life allows at most one open card per matter, blocks unasked cards in out mode and drafts in tell mode, and blocks repeated cards after silence or drops unless sources change. Typed composer cards are silent, phone-only, and cannot carry forwards or message edits from any other caller. Acting answers require the current card version, and silence can never trigger outgoing sends, calendar adds, or step closures.",
       "limits": "When a plain question is sent in a matter conversation while a worker is active and holds a draft card, Life classifies it as a redraft and withdraws the pending draft immediately. Competing chat drafts wait 10 minutes before replacing a silent holder.",
       "sources": [
         "apps/server/src/memory/owner-requests/owner-request-preview.ts:24",
@@ -225,7 +225,7 @@
       "title": "Can I retract an action?",
       "trigger": "When the owner taps unreact, unsend, read, or typing on iPhone, or selects Undo on a recently answered card",
       "outcome": "Chat acts run only from a verified phone token: unsend requires explicit confirmation on the owner's own message within the channel's unsend window, while read receipts and typing indicators go out only on networks the owner switched on. Card Undo reverses an unanswered agent decision, deletes a card's calendar event, or unsends a sent text draft in reverse bubble order within the chat's unsend window.",
-      "limits": "Card Undo is refused once the agent turn has consumed the answer, on reaction or edit cards, after an Apify run or payment check has run, or when dropping a task on Google Tasks (which lacks restore). Uncertain network responses leave the act marked unsure without retry.",
+      "limits": "Card Undo is refused once the agent turn has consumed the answer, on reaction or edit cards, after a payment check has run, or when dropping a task on Google Tasks (which lacks restore). Uncertain network responses leave the act marked unsure without retry.",
       "sources": [
         "apps/server/src/host/messaging/chat-acts.ts:85",
         "apps/server/src/host/messaging/chat-acts.ts:178",
@@ -315,27 +315,24 @@
     },
     {
       "title": "What requires my approval before spending money?",
-      "trigger": "When background jobs run, agent turns spend past per-work or monthly thresholds, or a card proposes a paid Apify actor",
-      "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks and answers are exempt. Apify tokens are stripped from agent environments, restricting agents to free store searches until the owner approves one capped pay-per-event run on a card.",
-      "limits": "Budget instructions parse the first number as USD regardless of currency words, OpenRouter OAuth defaults to a $20 limit without runtime Life re-enforcement on subscription plans, and Apify final costs settle asynchronously after completion without retry on failure.",
+      "trigger": "When background jobs run, agent turns spend past per-work or monthly thresholds",
+      "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks and answers are exempt.",
+      "limits": "Budget instructions parse the first number as USD regardless of currency words, and OpenRouter OAuth defaults to a $20 limit without runtime Life re-enforcement on subscription plans.",
       "sources": [
         "apps/server/src/host/status/spending.ts:279",
         "apps/server/src/host/status/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
-        "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
-        "apps/server/src/host/owner-requests/owner-request-apify-run.ts:9",
-        "apps/server/src/apify/backend.ts:177"
+        "apps/server/src/agent-service/owner-requests/spending-stop.ts:265"
       ],
       "tests": [
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
         "apps/server/src/host/owner-requests/answer-result-doing.test.ts:96",
-        "apps/server/src/apify/backend.test.ts:4",
         "apps/server/src/host/status/spending.test.ts:1"
       ],
-      "proof": "Inspected tests verify owner-ask budget exemptions, in-turn spending stops, pay-per-event cap enforcement, and mocked Apify run launches. Live OpenRouter billing and real Apify actor charges are unverified.",
-      "behaviors": ["budget", "paid"],
-      "journeys": ["J052", "J037"],
-      "answer": "A proposed paid run names a limit and waits for a decision. Routine model use has separate spending rules. Check both when estimating total cost."
+      "proof": "Inspected tests verify owner-ask budget exemptions, and in-turn spending stops. Live OpenRouter billing is unverified.",
+      "behaviors": ["budget"],
+      "journeys": ["J052"],
+      "answer": "Model use follows the monthly budget and per-work spending stops, which ask whether to keep going. Anything outward in your name, a purchase included, waits for your yes on a card."
     },
     {
       "title": "Can I authorize everything by voice?",
@@ -385,7 +382,7 @@
   "gaps": [
     "Confirm the permitted writes for owner and agent pairings in an isolated connector test. Tool declarations alone cannot prove the behavior of the full permission chain.",
     "Review command-line and connector permissions separately. They are different entry points with different checks.",
-    "Non-phone owner connector apps (such as ChatGPT or Claude Desktop) can answer cards to trigger outgoing sends, calendar adds, and Apify runs (apps/server/src/host/http/tools/owner-request-tools.ts:179), yet cannot revoke paired apps via revoke_paired_app because needsTapConfirm demands phone-only confirmed: true (apps/server/src/host/http/tools/pairing-tools.ts:40; apps/server/src/host/http/tools/shared-write.ts:61).",
+    "Non-phone owner connector apps (such as ChatGPT or Claude Desktop) can answer cards to trigger outgoing sends, and calendar adds (apps/server/src/host/http/tools/owner-request-tools.ts:179), yet cannot revoke paired apps via revoke_paired_app because needsTapConfirm demands phone-only confirmed: true (apps/server/src/host/http/tools/pairing-tools.ts:40; apps/server/src/host/http/tools/shared-write.ts:61).",
     "Sending any message via ask_life with a matter parameter that has an active worker unconditionally marks it as a redraft and withdraws open draft cards whenever any draft is pending, even for a plain question (apps/server/src/agent-service/main-session/main-session-handed-work.ts:185).",
     "Check local agent access in addition to guarded sends. A rule in an instruction and an operating-system permission have different force. See SECURITY.md:99.",
     "Memory deletion (delete_from_memory) hides data at read time while leaving raw words in source apps, the archive, the voice server, git history, and backups, and does not roll back if removing linked to-do items fails (apps/server/src/host/acts/deletion-door.ts:17).",

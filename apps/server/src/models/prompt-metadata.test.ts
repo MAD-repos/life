@@ -24,7 +24,7 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     const file = process.env.LIFE_OWNER_DATA_DIR + "/truth/people.yaml";
     const owner = called => writeFileSync(file, "schemaVersion: 1\\npeople:\\n  - id: me\\n    name: Avery Example\\n    called: " + called + "\\n");
     owner("Avery");
-    for(const kind of ["owner_request", "draft", "access", "account", "apify", "qr"]) {
+    for(const kind of ["owner_request", "draft", "access", "account", "qr"]) {
       const page = request.readAskPage("ask/" + kind);
       assert(page.includes("Avery"));
       assert(!page.includes("{{owner}}"));

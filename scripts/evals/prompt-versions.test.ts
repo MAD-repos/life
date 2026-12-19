@@ -372,7 +372,6 @@ describe("receiptCodeDigest consumer isolation", (): void => {
     ).toStrictEqual([
       "ask-access-page",
       "ask-account-page",
-      "ask-apify-page",
       "ask-qr-page",
       "ask-sign-in-page",
       "owner-request-rules",
@@ -482,7 +481,7 @@ describe("registered worker composition", () => {
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
           stage,
-          "agent-service-brief.v10.md",
+          "agent-service-brief.v11.md",
           item
         );
         const isOwnLife = item.ownLife ?? false;

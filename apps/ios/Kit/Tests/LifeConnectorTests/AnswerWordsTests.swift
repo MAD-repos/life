@@ -89,8 +89,8 @@ import Testing
     #expect(conflict.word == "Not sent.")
     #expect(conflict.line.contains("Another answer is still running"))
 
-    // Calendar addition (`changed.added.error`) or Apify run (`changed.ran.error`) that failed after Life recorded the
-    // answer must report "Not done" with Life's reason, never "Done".
+    // A calendar addition (`changed.added.error`) that failed after Life recorded the answer
+    // must report "Not done" with Life's reason, never "Done".
     let addRequest = try #require(
         OwnerRequestNotification.decodeRequestForOwner(
             """
@@ -108,24 +108,6 @@ import Testing
         .notificationOutcome(for: addRequest, request: AnswerRequest(ref: "dec_cal", options: ["add"]))
     #expect(calOutcome.word == "Not done")
     #expect(calOutcome.line == "Your answer was recorded. Calendar denied.")
-
-    let runRequest = try #require(
-        OwnerRequestNotification.decodeRequestForOwner(
-            """
-            {"ref":"dec_run","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
-            "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
-            "options":[{"id":"run","label":"Run","runs":true}]}
-            """))
-    let ranError = try JSONDecoder().decode(
-        AnswerResult.self,
-        from: Data(
-            (#"{"ref":"dec_run","kind":"agent question","send":null,"start":null,"changed":"#
-                + #"{"requestForOwner":"dec_run","options":["run"],"state":"answered","ran":{"error":"Apify limit reached."}}}"#)
-                .utf8))
-    let runOutcome = ActionState<ActionProof>.succeeded(.answered(ranError), steps: [])
-        .notificationOutcome(for: runRequest, request: AnswerRequest(ref: "dec_run", options: ["run"]))
-    #expect(runOutcome.word == "Not done")
-    #expect(runOutcome.line == "Your answer was recorded. Apify limit reached.")
 
     // "I'm at my Mac" on an access card when permission is still missing (`doneSeen.state = "not_found"`): uses
     // `AnswerOutcome.of` so the notification shows "Asked on your Mac" instead of "Done".

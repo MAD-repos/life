@@ -319,7 +319,7 @@
       ],
       "proof": "Inspected tests verify 2% / instruction cap math, turn-kind exemptions, mid-turn stop triggers, and owner answers beating pending spending stops. Live 1-hour wakeDue slowdown when monthBudgetOf().isPassed was verified by code inspection.",
       "behaviors": ["budget", "authority"],
-      "journeys": ["J052", "J037"],
+      "journeys": ["J052"],
       "answer": "New optional work can stop while answers you asked for continue. Monthly estimates use completed days, so check which budget measure a particular action uses."
     },
     {

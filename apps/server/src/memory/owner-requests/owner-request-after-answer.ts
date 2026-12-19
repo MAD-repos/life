@@ -115,7 +115,7 @@ export const isActRunningOf = (
 
 /**
  * His Undo of his answer to card `id`: an `answer-withdrawn` line voids it and the card is open again. Refused once
- * what it did can't be taken back here: an outcome line (an end, a run, a look, an event added unless Life removed it
+ * what it did can't be taken back here: an outcome line (an end, a look, an event added unless Life removed it
  * first: `removed`, its id), or a send unless Life deleted that message first (`unsent`, its id). Host refuses it too
  * once the asker's turn took the answer.
  */
@@ -171,7 +171,7 @@ function withdrawAnswerInTurn(
     throw notDone(`the ${act} his answer started is still running.`);
   }
   const added = removed && d.added?.eventId === removed ? undefined : d.added;
-  const done = d.end ?? added ?? d.ran ?? d.doneSeen;
+  const done = d.end ?? added ?? d.doneSeen;
   if (done) {
     throw notDone(
       `his answer already ${done.kind === "done-seen" ? "had Life look for the step" : `${done.kind} (${done.at})`}.`

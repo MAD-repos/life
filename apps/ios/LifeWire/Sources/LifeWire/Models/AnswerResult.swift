@@ -50,8 +50,6 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let outcome: ReplyOutcome?
         /// An `adds` answer's calendar event: its id, or the error it failed with. No event written: absent.
         public let added: Outcome?
-        /// A `runs` answer's Apify run: its id, or the error it failed with. No run started: absent.
-        public let ran: Outcome?
 
         /// What "Not yet" or Later says back when Life returns `changed.until`:
         /// - Date-only (`YYYY-MM-DD`): "Back Tue 24 Nov." / "Life asks again Tue 24 Nov."
@@ -80,24 +78,21 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         }
     }
 
-    /// What an `adds` or `runs` answer did (`added`, `ran`, `memory/owner-requests/submitted-request-events.ts`): written once, never retried.
+    /// What an `adds` answer did (`added`, `memory/owner-requests/submitted-request-events.ts`): written once, never retried.
     public struct Outcome: Decodable, Sendable, Equatable {
         public let at: Date?
         public let error: String?
         /// The calendar event's id (`adds`).
         public let eventId: String?
-        /// The Apify run's id (`runs`).
-        public let runId: String?
     }
 
-    /// A line his answer wrote (`done`, the proof): its kind (`answered`, `sent`, `added`, `ran`, `rated`, `ended`…); a
+    /// A line his answer wrote (`done`, the proof): its kind (`answered`, `sent`, `added`, `rated`, `ended`…); a
     /// new matter's own line has none.
     public struct Line: Decodable, Sendable, Equatable {
         public let kind: String?
         public let at: Date?
         public let error: String?
         public let eventId: String?
-        public let runId: String?
         /// A `rated` line's mark.
         public let mark: RatingMark?
     }

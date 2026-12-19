@@ -361,7 +361,7 @@ const closedCardOf = (
   );
   return {
     ...shownCardOf(card),
-    /** What his answer's `adds` and `runs` options made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
+    /** What his answer's `adds` option made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
     added: (d.answer && shownOutcomeOf(d.added, "eventId")) ?? null,
     answer: d.answer
       ? {
@@ -370,7 +370,6 @@ const closedCardOf = (
           options: d.answer.options,
         }
       : null,
-    ran: (d.answer && shownOutcomeOf(d.ran, "runId")) ?? null,
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),

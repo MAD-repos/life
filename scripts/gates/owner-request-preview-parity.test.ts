@@ -94,11 +94,6 @@ test("requestShownOf stays aligned with iOS option hiding, footers, and bank app
       "tap",
     ],
     [
-      "I search once and stop at the limit.",
-      { ...base, options: [{ id: "run", label: "Run", runs: true }] },
-      "tap",
-    ],
-    [
       "I watch your bank and close this when the transfer shows.",
       {
         ...base,
@@ -156,7 +151,7 @@ test("the preview's order and words are the phone's: its body, its needs, its pl
   ].map((part) => cardBody.indexOf(part));
   expect(order.every((at) => at >= 0)).toBe(true);
   expect(order).toEqual(order.toSorted((a, b) => a - b));
-  // The needs' order (`needParts`): the pay code, else links, events and paid runs, then amounts, then the rest.
+  // The needs' order (`needParts`): the pay code, else links and events, then amounts, then the rest.
   expect(cardWords).toContain(
     "if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }"
   );

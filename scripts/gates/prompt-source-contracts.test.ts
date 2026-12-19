@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { APIFY_RUN_MAX_USD } from "@life/server/src/memory/asks/needs";
 import { briefText, readOwnerName } from "@life/server/src/models/prompt-parts";
 import { STAGES } from "../evals/prompt-versions";
 import type { SyntaxNode as Node } from "./gate-source.test";
@@ -42,7 +41,6 @@ const SOURCE = [".ts", ".tsx"];
  * short (each tool's whole answer is its `ask/` page).
  */
 const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
-  "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": 1,
   "apps/server/src/host/http/tools/owner-request-tools.ts": 2,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
@@ -233,23 +231,22 @@ it("no new instructions to a model or an agent are written in code: they live in
   ).toEqual(INSTRUCTIONS_IN_CODE);
 });
 
-// Seven instructions moved out of code on 10 Dec 2026 (W1-MOVE), each its rendered text's digest at 0d69a96ff: the move
-// kept every byte, the apify page's cap filled from the same constant.
+// Instructions moved out of code on 10 Dec 2026 (W1-MOVE), each its rendered text's digest at 0d69a96ff: the move
+// kept every byte.
 const MOVED_FROM_CODE: Record<string, string> = {
   "ask-access-page.v1": "39d4fcd449905a6c",
   "ask-account-page.v1": "eb84797558dea9c5",
-  "ask-apify-page.v1": "59911f3a2b669a23",
   "ask-qr-page.v1": "56914c3d987219d2",
   "connector-instructions.v1": "0cb901c80af6fe08",
   "event-message.v1": "0e7d61a6d2d6aae9",
   "event-revision-asked.v1": "77e824307d0d4138",
 };
-const renderedOf = (name: string, maxUsd = String(APIFY_RUN_MAX_USD)) => {
+const renderedOf = (name: string) => {
   const old = STAGES[name.replace(VERSION_ONE, "")]?.previousText;
   if (old === undefined) {
     throw new Error(`no literal moved text: ${name}`);
   }
-  return old.trimEnd().replaceAll("{{apifyRunMaxUsd}}", maxUsd);
+  return old.trimEnd();
 };
 const VERSION_ONE = /\.v1$/;
 const OWNER_PRONOUN = /\b(he|him|his)\b/gi;
@@ -271,19 +268,15 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
   expect(digestOf(`${renderedOf("ask-qr-page.v1")} `)).not.toBe(
     MOVED_FROM_CODE["ask-qr-page.v1"]
   );
-  expect(digestOf(renderedOf("ask-apify-page.v1", "21"))).not.toBe(
-    MOVED_FROM_CODE["ask-apify-page.v1"]
-  );
 });
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["owner-request-rules", "owner-request-rules.v5"],
+  ["owner-request-rules", "owner-request-rules.v6"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
-  ["ask-pages", "ask-pages.v7"],
+  ["ask-pages", "ask-pages.v8"],
   ["ask-access-page", "ask-access-page.v3"],
-  ["ask-apify-page", "ask-apify-page.v3"],
 ]);
 
 const named = (text: string): string =>
@@ -294,7 +287,7 @@ const named = (text: string): string =>
 describe("owner request and matter instructions", () => {
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
-      ["owner-request-rules.v5.md", "connector-instructions.v4.md"].map(
+      ["owner-request-rules.v6.md", "connector-instructions.v4.md"].map(
         (file) => Bun.file(join(LIFE_CODE_DIR, "prompts", file)).text()
       )
     );
@@ -344,19 +337,35 @@ const beforeClarifications = (stage: string, text: string): string => {
           ""
         )
         .replace("`plan`, `push`, a need's kind", "`plan`, a need's kind")
+        // v6, the owner's nuke of Apify (19 Dec 2026): no `runs` option mark.
+        .replace(
+          "option marks (`outgoing`, `ends`, `looks`, `takes`)",
+          "option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`)"
+        )
     );
   }
   if (stage === "ask-pages") {
-    return text
-      .replace(
-        // v7 (tool clarity, 19 Dec 2026): the payment page no longer names a worker-only tool to the main session.
-        "Several unclear or none: fetch it again later, or ask",
-        "Several unclear or none: fetch it again later (`set_assignment_wake_conditions`), or ask"
-      )
-      .replace(
-        "`translations`, one per bubble, as `translation` is for `text`), `files` (absolute paths",
-        "`translations`, one per bubble, as `translation` is for `text`), `styleDigest` (that style's digest as the read gave it, `\"none\"` where it says none: a words draft without the current one is refused, and one whose style is being made waits a minute; mail: the first `to`'s, from `read_people_and_organizations` with their name or address), `files` (absolute paths"
-      );
+    return (
+      text
+        .replace(
+          // v7 (tool clarity, 19 Dec 2026): the payment page no longer names a worker-only tool to the main session.
+          "Several unclear or none: fetch it again later, or ask",
+          "Several unclear or none: fetch it again later (`set_assignment_wake_conditions`), or ask"
+        )
+        .replace(
+          "`translations`, one per bubble, as `translation` is for `text`), `files` (absolute paths",
+          "`translations`, one per bubble, as `translation` is for `text`), `styleDigest` (that style's digest as the read gave it, `\"none\"` where it says none: a words draft without the current one is refused, and one whose style is being made waits a minute; mail: the first `to`'s, from `read_people_and_organizations` with their name or address), `files` (absolute paths"
+        )
+        // v8, the owner's nuke of Apify (19 Dec 2026): no `runs` option mark.
+        .replace(
+          '(`fetch("ask/event")`). `takes: "note"`',
+          '(`fetch("ask/event")`). `runs: true`, with an `apify` need: {{owner}}\'s pick starts that Apify run (`fetch("ask/apify")`). `takes: "note"`'
+        )
+        .replace(
+          "`adds`, `ends`, `looks` or `takes` option: on silence nothing goes out, closes",
+          "`adds`, `runs`, `ends`, `looks` or `takes` option: on silence nothing goes out, runs, closes"
+        )
+    );
   }
   return text;
 };
@@ -411,7 +420,6 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
     expect([stage, ownerText]).toEqual([stage, named(expected)]);
     const rendered = briefText(current, [], {
       answerIcons: "yes",
-      apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
       changes: "changes",
       doneSeenBy: "tap",
       lifeActIcons: "send",

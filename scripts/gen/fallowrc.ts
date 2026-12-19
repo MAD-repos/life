@@ -4,10 +4,10 @@ import { execSyncResult } from "../shared/script-cli";
 const WHITESPACE = /\s+/u;
 const words = (text: string): string[] => (text ? text.split(WHITESPACE) : []);
 const MEMORY_BASE = words(
-  "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs"
+  "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs"
 );
 const AGENT_SERVICE_BASE = words(
-  `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
+  `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
 memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule`
 );
@@ -24,7 +24,7 @@ const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
   "agent-service-assignments",
 ];
 const HOST_BASE = words(
-  `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+  `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads wire push-relay host-settings host-design host-watcher host-processes
 host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector`
@@ -90,11 +90,6 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
     words("core-pure core-clock core-io records wire"),
   ],
   [
-    "apify",
-    words("apps/server/src/apify/**"),
-    words("core-pure core-clock core-io"),
-  ],
-  [
     "memory-tests",
     words("apps/server/src/memory/**/*.test.ts"),
     [
@@ -156,49 +151,49 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     "memory-store",
     words("apps/server/src/memory/store/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire"
+      "core-pure core-clock core-io models sources todo-list payments records wire"
     ),
   ],
   [
     "memory-corrections",
     words("apps/server/src/memory/corrections/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store"
     ),
   ],
   [
     "memory-time",
     words("apps/server/src/memory/time/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections"
     ),
   ],
   [
     "memory-identity",
     words("apps/server/src/memory/identity/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections memory-time"
     ),
   ],
   [
     "memory-asks",
     words("apps/server/src/memory/asks/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections memory-time memory-identity"
     ),
   ],
   [
     "memory-refs",
     words("apps/server/src/memory/refs/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity memory-asks"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections memory-time memory-identity memory-asks"
     ),
   ],
   [
     "memory-runs",
     words("apps/server/src/memory/runs/**"),
     words(
-      "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs"
+      "core-pure core-clock core-io models sources todo-list payments records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs"
     ),
   ],
   ["memory-units", words("apps/server/src/memory/units/**"), MEMORY_BASE],
@@ -324,7 +319,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
     "personal",
     words("apps/server/src/personal/**"),
     words(
-      `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+      `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry records wire`
     ),
@@ -342,7 +337,7 @@ memory-owner-requests memory-allow-owner-requests memory-reads memory-entry reco
     "agent-service-reads",
     words("apps/server/src/agent-service-reads/**"),
     words(
-      `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+      `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events wire`
     ),
@@ -351,7 +346,7 @@ memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-re
     "host-tests",
     words("apps/server/src/host/**/*.test.ts"),
     words(
-      `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+      `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http host-entry wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
@@ -362,7 +357,7 @@ host-backups host-matters`
     "host-http",
     words("apps/server/src/host/http/**"),
     words(
-      `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+      `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
@@ -373,7 +368,7 @@ host-backups host-matters`
     "host-entry",
     words("apps/server/src/host/cli.ts apps/server/src/host/gateway.ts"),
     words(
-      `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
+      `core-pure core-clock core-io models sources todo-list payments memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-replies memory-matters
 memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs

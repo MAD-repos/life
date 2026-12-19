@@ -125,10 +125,6 @@
           "note": null,
           "options": ["wait"]
         },
-        "ran": {
-          "at": "2026-11-18T10:00:00.000Z",
-          "runId": "run-made-up"
-        },
         "rate": {
           "mark": null
         },

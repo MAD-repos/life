@@ -5,16 +5,15 @@
     {
       "title": "How much did Life spend today?",
       "trigger": "Anytime the owner opens Settings or calls read_model_spending, or nightly when writeSpendingDays writes a closed day summary.",
-      "outcome": "Separates actual metered charges from list-price equivalents across tokens, agent turns, Voice transcription, and Apify runs, rolling closed days into spending day files plus live queries for today and showing the top five callers.",
-      "limits": "Closed day files freeze permanently after 7 settle days even if unsettled Voice or Apify entries resolve later. Direct ledger reads throw on store failure instead of showing zero, while agent and matter spending helpers silently omit agent turn costs if the agent store is unreadable.",
+      "outcome": "Separates actual metered charges from list-price equivalents across tokens, agent turns, and Voice transcription, rolling closed days into spending day files plus live queries for today and showing the top five callers.",
+      "limits": "Closed day files freeze permanently after 7 settle days even if unsettled Voice entries resolve later. Direct ledger reads throw on store failure instead of showing zero, while agent and matter spending helpers silently omit agent turn costs if the agent store is unreadable.",
       "sources": [
         "apps/server/src/memory/runs/spends.ts:95",
         "apps/server/src/host/status/spending.ts:166",
         "apps/server/src/host/status/spending.ts:220",
         "apps/server/src/host/status/spending-read.ts:169",
         "apps/server/src/host/status/spending-read.ts:248",
-        "apps/server/src/host/http/tools/money-tools.ts:32",
-        "apps/ios/LifeUI/SpendLine.swift:6"
+        "apps/server/src/host/http/tools/money-tools.ts:32"
       ],
       "tests": [
         "apps/server/src/memory/runs/spends.test.ts:1",
@@ -30,7 +29,7 @@
       "title": "Does the monthly budget include today?",
       "trigger": "Before heavy processing runs via spendGuard, before memory steps check spareQuota, and before agent wake dispatch in wakeDue.",
       "outcome": "Reads budget.monthlyUsd against closed-day metered spend to compute remaining month budget, checks upstream provider quota against a 75 percent reserve before heavy memory tasks, and delays non-answer agent worker wakes by 1 hour once closed days pass the monthly cap.",
-      "limits": "spendGuard passes an empty turn list, so live open-day agent turns, Voice spend, and Apify spend are invisible until midnight closes. Monthly budget never hard-stops nightly processing or ongoing agent work, and spareQuota bypasses checks when the active workload differs from the configured engine.",
+      "limits": "spendGuard passes an empty turn list, so live open-day agent turns, and Voice spend are invisible until midnight closes. Monthly budget never hard-stops nightly processing or ongoing agent work, and spareQuota bypasses checks when the active workload differs from the configured engine.",
       "sources": [
         "apps/server/src/host/status/spending.ts:279",
         "apps/server/src/host/status/spending.ts:305",
@@ -48,8 +47,8 @@
         "apps/server/src/models/llm.test.ts:1"
       ],
       "proof": "Inspected tests verify spendGuard output shapes, budget math, and quota parsing on mocked provider responses. Live end-to-end enforcement across mixed providers and real OpenRouter credit responses remains unverified.",
-      "behaviors": ["budget", "paid"],
-      "journeys": ["J052", "J037"],
+      "behaviors": ["budget"],
+      "journeys": ["J052"],
       "answer": "The monthly projection uses closed days. Some background checks also consider today’s spend. The displayed limit is not a universal real-time stop."
     },
     {
@@ -77,8 +76,8 @@
     },
     {
       "title": "Why does a subscription show a dollar value?",
-      "trigger": "Whenever any model call completes on a subscription CLI/SDK runtime, an API router, a Voice model, or an Apify actor.",
-      "outcome": "Classifies each spend record into metered dollars (direct API routers, MAI transcription, Apify actor charges) or subscription list-price dollar equivalents computed from TOKEN_PRICES tables, keeping subscription spend separate from budget caps.",
+      "trigger": "Whenever any model call completes on a subscription CLI/SDK runtime, an API router, or a Voice model.",
+      "outcome": "Classifies each spend record into metered dollars (direct API routers, MAI transcription) or subscription list-price dollar equivalents computed from TOKEN_PRICES tables, keeping subscription spend separate from budget caps.",
       "limits": "TOKEN_PRICES uses flat short-context token rates without long-context multipliers or Anthropic cache-write tiers. If a model ID is missing from TOKEN_PRICES or upstream credits fail to read, spend entries report unknown rather than zero. Voice model runs record cached input as zero.",
       "sources": [
         "apps/server/src/core/prices.ts:41",
@@ -94,8 +93,8 @@
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1"
       ],
       "proof": "Inspected tests verify token extraction and list-price vs metered spend mapping for each runtime using fixture transcripts. Actual billing parity against provider invoices and long-context pricing tiers is untested.",
-      "behaviors": ["budget", "paid"],
-      "journeys": ["J052", "J037"],
+      "behaviors": ["budget"],
+      "journeys": ["J052"],
       "answer": "The estimate describes how much the tokens would cost at listed rates. Your subscription allowance and an actual metered charge are different measures."
     },
     {
@@ -116,8 +115,8 @@
       ],
       "tests": ["apps/server/src/models/llm.test.ts:1"],
       "proof": "Inspected llm tests exercise provider selection and timeout retry behavior with stubbed transports. Multi-hop OpenRouter ZDR fallback and partial spentByRouter sums under real mid-stream stalls remain unverified.",
-      "behaviors": ["paid", "budget"],
-      "journeys": ["J037", "J052"],
+      "behaviors": ["budget"],
+      "journeys": ["J052"],
       "answer": "Yes. A timeout can happen after the provider has done work. A retry may add usage, and a missing charge can make the total uncertain."
     },
     {
@@ -275,27 +274,6 @@
       "answer": "Life estimates from the sources and processes history in limited windows. Actual progress depends on quota, speed, errors and the amount of usable content."
     },
     {
-      "title": "What does a paid search or data run cost?",
-      "trigger": "When owner card approval starts an Apify actor via runApifyByHisWord.",
-      "outcome": "Enforces explicit actor price and hard maxTotalChargeUsd caps via capOf and awaits Apify settlement (120s window before leaving unknown). Codex on the embedded T3 uses its own web search.",
-      "limits": "Apify final costs settle asynchronously after completion and may remain unknown if settlement exceeds the 120-second window.",
-      "sources": [
-        "apps/server/src/apify/backend.ts:85",
-        "apps/server/src/apify/backend.ts:150",
-        "apps/server/src/host/owner-requests/owner-request-apify-run.ts:9",
-        "apps/server/src/host/status/spending.ts:124",
-        "apps/server/src/core/prices.ts:145"
-      ],
-      "tests": [
-        "apps/server/src/memory/runs/spends.test.ts:1",
-        "apps/server/src/host/status/spending.test.ts:1"
-      ],
-      "proof": "Inspected ledger tests verify Apify spend normalization on mock runs. Live Apify webhook latency past 120s remains unverified.",
-      "behaviors": ["budget", "paid", "agents"],
-      "journeys": ["J052", "J037", "J049"],
-      "answer": "A proposed paid run has its own authorization and cap. Search calls can incur separate charges. Wait for the final amount before treating an estimate as settled."
-    },
-    {
       "title": "Can an audio upload be billed without a transcript?",
       "trigger": "Whenever recorded audio or chat voice notes enter Voice jobs queue for MAI ZDR or local Whisper transcription.",
       "outcome": "Schedules up to 25 MB segments via MAI concurrency slots (90s send / 60s quick timeout), reconciles settled duration vs maybe_billed uncertainty after 10-minute cutoffs or transport ambiguity without auto-retrying MAI on unknown outcomes, and reports per-call spend to Life.",
@@ -367,7 +345,7 @@
     }
   ],
   "gaps": [
-    "spendGuard passes an empty turn list, excluding live open-day agent turns, Voice charges, and Apify spend from pre-run monthly budget checks (apps/server/src/host/status/spending.ts:313).",
+    "spendGuard passes an empty turn list, excluding live open-day agent turns, and Voice charges from pre-run monthly budget checks (apps/server/src/host/status/spending.ts:313).",
     "monthBudgetOf sums closed day files only, leaving today's metered spend invisible to worker wake throttling until midnight settlement (apps/server/src/host/status/spending.ts:279, apps/server/src/agent-service/wakes/wake-due.ts:341).",
     "budget.monthlyUsd never hard-stops agent work or nightly jobs: wakeDue only delays non-answer workers by 1 hour and runNightly never calls spendGuard (apps/server/src/agent-service/wakes/wake-due.ts:349, apps/server/src/host/night/nightly.ts:355).",
     "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/status/spending.ts:347).",
@@ -380,7 +358,7 @@
   "outside": [
     "Live production spending ledgers, real OpenRouter invoices, and real provider cache-hit ratios on the owner's Mac mini (unrehearsed clean-install cost checks remain open in docs/plans/2026-12-06-pilot-go-live-checklist.md:98).",
     "Windows voice-note backfill cost cap and platform-specific parity paths tracked outside this Mac codebase audit (docs/plans/2026-12-06-pilot-go-live-checklist.md:142).",
-    "Swift UI Settings charts and formatting beyond apps/ios/LifeUI/SpendLine.swift:6.",
+    "Swift UI Settings charts and spending formatting.",
     "Upstream provider prompt-cache TTLs, exact Anthropic cache-write pricing tiers, and true Codex gpt-6.1-sol context size."
   ]
 }

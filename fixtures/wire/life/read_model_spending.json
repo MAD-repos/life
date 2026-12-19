@@ -28,14 +28,6 @@
     },
     {
       "meteredUsageCost": {
-        "amount": 0.05,
-        "basis": "meteredUsageCost",
-        "currency": "USD"
-      },
-      "kind": "apify"
-    },
-    {
-      "meteredUsageCost": {
         "amount": 0.1,
         "basis": "meteredUsageCost",
         "currency": "USD"
@@ -74,15 +66,6 @@
       "hasCompleteCostData": true
     },
     {
-      "provider": "apify",
-      "meteredUsageCost": {
-        "amount": 0.05,
-        "basis": "meteredUsageCost",
-        "currency": "USD"
-      },
-      "hasCompleteCostData": true
-    },
-    {
       "provider": "elevenlabs",
       "meteredUsageCost": {
         "amount": 0.1,
@@ -96,7 +79,7 @@
     {
       "day": "2020-02-01",
       "meteredUsageCost": {
-        "amount": 0.303,
+        "amount": 0.253,
         "basis": "meteredUsageCost",
         "currency": "USD"
       }
@@ -111,7 +94,7 @@
     }
   ],
   "month": {
-    "amount": 0.403,
+    "amount": 0.353,
     "basis": "meteredUsageCost",
     "currency": "USD"
   },

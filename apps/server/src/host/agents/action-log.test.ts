@@ -23,9 +23,9 @@ import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
+  Added,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
-  Ran,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
   APPOINTMENT_EVENTS,
@@ -520,23 +520,23 @@ describe("card-act pagination", () => {
   const tied = "2026-12-01T00:13:00.000Z";
   const actedCard = async (i: number): Promise<string> => {
     const card = await submitOwnerRequest("planner", {
-      context: "Test scraper is ready.",
+      context: "Test dinner is set.",
       deadline: new Date(clock().getTime() + DAY).toISOString(),
       onSilence: "wait",
       options: [
-        { id: "yes", label: "Run it" },
+        { id: "yes", label: "Add it" },
         { id: "wait", label: "Wait" },
       ],
-      question: "Run scraper?",
-      title: "Scraper",
+      question: "Add the dinner?",
+      title: "Dinner",
     });
     await answerSubmittedRequest(card.id, ["yes"]);
-    appendJsonl(OWNER_REQUESTS, Ran, [
+    appendJsonl(OWNER_REQUESTS, Added, [
       {
         at: tied,
         id: card.id,
-        kind: "ran",
-        runId: `run_${i}`,
+        kind: "added",
+        eventId: `cal_${i}`,
         schemaVersion: OWNER_REQUESTS_VERSION,
       },
     ]);

@@ -127,7 +127,7 @@
         "apps/server/src/host/setup/provider-sign-in.test.ts:59"
       ],
       "proof": "llm.test.ts verifies provider selection and health checks; sign-in.test.ts verifies PKCE OpenRouter OAuth exchange over loopback.",
-      "behaviors": ["paid", "budget", "settings"],
+      "behaviors": ["budget", "settings"],
       "journeys": ["J001", "J020", "J023", "J051"],
       "answer": "A remote model receives the material included in its request. Check the engine and the complete route for each job, including fallback hosts. A subscription and a restricted API route have different terms."
     },
@@ -135,13 +135,12 @@
       "title": "Is Pi the same as fully local AI?",
       "trigger": "A registered agent runs Pi through the embedded T3 runtime.",
       "outcome": "Pi runs locally under the embedded T3 server (`t3-pi.ts`, `t3-pi-extension.ts`) with isolated `PI_CODING_AGENT_DIR` and sends model requests through OpenRouter on Life's zero-retention hosts (`piRouteOf`).",
-      "limits": "External tools and Apify runs can contact additional services outside the model endpoint's zero-retention policy.",
+      "limits": "External tools can contact additional services outside the model endpoint's zero-retention policy.",
       "sources": [
         "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
         "apps/server/src/agent-service/runtimes/t3/t3-pi-extension.ts:34",
         "apps/server/src/agent-service/runtimes/send-guard.ts:141",
-        "apps/server/src/models/providers/api-engines.ts:208",
-        "apps/server/src/apify/backend.ts:15"
+        "apps/server/src/models/providers/api-engines.ts:208"
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/t3/t3-pi.test.ts:1",
@@ -214,7 +213,7 @@
       ],
       "proof": "field-dictation.test.ts verifies host dictation transcription routing; PhoneDictationConsentTests proves pairing swaps refuse silent host transfer and fall back to apple.",
       "behaviors": ["dictate", "speech"],
-      "journeys": ["J010", "J037"],
+      "journeys": ["J010"],
       "answer": "The default iPhone path uses on-device dictation. With host dictation, the Life composer uses a local Mac service. Other fields can follow the host’s Voice settings."
     },
     {
@@ -291,7 +290,7 @@
         "apps/server/src/memory/corrections/delete-from-memory.test.ts:109"
       ],
       "proof": "redact.test.ts verifies secret, key, IBAN, and card redaction; delete-from-memory.test.ts checks preview digest confirmation and read filtering.",
-      "behaviors": ["erase", "paid", "delivery"],
+      "behaviors": ["erase", "delivery"],
       "journeys": ["J002", "J055"],
       "answer": "Life can hide a record from later reads while the source, history or backup still exists. Redaction also depends on who is reading and what the feature needs."
     },

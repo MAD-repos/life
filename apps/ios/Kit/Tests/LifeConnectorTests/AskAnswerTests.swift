@@ -67,13 +67,10 @@ private func failed(_ send: String) throws -> ActionFailure? {
             .answered(try decoded(AnswerResult.self, #"{"ref":"dec_a","kind":"answered",\#(json)}"#)), steps: [])
     }
     let needs = try decoded(
-        [RequestForOwner.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
+        [RequestForOwner.Need].self, #"[{"kind":"event","line":"Fri 10:00"}]"#)
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"eventId":"e1"}}"#), option: nil, needs: needs)
             == AnswerOutcome(state: .settled, line: "In your calendar · Fri 10:00"))
-    #expect(
-        AnswerOutcome.of(try result(#""changed":{"ran":{"runId":"r1"}}"#), option: nil, needs: needs)
-            == AnswerOutcome(state: .running, line: "Running · Prices"))
     // A failed event says nothing here: the card's failure line does.
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"error":"no calendar"}}"#), option: nil, needs: nil) == nil)

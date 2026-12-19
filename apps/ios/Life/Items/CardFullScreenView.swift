@@ -724,7 +724,6 @@ struct CardFullScreenView: View {
         switch outcome?.state {
         case .looking: return .looking
         case .settled: return .settled
-        case .running: return .underWay(progress: 0, estimate: outcome?.line)
         case .waitingOnSomeone: return .waitingOnSomeone
         case .later: return .later
         case nil: break

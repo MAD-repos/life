@@ -86,9 +86,6 @@ const footerLineOf = (
   if (ask.options.some((o) => o.adds)) {
     return "Footer: Add: it goes in your calendar with these reminders.";
   }
-  if (ask.options.some((o) => o.runs)) {
-    return "Footer: I search once and stop at the limit.";
-  }
   return isPaymentLookedFor
     ? "Footer: I watch your bank and close this when the transfer shows."
     : undefined;
@@ -200,7 +197,7 @@ const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
 
 /**
  * The needs in the order the card draws them (`needParts`): the drawn QR (the first with its text) with what it asks and,
- * when that is another amount, what its invoice says, then the needs it doesn't show; else links, events and paid runs,
+ * when that is another amount, what its invoice says, then the needs it doesn't show; else links and events,
  * then amounts, then the rest.
  */
 function needLinesOf(ask: z.infer<typeof Ask>) {
@@ -221,7 +218,7 @@ function needLinesOf(ask: z.infer<typeof Ask>) {
     ];
   }
   const isSpecial = (n: (typeof needs)[number]) =>
-    n.kind === "link" || n.kind === "event" || n.kind === "apify";
+    n.kind === "link" || n.kind === "event";
   return [
     ...needs.filter(isSpecial),
     ...needs.filter((n) => n.kind === "amount"),

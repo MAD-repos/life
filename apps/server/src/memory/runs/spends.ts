@@ -8,7 +8,7 @@ import type { VoiceSpending } from "../../sources/voice-server/voice-server-spen
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
 // logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
-// agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
+// agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
 const SPEND_PROVIDERS = [
@@ -16,7 +16,6 @@ const SPEND_PROVIDERS = [
   "describer",
   "apple",
   "speech",
-  "apify",
   "web_search",
 ] as const;
 export type SpendProvider =
@@ -28,13 +27,7 @@ export type Basis = "meteredUsageCost" | "estimatedListPriceCost";
 /** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); missing or conflicting evidence stays unknown. */
 export const providerOfRuntime = (runtime: string | null): SpendProvider =>
   capabilitiesOf(runtime ?? "")?.spentWith ?? "unknown";
-export type SpendKind =
-  | "night"
-  | "daytime"
-  | "agents"
-  | "web_search"
-  | "apify"
-  | "voice";
+export type SpendKind = "night" | "daytime" | "agents" | "web_search" | "voice";
 
 interface SpendAttribution {
   agent?: string;
@@ -60,18 +53,6 @@ export interface Spend extends SpendAttribution {
   /** Dollars billed, when reported. */
   usd?: number;
 }
-
-/** An Apify run his yes started (a card's `ran`): what Apify billed for it (`usageTotalUsd`), or not reported while it can't be read. */
-export const spendOfApifyRun = (at: string, usd: number | null): Spend => ({
-  at,
-  basis: "meteredUsageCost",
-  calls: 1,
-  kind: "apify",
-  provider: "apify",
-  ...(usd === null
-    ? { hasCompleteCostData: false }
-    : { hasCompleteCostData: true, usd }),
-});
 
 const LOCAL: Record<string, SpendProvider> = {
   describer: "describer",

@@ -51,11 +51,11 @@ struct AskActionsSection: View {
     @Environment(LifeStore.self) private var life
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
-    /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
+    /// His tap acts once outside Life (sends, adds an event): a failure that may have done it is never
     /// tried again from here. Any other answer is safe to tap again.
     private var isOnce: Bool {
         requestForOwner?.options.first { $0.id == tapped }.map { option in
-            option.outgoing == true || option.adds == true || option.runs == true
+            option.outgoing == true || option.adds == true
         }
             ?? false
     }

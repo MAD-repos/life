@@ -201,7 +201,6 @@
   "SheetHeader": "DesignSystem/Sheets.swift",
   "ShimmerText": "LifeUI/Motion.swift",
   "SituationView": "Thread/SituationView.swift",
-  "SpendLine": "LifeUI/SpendLine.swift",
   "Spinner": "DesignSystem/Spinner.swift",
   "StackedFaces": "Messaging/StackedFaces.swift",
   "StateDot": "DesignSystem/StateDot.swift",

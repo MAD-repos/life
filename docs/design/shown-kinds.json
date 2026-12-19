@@ -331,7 +331,6 @@
     "request line: send-failed": {},
     "request line: ended": {},
     "request line: added": {},
-    "request line: ran": {},
     "request line: done-seen": {
       "states": [
         {
@@ -539,18 +538,6 @@
     },
     "need kind: amount": {
       "component": "AskCard"
-    },
-    "need kind: apify": {
-      "component": "AskCard",
-      "states": [
-        {
-          "name": "A paid search",
-          "scene": [
-            "[data-v4=\"paidsearch\"]"
-          ],
-          "part": ".pg.expanded"
-        }
-      ]
     },
     "need kind: app": {
       "component": "AskCard"

@@ -1,6 +1,6 @@
 // Declared environment variables holding capture/API backend credentials (never stored in `settings.json`).
 
-export const CAPTURE_SECRET_ENVS = ["APIFY_TOKEN", "VOICE_TOKEN"] as const;
+export const CAPTURE_SECRET_ENVS = ["VOICE_TOKEN"] as const;
 
 export type CaptureSecretEnv = (typeof CAPTURE_SECRET_ENVS)[number];
 

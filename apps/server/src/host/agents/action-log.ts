@@ -344,9 +344,7 @@ function* cardActsGen(
         ) ?? [];
       const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer?.note ? `: ${d.answer.note}` : ""}`;
       yield {
-        act: (
-          { added: "calendar event", ran: "apify run", sent: "sent" } as const
-        )[act],
+        act: ({ added: "calendar event", sent: "sent" } as const)[act],
         allowedBy: clip(allowedBy, MAX_WHAT),
         at,
         ref: d.id,

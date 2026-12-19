@@ -40,10 +40,7 @@ import {
 } from "../../memory/owner-requests/draft-send-parts";
 import type { BubbleEdit } from "../../memory/owner-requests/hand-edit";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
-import {
-  ADD_LIMIT_MS,
-  RUN_LIMIT_MS,
-} from "../../memory/owner-requests/owner-request-add";
+import { ADD_LIMIT_MS } from "../../memory/owner-requests/owner-request-add";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
@@ -112,7 +109,6 @@ import {
 } from "../setup/mac-access";
 import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
-import { runApifyByHisWord } from "./owner-request-apify-run";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
@@ -277,7 +273,6 @@ async function ownerRequestResult(ref: string, key?: string) {
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
   const ended = tap.answer === d.answer ? d.end : undefined;
   const added = tap.answer === d.answer ? d.added : undefined;
-  const ran = tap.answer === d.answer ? d.ran : undefined;
   const outcome = tap.answer === d.answer ? draftReplyOutcomeOf(d) : undefined;
   const handoff =
     doneSeenByOf(d) === "access" ? readComputerHandoff(ref) : undefined;
@@ -304,7 +299,6 @@ async function ownerRequestResult(ref: string, key?: string) {
       ended: shownOutcomeOf(ended, null),
       options: tap.answer?.options ?? [],
       ...(outcome === undefined ? {} : { outcome }),
-      ran: shownOutcomeOf(ran, "runId"),
       requestForOwner: ref,
       state: d.state,
     },
@@ -316,7 +310,6 @@ async function ownerRequestResult(ref: string, key?: string) {
       tap.doneSeen,
       ended,
       added,
-      ran,
     ].filter(Boolean),
     doneSeen,
     kind: "agent question",
@@ -460,7 +453,6 @@ function planOf(
       ...(act === "end" ? (["ended"] as const) : []),
       ...(act === "look" ? (["looking", "done_seen"] as const) : []),
       ...(act === "add" ? (["added"] as const) : []),
-      ...(act === "run" ? (["ran"] as const) : []),
     ];
   }
   if (starts) {
@@ -586,13 +578,12 @@ async function ownerRequestActOf(
   const sendMs = act === "send" && known ? sendLimitMs(known.draft) : 0;
   const lookMs = act === "look" ? LOOK_LIMIT_MS : 0;
   const addMs = act === "add" ? ADD_LIMIT_MS : 0;
-  const runMs = act === "run" ? RUN_LIMIT_MS : 0;
   return {
     act,
     closing,
     end,
     isDropped,
-    limitMs: sendMs + lookMs + addMs + runMs + ticksLimitMsOf(closing),
+    limitMs: sendMs + lookMs + addMs + ticksLimitMsOf(closing),
   };
 }
 
@@ -823,7 +814,6 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     },
     freshen: freshenChannel,
     look: lookForDone,
-    run: runApifyByHisWord,
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {

@@ -23,8 +23,8 @@ private func keys(in value: Any) -> Set<String> {
 }
 
 /// Keys the phone leaves unread on purpose: a done line's internals (`via`, `schemaVersion`, `seenAt`, and
-/// `draftVersion`, the server's own send check: the result's own fields say the outcome) and an apify need's money (`estimateUsd`, `maxUsd`: its `line` says them in Life's words).
-private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVersion", "estimateUsd", "maxUsd"]
+/// `draftVersion`, the server's own send check: the result's own fields say the outcome).
+private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVersion"]
 
 /// A fixture the server wrote holds a key no Kit type names: the phone would drop what Life sent.
 @Test func noAskFixtureKeyIsDroppedByTheKit() throws {
@@ -54,7 +54,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
 @Test func aCardWithEveryPartDecodes() throws {
     let cards = try decoded([RequestForOwner].self, "ask_request_parts")
     let options = cards.flatMap(\.options)
-    #expect(options.contains { $0.adds == true } && options.contains { $0.runs == true })
+    #expect(options.contains { $0.adds == true })
     #expect(options.contains { $0.looks == true })
     #expect(cards.contains { $0.edits != nil })
     #expect(cards.contains { !($0.changed ?? []).isEmpty })
@@ -68,13 +68,6 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     let result = try decoded(AnswerResult.self, "answer_request_for_owner_added")
     #expect(result.changed?.added?.eventId == "evt_made_up")
     #expect(result.done?.contains { $0.kind == "added" } == true)
-}
-
-/// A `runs` answer started one Apify run, once.
-@Test func aRunsAnswerCarriesItsRun() throws {
-    let result = try decoded(AnswerResult.self, "answer_request_for_owner_ran")
-    #expect(result.changed?.ran?.runId != nil)
-    #expect(result.done?.contains { $0.kind == "ran" } == true)
 }
 
 /// His rating of a closed card goes out as `rate`, and the answer's `done` line says it was kept.
@@ -177,30 +170,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
         outcome?.line == "Shown in Life's menu bar on your computer: allow Life under Accessibility, then tap again.")
 }
 
-/// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
-/// so a reopened page lost them; Life's read now keeps them on the closed card.
+/// Regression closed-card-keeps-outcome: a closed card's calendar add was drawn only from the live answer,
+/// so a reopened page lost it; Life's read now keeps it on the closed card.
 @Test func closedCardKeepsOutcome() throws {
     let ask = try #require(decoded(ThreadRead.self, "read_life_conversation_closed_outcomes").cards.first)
     #expect(ask.closed?.added?.eventId == "ev-made-up")
-    #expect(ask.closed?.ran?.runId == "run-made-up")
     #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
     let outdated = try #require(decoded(ThreadRead.self, "read_life_conversation_outdated").cards.first)
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
-}
-
-/// Regression settled-apify-run-not-running (#2762): a card whose paid run was started read "Running" forever, the
-/// stored run winning over Life's read that its turn on the answer had ended.
-@Test func settledApifyRunNotRunning() throws {
-    let text = try wireText("life/read_life_conversation_closed_outcomes.json").replacing(
-        /"added": \{[^}]*\},/, with: "")
-    func ask(_ state: String) throws -> RequestThreadItem {
-        let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
-        return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).cards.first)
-    }
-    let running = AnswerOutcome(state: .running, line: "Running")
-    #expect(AnswerOutcome.shown(live: nil, ask: try ask("settled")) == nil)
-    #expect(AnswerOutcome.shown(live: running, ask: try ask("settled")) == nil)
-    #expect(AnswerOutcome.shown(live: nil, ask: try ask("under_way")) == running)
 }
 
 /// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was

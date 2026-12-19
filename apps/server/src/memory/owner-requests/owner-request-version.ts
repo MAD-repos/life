@@ -168,7 +168,6 @@ export function cardVersionOf(
         id: o.id,
         ...(o.looks ? { looks: true } : {}),
         ...(o.outgoing ? { outgoing: true } : {}),
-        ...(o.runs ? { runs: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
         ...(o.takesOver === true ? { takesOver: true } : {}),
       })),

@@ -15,7 +15,7 @@ export const REPLAY_INTENTS = join(LIFE_STATE_DIR, "replay", "intents.jsonl");
 export const recordIntent = (i: Omit<Intent, "at">) =>
   appendJsonl(REPLAY_INTENTS, Intent, [{ ...i, at: clock().toISOString() }]);
 
-/** Refuses `what`, an outward act (a send, his to-do list, his calendar, a paid run), in any measured copy. */
+/** Refuses `what`, an outward act (a send, his to-do list, his calendar), in any measured copy. */
 export function refuseOutwardInCopy(what: string) {
   if (isMeasuredCopy()) {
     throw notSent(`${what} is refused in a measured copy`);

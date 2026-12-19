@@ -38,8 +38,6 @@ export const Option = z
     looks: z.literal(true).optional(),
     /** An act that leaves Life (it sends, pays, books, deletes or changes something others see): never taken on silence. */
     outgoing: z.literal(true).optional(),
-    /** His pick of it alone makes Life start the card's `apify` need's run, once (`runApifyByHisWord`); never taken on silence. */
-    runs: z.literal(true).optional(),
     /** The card's `signin` need's one option: answered only on his sign-in form (never `answer_request_for_owner`), Life then signs in once on the Mac; never taken on silence. */
     signsIn: z.literal(true).optional(),
     /** What his pick of it carries besides it: his words (`note`). */
