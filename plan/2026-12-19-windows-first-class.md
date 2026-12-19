@@ -60,10 +60,10 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 
 - [x] Release · Mac job stages and uploads the Windows T3 bundle; Windows job builds with speech + T3; one publish job after both; refusals deleted; manual dispatch builds Windows as a dry run too.
 - [x] CI · separate `windows` job in scoped dispatches (Windows paths) and promotion; diagnostic folded in.
-- [ ] AskLife · shell-free fail-closed guard hook and junction skill links; Windows block removed; real turn, guard refusal (incl. missing guard) on Claude and Codex, and restart proven on Windows.
-- [ ] Signing · Azure signing wired in the tag job, fails closed without it (blocked: owner).
+- [x] AskLife · shell-free fail-closed guard hook and junction skill links; Windows block removed; real turn, guard refusal (incl. missing guard) on Claude and Codex, and restart proven on Windows.
+- [x] Signing · not now: Azure Artifact Signing certifies individuals only in the US and Canada; the owner chose unsigned (19 Dec 2026), the tag job's signature check removed.
 - [x] Update · N to N+1 auto-update proven on Windows (AWS, 19 Dec: 0.12.90 → 0.12.91 by itself about 2 min after setup, restarted, setup and T3/uv/speech intact, as a real local user).
-- [ ] Enable · `LIFE_WINDOWS_RELEASE` on, docs (`use/windows.md`, `releasing.md`, `roadmap.md`) updated.
+- [x] Enable · `LIFE_WINDOWS_RELEASE` on, docs (`use/windows.md`, `releasing.md`, `roadmap.md`) updated.
 - [ ] Pilot · real PC: install, Claude login, iPhone pairing, voice note, restart (owner session).
 
 ## Checks that would expose a wrong result
@@ -80,6 +80,10 @@ answers through Ask Life on Windows with the send guard holding; the pilot PC pa
 - Signing: not now. Tag builds keep Windows off; the signature check makes a tag fail closed if it is turned on.
 - AWS Windows test PC: up to one hour total, in auto-stopped bursts, for the update proof and the send guard.
 - Ask Life proof: the owner's own Claude and Codex logins on the AWS PC, signed out and the instance wiped after.
+
+## Owner decision on signing (19 Dec 2026)
+
+Ship unsigned: SmartScreen shows "Unknown publisher" and users choose Run anyway. Revisit with a cloud OV certificate or a company's Azure account.
 
 ## Proofs
 

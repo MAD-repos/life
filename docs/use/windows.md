@@ -4,7 +4,7 @@ How-to: put Life on your Windows PC. It takes about ten minutes, most of it wait
 or 11 on an x64 PC and the link the person who gave you Life sent you.
 
 1. Download the installer ending in `Setup.exe` from that link.
-2. The pilot installer is unsigned. Check its SHA-256 against the copy supplied with it before running it. If Windows blocks it, stop and check with the person who gave it to you.
+2. Life's installer is not signed yet, so Windows may say **Windows protected your PC**. Check that the link came from the person who gave you Life, then choose **More info** and **Run anyway**.
 3. Open the verified installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    step by step: it asks only for what your computer and your choices need.
 
@@ -51,8 +51,9 @@ See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 
 ## Updates
 
-The standalone pilot uses manual updates. Finish setup and save your backup key before quitting Life and
-running the next installer. Builds with a Windows release feed check at startup and every six hours.
+Life updates itself: it checks for a new version at startup and every six hours, then installs it and restarts
+the first minute nothing is running. A pilot installer handed to you outside a release updates by hand: finish setup
+and save your backup key, quit Life, then run the next installer.
 
 ## When something does not work
 

@@ -209,15 +209,6 @@ jobs:
           }
           ./scripts/packaging/check-windows-install.ps1
 
-      # Fails closed: a tag publishes no unsigned Windows build.
-      - name: Require signed Windows binaries
-        if: github.event_name == 'push'
-        run: |
-          foreach ($file in @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe') + @(Get-Item dist/windows/app/life.exe)) {
-            $status = (Get-AuthenticodeSignature -LiteralPath $file.FullName).Status
-            if ($status -ne 'Valid') { throw "$($file.Name) is not validly signed ($status)" }
-          }
-
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
