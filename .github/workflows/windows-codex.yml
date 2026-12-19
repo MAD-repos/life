@@ -109,6 +109,46 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified installed Life without Codex'
+      # Regression case: windows-guard-any-shell. Every shell a runtime may use on Windows refuses a send through the
+      # installed guard, lets a read through, and refuses when the guard is missing.
+      - name: Refuse a send through the installed send guard in every Windows shell
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
+          $command = (bun -e 'import { windowsGuardCommandOf } from "./apps/server/src/agent-service/runtimes/send-guard"; console.log(windowsGuardCommandOf())').Trim()
+          $guard = Join-Path $app 'resources/apps/server/src/agent-service/runtimes/send-guard-hook.js'
+          if (!(Test-Path $guard)) { throw 'Installed Life has no send guard' }
+          $env:LIFE_BUN = Join-Path $app 'life.exe'
+          $env:LIFE_SEND_FACTS = '{"ownAddresses":[]}'
+          $send = Join-Path $env:RUNNER_TEMP 'guard-send.json'
+          $read = Join-Path $env:RUNNER_TEMP 'guard-read.json'
+          Set-Content -LiteralPath $send -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"imsg send --to +15550100 hi"}}'
+          Set-Content -LiteralPath $read -NoNewline -Value '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}'
+          $shells = @{
+            cmd = @("$env:SystemRoot\System32\cmd.exe", "/d /c $command")
+            powershell = @('powershell.exe', "-NoProfile -NonInteractive -Command $command")
+            bash = @("$env:ProgramFiles\Git\bin\bash.exe", "-c `"$command`"")
+          }
+          $failed = @()
+          foreach ($shell in $shells.Keys) {
+            foreach ($case in @(
+              @{ name = 'send'; stdin = $send; guard = $guard; code = 2 },
+              @{ name = 'read'; stdin = $read; guard = $guard; code = 0 },
+              @{ name = 'missing guard'; stdin = $read; guard = (Join-Path $env:RUNNER_TEMP 'no-guard.js'); code = 2 }
+            )) {
+              $env:LIFE_SEND_GUARD = $case.guard
+              $err = Join-Path $env:RUNNER_TEMP "guard-$shell.err"
+              $run = Start-Process -FilePath $shells[$shell][0] -ArgumentList $shells[$shell][1] -RedirectStandardInput $case.stdin -RedirectStandardError $err -RedirectStandardOutput "$err.out" -NoNewWindow -Wait -PassThru
+              $stderr = Get-Content -LiteralPath $err -Raw
+              Write-Host "$shell / $($case.name): exit $($run.ExitCode)"
+              if ($run.ExitCode -ne $case.code -or ($case.code -eq 2 -and [string]::IsNullOrWhiteSpace($stderr))) {
+                $failed += "$shell / $($case.name): exit $($run.ExitCode), expected $($case.code)"
+              }
+            }
+          }
+          if ($failed) { throw ($failed -join '; ') }
       - name: Verify installed setup and encrypted phone link with synthetic data
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5

@@ -8,6 +8,7 @@ import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
+import { WINDOWS } from "../../core/platform";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
@@ -28,15 +29,46 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
+/** The Mac's guard command: the script is checked first, since `bun` given no file prints its help and exits 0. */
+const UNIX_GUARD =
+  '[ -f "$LIFE_SEND_GUARD" ] && BUN_BE_BUN=1 "$LIFE_BUN" "$LIFE_SEND_GUARD" || exit 2';
+
+/** The guard in PowerShell: anything but its own 0 refuses, with a reason (Codex blocks on exit 2 only with stderr). */
+const WINDOWS_GUARD_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "try {",
+  "  if (-not (Test-Path -LiteralPath $env:LIFE_SEND_GUARD -PathType Leaf)) { throw 'its script is missing' }",
+  "  $env:BUN_BE_BUN = '1'",
+  "  & $env:LIFE_BUN $env:LIFE_SEND_GUARD",
+  "  $code = $LASTEXITCODE",
+  "} catch {",
+  '  [Console]::Error.WriteLine("Life\'s send guard could not run, so this call is refused: $_")',
+  "  exit 2",
+  "}",
+  "if ($code -eq 0) { exit 0 }",
+  'if ($code -ne 2) { [Console]::Error.WriteLine("Life\'s send guard failed ($code), so this call is refused.") }',
+  "exit 2",
+].join("\n");
+
 /**
- * The guard as a `PreToolUse` command hook: a shell command, the same text everywhere (a runtime may trust it by its
- * hash), any failure a refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
+ * Windows' guard command. A hook there runs in Git Bash, PowerShell or cmd depending on the runtime and the PC, and any
+ * exit but 2 lets the call through: so one command every shell reads the same way, nothing in it a shell interprets
+ * (letters, digits, spaces and base64). Pure.
  */
-export const SEND_GUARD_HOOK = {
-  command:
-    '[ -f "$LIFE_SEND_GUARD" ] && BUN_BE_BUN=1 "$LIFE_BUN" "$LIFE_SEND_GUARD" || exit 2',
-  matcher: ".*",
-};
+export const windowsGuardCommandOf = (script = WINDOWS_GUARD_SCRIPT) =>
+  `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+
+/**
+ * The guard as a `PreToolUse` command hook: one text per platform (a runtime may trust it by its hash), any failure a
+ * refusal (exit 2). On Windows its spawn failing refuses too (`onFailure`, read by Claude Code and newer Codex).
+ */
+export const SEND_GUARD_HOOK: {
+  command: string;
+  matcher: string;
+  onFailure?: "block";
+} = WINDOWS
+  ? { command: windowsGuardCommandOf(), matcher: ".*", onFailure: "block" }
+  : { command: UNIX_GUARD, matcher: ".*" };
 
 const MESSAGING_SITES =
   /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i;

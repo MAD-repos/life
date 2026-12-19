@@ -48,7 +48,7 @@ export function piInstanceOf() {
     )
     .find(existsSync);
   if (!(binaryPath && key && extension !== undefined)) {
-    return undefined;
+    return;
   }
   mkdirSync(home, { recursive: true, mode: 0o700 });
   return piInstanceConfigOf({

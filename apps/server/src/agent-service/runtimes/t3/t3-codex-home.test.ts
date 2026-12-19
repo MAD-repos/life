@@ -14,6 +14,7 @@ import {
   codexConfigOf,
   codexHookArgsOf,
   codexInstructionsOf,
+  linkOnce,
   readOwnerCodexTools,
   T3_OWN_SERVER_OFF,
   T3_OWN_SERVERS,
@@ -137,6 +138,25 @@ test("the home links his login and skills, never copies them", () => {
   // Again, as at each launch: nothing doubles.
   writeCodexHome(home, source);
   expect(lstatSync(join(home, "auth.json")).isSymbolicLink()).toBe(true);
+});
+
+// Regression case: windows-links-without-developer-mode (a symlink there throws EPERM and blocked every agent).
+test("on Windows a folder links as a junction and a file as a hard link, once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-link-"));
+  mkdirSync(join(dir, "skills"));
+  writeFileSync(join(dir, "auth.json"), "{}");
+  linkOnce(join(dir, "skills"), join(dir, "linked-skills"), true);
+  linkOnce(join(dir, "auth.json"), join(dir, "linked-auth.json"), true);
+  linkOnce(join(dir, "missing"), join(dir, "linked-missing"), true);
+  writeFileSync(join(dir, "skills", "new.md"), "x");
+  expect(existsSync(join(dir, "linked-skills", "new.md"))).toBe(true);
+  const auth = lstatSync(join(dir, "linked-auth.json"));
+  expect(auth.isSymbolicLink()).toBe(false);
+  expect(auth.ino).toBe(lstatSync(join(dir, "auth.json")).ino);
+  expect(existsSync(join(dir, "linked-missing"))).toBe(false);
+  // Again, as at each launch: an existing link stays.
+  linkOnce(join(dir, "auth.json"), join(dir, "linked-auth.json"), true);
+  expect(lstatSync(join(dir, "linked-auth.json")).ino).toBe(auth.ino);
 });
 
 test("instructions-per-thread: the shared home's AGENTS.md holds his own instructions alone, never an agent's brief", () => {

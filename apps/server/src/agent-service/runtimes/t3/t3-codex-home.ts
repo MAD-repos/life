@@ -1,14 +1,16 @@
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { AGENT_SERVICE_ID } from "../../../core/life-names";
-import { HOME } from "../../../core/platform";
+import { HOME, WINDOWS } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { writePrivate } from "../../../core/secret";
 import { isObject } from "../../../core/settings";
@@ -139,14 +141,27 @@ export function codexConfigOf(tools: ReturnType<typeof readOwnerCodexTools>) {
 export const codexInstructionsOf = (his: string | undefined) =>
   his?.trim() ? `# Personal Codex instructions\n\n${his.trim()}\n` : "";
 
-const linkOnce = (target: string, at: string) => {
+/**
+ * Links `at` to his `target` once (an existing `at` stays; no `target`, nothing). Windows makes a symlink only in
+ * Developer Mode, so there a folder is a junction and a file a hard link: like the Mac's symlink until the runtime
+ * replaces the file (Codex saves `auth.json` by rename).
+ */
+export const linkOnce = (target: string, at: string, windows = WINDOWS) => {
   if (!existsSync(target)) {
     return;
   }
   try {
     lstatSync(at);
+    return;
   } catch {
+    // Not linked yet.
+  }
+  if (!windows) {
     symlinkSync(target, at);
+  } else if (statSync(target).isDirectory()) {
+    symlinkSync(target, at, "junction");
+  } else {
+    linkSync(target, at);
   }
 };
 
@@ -206,9 +221,9 @@ const GUARD_KEY = `${SESSION_FLAGS}config.toml:pre_tool_use:0:0`;
 /** The `-c hooks` TOML entry running `hook` on `event`. Pure. */
 const codexHookOf = (
   event: string,
-  hook: { command: string; matcher: string }
+  hook: { command: string; matcher: string; onFailure?: string }
 ) =>
-  `${event}=[{matcher=${JSON.stringify(hook.matcher)},hooks=[{type="command",command=${JSON.stringify(hook.command)}}]}]`;
+  `${event}=[{matcher=${JSON.stringify(hook.matcher)},hooks=[{type="command",command=${JSON.stringify(hook.command)}${hook.onFailure ? `,onFailure=${JSON.stringify(hook.onFailure)}` : ""}}]}]`;
 
 /** Life's hooks as Codex's `hooks` value: the send guard before every call, its act line and notice after, and their trust. Pure. */
 export const codexHooksToml = (

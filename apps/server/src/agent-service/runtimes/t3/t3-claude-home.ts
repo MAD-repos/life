@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  symlinkSync,
-} from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { AGENT_SERVICE_ID } from "../../../core/life-names";
 import { HOME } from "../../../core/platform";
@@ -13,7 +7,7 @@ import { isObject } from "../../../core/settings";
 import { UNDER_AGENT } from "../../../core/write-allowlists";
 import { READS_SERVER } from "../contract";
 import { SEND_GUARD_HOOK } from "../send-guard";
-import { T3_OWN_SERVERS } from "./t3-codex-home";
+import { linkOnce, T3_OWN_SERVERS } from "./t3-codex-home";
 
 // Life's Claude Code instance on the embedded T3 (T3's `claudeAgent` driver, `ClaudeSettings` at the pin): his Claude
 // Code on the login folder he chose (`agentService.claudeLogin`, T3's `homePath`, its `CLAUDE_CONFIG_DIR`; none, Claude
@@ -44,7 +38,15 @@ export const CLAUDE_INSTANCE = "claudeAgent";
 export const claudeFlagSettingsOf = () => {
   const guard = [
     {
-      hooks: [{ command: SEND_GUARD_HOOK.command, type: "command" }],
+      hooks: [
+        {
+          command: SEND_GUARD_HOOK.command,
+          type: "command",
+          ...(SEND_GUARD_HOOK.onFailure
+            ? { onFailure: SEND_GUARD_HOOK.onFailure }
+            : {}),
+        },
+      ],
       matcher: SEND_GUARD_HOOK.matcher,
     },
   ];
@@ -138,17 +140,6 @@ export function readOwnerClaudeServers(
     )
   );
 }
-
-const linkOnce = (target: string, at: string) => {
-  if (!existsSync(target)) {
-    return;
-  }
-  try {
-    lstatSync(at);
-  } catch {
-    symlinkSync(target, at);
-  }
-};
 
 /**
  * Prepares Life's Claude folder `home`: its rules file (his instructions on his own Life, else empty); on his own Life

@@ -11,6 +11,7 @@ import {
   programsOf,
   SEND_GUARD_HOOK,
   sendRefusalOf,
+  windowsGuardCommandOf,
 } from "./send-guard";
 
 // The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
@@ -277,6 +278,19 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
   expect(
     (await run(bash("ls"), { ...withFacts, LIFE_SEND_GUARD: "" })).code
   ).toBe(2);
+});
+
+// Regression case: windows-guard-any-shell (the bash one-liner misread by PowerShell or cmd exits 1: the call went through).
+test("Windows' guard command means the same in every shell and refuses on any failure", () => {
+  const command = windowsGuardCommandOf();
+  expect(command).toMatch(/^[A-Za-z0-9 .+/=-]+$/);
+  const script = Buffer.from(
+    command.split(" ").at(-1) ?? "",
+    "base64"
+  ).toString("utf16le");
+  expect(script).toContain("-PathType Leaf");
+  expect(script).toContain("if ($code -eq 0) { exit 0 }");
+  expect(script.trimEnd().endsWith("exit 2")).toBe(true);
 });
 
 // Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no
