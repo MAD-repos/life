@@ -48,8 +48,6 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(Set(kinds) == Set(AppleHealthMeasurement.Kind.allCases.map(\.rawValue)).subtracting(["unknown"]))
     try mirrors(ServerClient.Switches.Engine.self, "Switches", "engine")
     try mirrors(ServerClient.MacLLM.Reason.self, "MacLlm", "reason")
-    try mirrors(ConversationKind.self, "FeedConversation", "kind")
-    try mirrors(ConversationState.self, "FeedConversation", "state")
     try mirrors(WaitingReason.self, "FeedConversation", "waiting", "reason")
     try mirrors(LatestTurns.Listening.self, "LatestTurns", "passages", "voices")
     try mirrors(LatestTurns.VoiceState.self, "LatestTurns", "passages", "turns", "speaker", "state")

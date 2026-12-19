@@ -11,8 +11,14 @@ import Wire
 @MainActor @Observable
 public final class ChatPageStore {
     public let target: ChatPageTarget
-    /// The latest read's answer: the head (`chat`), the draft. Its `messages` are only that read's.
-    public private(set) var read = ReadState<ChatPage>() { didSet { rebuildDisplay() } }
+    /// The latest read's answer: the head (`chat`), the draft. Its `messages` are only that read's. The display
+    /// rebuilds only when what it draws from the head changes: a read starting or failing redraws nothing.
+    public private(set) var read = ReadState<ChatPage>() {
+        didSet {
+            let (was, now) = (oldValue.value?.chat, read.value?.chat)
+            if was?.isGroup != now?.isGroup || was?.languages != now?.languages { rebuildDisplay() }
+        }
+    }
     /// Show hidden messages until the page closes.
     public var showsHidden = false { didSet { rebuildDisplay() } }
     public private(set) var isReadingEarlier = false
@@ -102,10 +108,14 @@ public final class ChatPageStore {
     public private(set) var places: [ChatRuns.Place] = []
     public private(set) var days: [ChatDisplayDay] = []
     public private(set) var language: String?
+    /// Each held message's place in `messages`: a row's ticks compare places without scanning the page.
+    @ObservationIgnored private var positions: [MessageRef: Int] = [:]
 
     @ObservationIgnored var reconcileSends: ([ChatMessage]) -> Void = { _ in }
     private func rebuildDisplay() {
+        // Held pages are already in time order, which the run-detecting sort passes through in one scan.
         messages = pages.flatMap(\.messages).sorted { $0.at < $1.at }
+        positions = Dictionary(messages.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         reconcileSends(messages)
         shown = messages.compactMap { m in m.look(showsHidden: showsHidden).map { (m, $0) } }
         places = ChatRuns.of(
@@ -193,11 +203,9 @@ public final class ChatPageStore {
     /// Read and delivery ticks use the bounds of the original chat.
     public func delivery(of message: ChatMessage) -> ChatMessage.Delivery? {
         guard message.fromMe else { return nil }
-        let held = messages.filter { $0.chat == message.chat }
-        guard let i = held.firstIndex(where: { $0.id == message.id }) else { return message.delivery }
-        let isBy = { (bound: MessageRef?) in
-            bound.flatMap { b in held.firstIndex { $0.id == b } }.map { i <= $0 } ?? false
-        }
+        // A chat's bounds are its own messages, so their places in the whole page order them as in the chat.
+        guard let i = positions[message.id] else { return message.delivery }
+        let isBy = { (bound: MessageRef?) in bound.flatMap { positions[$0] }.map { i <= $0 } ?? false }
         if isBy(theirs[message.chat]) { return .read }
         if isBy(delivered[message.chat]) { return .delivered }
         return message.delivery ?? .sent
@@ -448,8 +456,11 @@ public final class ChatPageStore {
         }
         let held = Set(messages.map(\.id))
         var fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for p in pages.indices {
-            pages[p].messages = pages[p].messages.map { m in fresh.removeValue(forKey: m.id) ?? m }
+        // One write, one rebuild.
+        pages = pages.map { kept in
+            var kept = kept
+            kept.messages = kept.messages.map { m in fresh.removeValue(forKey: m.id) ?? m }
+            return kept
         }
         if resume == nil, page.earlier != nil, !page.messages.contains(where: { held.contains($0.id) }) {
             // More arrived than one page holds: nothing overlaps, so the fresh page starts again from its own cursor.

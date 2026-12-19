@@ -264,6 +264,27 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func enterSignInCode(_: SiteSignIn.Code, for _: PairingTarget) async throws -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) -> SiteSignIn.MatchesAnswer {
+        SiteSignIn.MatchesAnswer(matches: [])
+    }
+    func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
+    func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
+    func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
+    func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
+    static var noOnePassword: VaultOnePassword.Status {
+        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
+    }
+    /// A push's read falls back to the ordinary thread read.
+    func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
+        -> ThreadRead
+    {
+        switch try await readLifeConversation(before: nil, ifNot: nil) {
+        case .value(let read, _): return read
+        case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
+        }
+    }
 
     func answerRequestForOwner(
         _ answer: AnswerRequest, answerKey: String, for _: PairingTarget,

@@ -1,7 +1,6 @@
 import Foundation
 @testable import Library
 import SourceStore
-import Synchronization
 import Testing
 import Timeline
 
@@ -74,13 +73,13 @@ private func page(_ cursor: Int, _ arrays: [String: [String]]) -> Data {
     try db.execute("PRAGMA user_version = \(before)")
     try db.execute(
         #"""
-        INSERT INTO feed_rows (kind, key, json) VALUES ('bookmarks', 'app:1', '{}'), ('chapters', 'c', '{}');
+        INSERT INTO feed_rows (kind, key, json) VALUES ('bookmarks', 'app:1', '{}'), ('conversations', 'c', '{}');
         INSERT INTO outbox (id, intent, created_ms) VALUES
             ('a', '{"bookmark":{"id":"app:1"}}', 0), ('b', '{"deleteBookmark":{"id":"app:1"}}', 0),
             ('c', '{"title":{"title":"Kept"}}', 0);
         """#)
     _ = try LibraryStore(directory: directory)
-    #expect(try db.query("SELECT kind FROM feed_rows") { $0.text(0) } == ["chapters"])
+    #expect(try db.query("SELECT kind FROM feed_rows") { $0.text(0) } == ["conversations"])
     #expect(try db.query("SELECT id FROM outbox") { $0.text(0) } == ["c"])
     #expect(try db.query("SELECT name FROM sqlite_master WHERE name = 'bookmarks'") { $0.text(0) }.isEmpty)
 }
@@ -109,19 +108,7 @@ private func page(_ cursor: Int, _ arrays: [String: [String]]) -> Data {
     #expect(try db.query("SELECT id FROM outbox") { $0.text(0) } == ["c"])
 }
 
-@Test func aRowThatDoesntDecodeIsLeftOutAndReported() async throws {
-    let reported = Mutex<[String]>([])
-    let library = try LibraryStore(directory: temporaryDirectory()) { error in
-        reported.withLock { $0.append("\(error)") }
-    }
-    let broken = #"{"id":"\#(id(2))","startAt":"\#(iso(100))","endAt":"\#(iso(160))","kind":7}"#
-    try await library.apply(feed: page(1, ["conversations": [conversation(1, 0, 60), broken]])) { _ in }
-    #expect(try await library.conversations(before: nil, limit: 10).map(\.id.uuidString) == [id(1).uppercased()])
-    #expect(reported.withLock { $0.count } == 1)
-    #expect(reported.withLock { $0.first?.hasPrefix("conversations \(id(2))") } == true)
-}
-
-@Test func theListShowsLiveConversationsNewestFirst() async throws {
+@Test func theCountListsLiveConversationsOnly() async throws {
     let library = try LibraryStore(directory: temporaryDirectory())
     try await library.apply(
         feed: page(
@@ -133,9 +120,31 @@ private func page(_ cursor: Int, _ arrays: [String: [String]]) -> Data {
                     conversation(5, 400, 460, kind: "dictation"),
                 ]
             ]), withdrawn: { _ in })
-    let listed = try await library.conversations(before: nil, limit: 10).map(\.id.uuidString)
-    #expect(listed == [id(4), id(1)].map { $0.uppercased() }, "retired, silent and dictation aren't listed")
-    #expect(try await library.conversations(before: at(300), limit: 10).map(\.title) == ["Plumber"])
+    #expect(try await library.listedConversationCount() == 2, "retired, silent and dictation aren't listed")
+}
+
+@Test func theFeedsWordsAreNotKeptAndOldOnesGoOnce() async throws {
+    let directory = temporaryDirectory()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let db = try SQLite(path: directory.appending(path: "library.sqlite").path)
+    let before = try #require(
+        LibraryStore.migrations.firstIndex { $0.contains("NOT IN ('conversations', 'quietRanges')") })
+    for sql in LibraryStore.migrations.prefix(before) { try db.execute(sql) }
+    try db.execute("PRAGMA user_version = \(before)")
+    try db.execute(
+        """
+        INSERT INTO feed_rows (kind, key, json) VALUES ('turns', 'j|0', '{}'), ('chapters', 'c', '{}'),
+            ('people', 'p', '{}'), ('edits', 'e', '{}'), ('conversations', 'k', '{}'), ('quietRanges', 'q', '{}');
+        """)
+    let library = try LibraryStore(directory: directory)
+    let kinds = "SELECT kind FROM feed_rows ORDER BY kind"
+    #expect(try db.query(kinds) { $0.text(0) } == ["conversations", "quietRanges"])
+
+    let turn = #"{"jobId":"j","turnIndex":1,"conversationId":"k","text":"hello"}"#
+    let chapter = #"{"id":"c2","conversationId":"k","title":"Lunch"}"#
+    let words = page(2, ["turns": [turn], "chapters": [chapter], "people": [#"{"id":"p2"}"#]])
+    try await library.apply(feed: words) { _ in }
+    #expect(try db.query(kinds) { $0.text(0) } == ["conversations", "quietRanges"], "a new page's words aren't kept")
 }
 
 @Test func uploadsLeaveOutTheFeedsQuietRangesAndThisPhonesPlaybackWhichGrowsInPlace() async throws {

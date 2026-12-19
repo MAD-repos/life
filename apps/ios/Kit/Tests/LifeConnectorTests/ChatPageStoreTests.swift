@@ -439,6 +439,20 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.pageAsks.withLock { $0.count } == 1)
 }
 
+/// Regression: every read (its start, its answer) and every held page rebuilt the whole display.
+@Test @MainActor func aReReadOfTheSameHeadRebuildsTheDisplayOnce() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3], fromMe: [2]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    var rebuilds = 0
+    page.reconcileSends = { _ in rebuilds += 1 }
+    await page.refreshDraftState()
+    #expect(rebuilds == 1)
+    #expect(page.shown.map(\.message.id) == [1, 2, 3].map { msg($0) })
+}
+
 /// A receipt for one chat of a merged page moves only that chat's ticks.
 @Test @MainActor func aMergedPagesReceiptStaysInItsChat() async throws {
     let life = FakeLife()
