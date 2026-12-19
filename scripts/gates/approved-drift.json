@@ -862,10 +862,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:628e297d3ba364ec"],
+    "after": ["sha256:94dd258c04cfa8e6"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls. Short line later trimmed for the description budget, meaning unchanged (#3389, independent strict review clear)."
+    "ruling": "Owner approved editable Preferences on 17 Dec 2026 (plan/2026-12-17-editable-preferences.md). Amend and consolidate current wording, restore against the latest revision and preserve enforced controls. Short line later trimmed for the description budget, meaning unchanged (#3389, independent strict review clear). Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
   },
   {
     "after": ["sha256:31f345ce44056f02"],
@@ -910,10 +910,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:49eecf947ba7f2ba"],
+    "after": ["sha256:c27f2a091f41af30"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
     "after": ["sha256:7cd2af57c7c762c2"],
@@ -2665,5 +2665,53 @@
     "before": ["sha256:b98a63e0b2a7ddfc"],
     "key": "tool:read_system_resource_samples",
     "ruling": "Owner ruling 18 Dec 2026 (plan/2026-12-18-t3-cutover.md, no legacy): the tool text says agents' processes are grouped under the one embedded T3 server"
+  },
+  {
+    "after": ["sha256:303927a728d5937f"],
+    "before": ["sha256:5228b54a9de82fa4"],
+    "key": "tool:change_todo_item",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/\\\\b(\\\\d{1,2})(?::(\\\\d\\\\d))?\\\\s*(am|pm)\\\\b|\\\\b(\\\\d{1,2}):(\\\\d\\\\d)\\\\b/i\""
+    ],
+    "key": "const:CLOCK_TIME",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\\b([01]?\\\\d|2[0-3])[:h]([0-5]\\\\d)\\\\b/g\""],
+    "key": "const:HM",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/(?<!\\\\bnot\\\\s)\\\\b(?:(?:when|once|until|till)\\\\s+I(?:'m|\\\\s+am|\\\\s+get|\\\\s+got|\\\\s+arrive)(?:\\\\s+back)?\\\\s+home|at\\\\s+home)\\\\b/i\""
+    ],
+    "key": "const:HOME",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+  },
+  {
+    "after": null,
+    "before": ["sha256:f64c578d553eae97"],
+    "key": "const:TIMES_OF_DAY",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${n.label} doesn't need signing in now.",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it. An already-signed-in network now answers {status:\"done\"} instead of this refusal."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"cancel\",\"decline\",\"dismiss\",\"dont\",\"dont-send\",\"drop\",\"no\",\"skip\",\"stop\"]"
+    ],
+    "key": "const:PLAIN_NO_IDS",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's card fix #3 (\"An option with the id cancel or stop counts as Drop\") is #3606: a plain no is the asker's drop icon or closesReply, never its id."
   }
 ]
