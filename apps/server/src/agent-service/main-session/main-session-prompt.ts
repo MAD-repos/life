@@ -203,7 +203,7 @@ function wordsLineOf(ask: Ask) {
     return `His words, spoken to Life (${how}${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
   }
   if (ask.siri) {
-    return `His words, through Siri on his iPhone (Apple's transcription, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;
+    return `His ask, through Siri on his iPhone (words Siri's model composed from what it heard, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;
   }
   const words = hisOwnWordsOf(ask);
   const about = ask.screen?.title

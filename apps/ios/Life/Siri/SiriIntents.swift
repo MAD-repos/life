@@ -11,7 +11,7 @@ import UIKit
 #if canImport(AppIntents, _version: 301.2.12.2)
     // Life inside Siri AI (a trial, the owner's yes of 17 Dec 2026): the tools Apple's model may call. Their words, answers
     // and errors pass through Apple's software, its private cloud included, only while `phone.siri` is on (`SiriLife`;
-    // SECURITY.md, "What leaves the Mac"). Each requires his iPhone unlocked (`requiresAuthentication`): Ask Life is his ask
+    // SECURITY.md, "What leaves the Mac"). Each requires his iPhone itself unlocked (`requiresLocalDeviceAuthentication`, never an unlocked Watch beside it): Ask Life is his ask
     // of Life, which may act on it as on any (the owner's ruling of 19 Dec 2026, "Require unlocked"); one intent can't tell a
     // question from an act, so a locked phone asks nothing. None sends itself. While an app has tools, Siri leaves its App
     // Shortcuts (`LifeShortcuts`) to Spotlight, the Action button and controls.
@@ -26,7 +26,7 @@ import UIKit
             "Asks Life something about the person’s own life, or to do something in it: their plans, people, messages, promises, to-dos and past. Life answers, or does it as it would if they asked in the app."
         )
         // periphery:ignore - read by the system (AppIntent)
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
         static var supportedModes: IntentModes { .background }
         static var parameterSummary: some ParameterSummary { Summary("Ask Life \(\.$question)") }
 
@@ -53,7 +53,7 @@ import UIKit
         static let description = IntentDescription(
             "Keeps something the person tells Life to remember. Not for reminders, messages or changes.")
         // periphery:ignore - read by the system (AppIntent)
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
         static var supportedModes: IntentModes { .background }
         static var parameterSummary: some ParameterSummary { Summary("Tell Life to remember \(\.$words)") }
 
@@ -81,7 +81,7 @@ import UIKit
         static let description = IntentDescription(
             "Adds one reminder to the person’s to-do list in Life. It can’t change or remove one.")
         // periphery:ignore - read by the system (AppIntent)
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
         static var supportedModes: IntentModes { .background }
         static var parameterSummary: some ParameterSummary {
             Summary("Remind me in Life about \(\.$about) on \(\.$day)")
@@ -120,7 +120,7 @@ import UIKit
         static let description = IntentDescription(
             "Shows a card for someone close to the person: how close they are and when they last wrote or spoke.")
         // periphery:ignore - read by the system (AppIntent)
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
         static var supportedModes: IntentModes { .background }
         static var parameterSummary: some ParameterSummary { Summary("Show \(\.$person) in Life") }
 
@@ -141,7 +141,7 @@ import UIKit
         // periphery:ignore - read by the system (AppIntent)
         static let description = IntentDescription("Opens the person’s page in the Life app.")
         // periphery:ignore - read by the system (AppIntent)
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 
         @Parameter(title: "Person", description: "The person whose page to open.")
         var target: LifePersonEntity

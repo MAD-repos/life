@@ -12,7 +12,7 @@ import SwiftUI
     struct LifePersonEntity: AppEntity {
         static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Person in Life")
         static let defaultQuery = LifePersonQuery()
-        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+        static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 
         /// Their ref in Life.
         let id: String

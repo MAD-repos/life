@@ -43,12 +43,15 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import type { MatterEventRefusal } from "../../memory/matters/matter-writer";
 import {
   appendMatterEvent,
   appendMatterEvents,
 } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
+import { isOpenableRef } from "../../memory/reads/find-refs";
+import { isDerivedRefOf } from "../../memory/refs/refs";
 import { encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
@@ -127,6 +130,13 @@ const writeStoredMatterBody = (
  * one `step_ended` each through the matter log's writer, which refuses an ending against his reopen. A step already
  * ended is left as it is. What ended, and whether the matter closed with its last step; or why nothing was written.
  */
+/** What each matter log refusal of a step's ending means to the agent. */
+const REFUSED: Partial<Record<MatterEventRefusal, string>> = {
+  busy: "the matter log is busy, try again",
+  not_accepted:
+    "the matter kept it open: a step he reopened stays his until a raw record newer than his reopen shows it done",
+};
+
 export function endStepsOfWork(
   s: Pick<AssignmentRow, "matter_id">,
   steps: readonly string[],
@@ -146,6 +156,13 @@ export function endStepsOfWork(
       error: `Not done: ${m.id} has no step ${missing.join(", ")} (\`read_matter\` lists its steps).`,
     };
   }
+  // A proof is a raw record that opens: never Life's own reading, nor a made-up string (any parses as a conversation).
+  const unproven = proof.filter((r) => isDerivedRefOf(r) || !isOpenableRef(r));
+  if (unproven.length > 0) {
+    return {
+      error: `Not done: ${unproven.join(", ")} is no raw record (cite the message, mail, payment or to-do item that shows the step done, as \`read_*\` gave its ref).`,
+    };
+  }
   const at = clock().toISOString();
   const open = [
     ...new Set(
@@ -163,11 +180,11 @@ export function endStepsOfWork(
       step,
     }))
   );
-  const refused = [...new Set(res.refused.map((r) => r.reason))];
+  const refused = [
+    ...new Set(res.refused.map((r) => REFUSED[r.reason] ?? r.reason)),
+  ];
   if (res.events.length === 0 && refused.length > 0) {
-    return {
-      error: `Not done: the matter log refused it (${refused.join(", ")}); a step he reopened stays his.`,
-    };
+    return { error: `Not done: ${refused.join("; ")}.` };
   }
   return {
     ended: res.events.flatMap((e) => (e.kind === "step_ended" ? [e.step] : [])),

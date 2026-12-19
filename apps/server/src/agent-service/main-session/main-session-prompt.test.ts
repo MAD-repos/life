@@ -256,7 +256,7 @@ test("ask-told-cards-once: a card stamped before an ask but written after its pr
 });
 
 // The owner's ruling of 19 Dec 2026: a Siri ask is his ask; the session is told it came through Siri, and when.
-test("a Siri ask is his words, told as Siri's transcription with the time", () => {
+test("a Siri ask is his words, told as words Siri's model composed, with the time", () => {
   setSystemTime(new Date("2026-12-19T09:30:00.000Z"));
   try {
     const db = openAgentServiceStore(
@@ -271,7 +271,7 @@ test("a Siri ask is his words, told as Siri's transcription with the time", () =
       2
     );
     expect(text).toContain(
-      "His words, through Siri on his iPhone (Apple's transcription, "
+      "His ask, through Siri on his iPhone (words Siri's model composed from what it heard, "
     );
     expect(text).toContain(
       `Siri reads your answer aloud): "And tell Sam it's off"`

@@ -49,6 +49,21 @@ test("runtime settings become T3 selections, losslessly: default, roles, each ru
   expect(agentSelectionSettingsOf(next).next).toBe(next);
 });
 
+test("settings already converted lose a retired role's selection and keep the rest", () => {
+  const main = { instanceId: "claudeAgent", model: "made-up-claude" };
+  const { next } = agentSelectionSettingsOf({
+    agentService: {
+      roleSelections: { main, siri: { instanceId: "codex" } },
+    },
+  });
+  expect(next).toStrictEqual({ agentService: { roleSelections: { main } } });
+  expect(
+    agentSelectionSettingsOf({
+      agentService: { roleSelections: { siri: { instanceId: "codex" } } },
+    }).next
+  ).toStrictEqual({ agentService: {} });
+});
+
 test("a value with no exact T3 equivalent is never guessed: left out, with its reason; a runtime with no model keeps its instance on its default model", () => {
   const { next, unconverted } = agentSelectionSettingsOf({
     agentService: {

@@ -215,9 +215,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - **A Siri ask is his ask of the main session** (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within
   life, it should be able to do so… If the user says never do an action with Siri, then that's it", and "Require
-  unlocked"): `ask_life` with `siri` goes `askLife`'s path like Ask Life, its words his, told as Siri's transcription and
-  when (`wordsLineOf`); a new one steers a running turn like any ask. His iPhone enforces the unlock (every Siri intent
-  `requiresAuthentication`); the Mac adds no lock check. His word against acting from Siri is an instruction the session
+  unlocked"): `ask_life` with `siri` goes `askLife`'s path like Ask Life, its words his, told as Siri's model's composition
+  and when (`wordsLineOf`); a new one steers a running turn like any ask. His iPhone enforces the unlock (every Siri intent
+  `requiresLocalDeviceAuthentication`: the phone itself, never a nearby Watch); the Mac adds no lock check. His word against acting from Siri is an instruction the session
   reads, never code. Off while his `phone.siri` is off.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,

@@ -149,7 +149,7 @@ describe("main session HTTP", (): void => {
     await flush();
     const ref = t.fake.said[0]?.ref ?? "";
     expect(t.fake.said[0]?.message).toContain(
-      "His words, through Siri on his iPhone (Apple's transcription, "
+      "His ask, through Siri on his iPhone (words Siri's model composed from what it heard, "
     );
     expect(
       openTurn(
