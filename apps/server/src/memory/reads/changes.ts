@@ -77,7 +77,7 @@ import {
 } from "../store/memory-paths";
 import { decode, encode, PAGE } from "../store/page-cursor";
 import { readIndex } from "../store/read-index";
-import { readUnit } from "../units/read-units";
+import { readUnit, readUnitsFor } from "../units/read-units";
 import { kindOf } from "../units/sources";
 import { turnsOnUnitDay } from "../units/unit-words";
 
@@ -519,7 +519,13 @@ async function unitsWithDeletedTurnsOf(units: string[], d: Deletions) {
   if (d.refs.size + d.cuts.size === 0) {
     return [];
   }
-  const voice = (await Promise.all([...new Set(units)].map(readUnit))).filter(
+  const indexed = readUnitsFor(units);
+  const found = new Set(indexed.map((u) => u.id));
+  // shortcut: with no index, `readUnit` scans only the last week's days, so an older voice unit's quote is kept. Upgrade if an index can be missing for long.
+  const rest = await Promise.all(
+    [...new Set(units)].filter((id) => !found.has(id)).map(readUnit)
+  );
+  const voice = [...indexed, ...rest].filter(
     (u): u is Unit => u !== undefined && kindOf(u.source) === "voice"
   );
   if (voice.length === 0) {
