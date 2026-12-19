@@ -1485,6 +1485,39 @@
         },
         "required": ["packs"]
       },
+      "ImportedRecordingAudio": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": ["jobId", "segments"]
+            }
+          }
+        },
+        "required": ["jobs"]
+      },
       "VoiceMap": {
         "type": "object",
         "properties": {
@@ -5143,6 +5176,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupHeld"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/imported-recordings/{oldId}/audio": {
+      "get": {
+        "description": "The audio the server holds of one recording imported from the old app (source `import:<oldId>`): each completed job whose audio the audio store holds now, hashing to the job's, with the capture stretches it keeps. The phone drops its own copy of the recording only when these cover it. Read-only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]{1,121}$"
+            },
+            "required": true,
+            "name": "oldId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The jobs whose audio is held; none when the server holds none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedRecordingAudio"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The audio store is down (audio_store_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

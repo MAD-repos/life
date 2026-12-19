@@ -45,6 +45,7 @@ export const DEVICE = [
   "GET /diagnostics",
   "GET /events",
   "GET /health",
+  "GET /imported-recordings/{oldId}/audio",
   "GET /naming-queue",
   "GET /recorded",
   "GET /sources/{sourceId}/blocks",
