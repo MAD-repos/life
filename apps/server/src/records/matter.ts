@@ -100,6 +100,8 @@ export const NextStep = z
   .object({
     context: ContextMarkdown.optional(),
     kind: NextStepKind,
+    /** The model's mark that this step is his payment (a bill, a transfer, a debt), in whatever language `text` is. */
+    pays: z.literal(true).optional(),
     text: z.string().trim().min(1).max(200),
     waitsOn: z.string().trim().min(1).max(120).optional(),
   })

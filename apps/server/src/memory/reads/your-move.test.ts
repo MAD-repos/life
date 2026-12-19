@@ -688,19 +688,31 @@ describe("direct payments", () => {
       steps: [bill],
       status: "moving" as const,
     };
-    const cards = (text: string, isHeld = false): RequestForOwner[] =>
+    // The observer marks his payment (`pays`), in whatever language it writes the step: never a word list.
+    const cards = (
+      text: string,
+      pays: boolean,
+      isHeld = false
+    ): RequestForOwner[] =>
       requestsForOwnerOf({
         ...base,
         ...(isHeld && { heldByAgents: [holdOn(MATTER.id)] }),
-        matters: [{ ...matter, nextStep: { ...MATTER.nextStep, text } }],
+        matters: [
+          {
+            ...matter,
+            nextStep: { ...MATTER.nextStep, text, ...(pays && { pays }) },
+          },
+        ],
         today: "2026-10-22",
       });
-    const [card] = cards("Pay the shop 650 baht.");
+    const [card] = cards("Payer la boutique, 650 baht.", true);
     expect(card?.group).toBe("your move");
     expect(card?.needs?.[0]?.line).toBe("650 THB");
     expect(idsOf(card)).toStrictEqual(["done", "not-yet", "drop"]);
-    expect(cards("Pay the shop.", true)[0]?.group).toBe("your move");
-    expect(cards("Check the bill.")[0]?.group).toBe("new matter");
+    expect(cards("Payer la boutique.", true, true)[0]?.group).toBe("your move");
+    // Regression (reads audit #3): English words alone no longer decide it.
+    expect(cards("Pay the shop 650 baht.", false)[0]?.group).toBe("new matter");
+    expect(cards("Check the bill.", false)[0]?.group).toBe("new matter");
   });
 });
 
@@ -760,14 +772,14 @@ test("a project's payment gets the project's pay-with app; a step with two amoun
 });
 
 test("your-move-quote-names-its-message (#2532): a step made from a message quotes its sender, channel and day, opening that message; a read line names its speaker too", () => {
-  const MSG = "msg:whatsapp|wamid-kit-1";
+  const Msg = "msg:whatsapp|wamid-kit-1";
   const step = {
     ...OWN,
     by: "unknown:Kit",
     channel: "whatsapp",
     day: "2026-12-07",
     quote: "can you send the deposit today?",
-    ref: MSG,
+    ref: Msg,
   };
   const [card] = moves({
     matters: [{ ...MATTER, openSteps: [step], steps: [step] }],
@@ -775,7 +787,7 @@ test("your-move-quote-names-its-message (#2532): a step made from a message quot
   expect(card?.context).toEndWith(
     "> can you send the deposit today?\n\n*[Kit, WhatsApp, 7 Dec](life:msg:whatsapp|wamid-kit-1)*"
   );
-  expect(card?.lifeLinks).toEqual([{ kind: "message", ref: MSG }] as never);
+  expect(card?.lifeLinks).toEqual([{ kind: "message", ref: Msg }] as never);
   // His own message: "You"; no sender kept (a message that couldn't be opened): its channel and day alone.
   const [his] = moves({
     matters: [

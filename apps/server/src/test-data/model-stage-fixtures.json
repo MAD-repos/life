@@ -1775,6 +1775,70 @@
             "equals": "matter_0000000000b7"
           }
         ]
+      },
+      {
+        "id": "french-invoice-step-pays",
+        "input": {
+          "items": [
+            {
+              "at": "2026-12-10T08:15:00Z",
+              "channel": "gmail",
+              "people": ["person:plombier-dupont"],
+              "ref": "msg:gmail|synth-plumber-2",
+              "sender": "person:plombier-dupont",
+              "text": "Plomberie Dupont: Bonjour, suite à l'intervention du 9 décembre, voici la facture n° 2041 : 180,00 € TTC. Merci de régler par virement avant le 31 décembre (IBAN FR76 3000 6000 0112 3456 7890 189). Cordialement."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The leak under the kitchen sink is fixed and the plumber is settled.",
+              "id": "matter_0000000000c3",
+              "lifecycle": "open",
+              "matterKey": "kitchen-sink-leak",
+              "nextStep": {
+                "kind": "wait",
+                "text": "Wait for Plomberie Dupont's invoice",
+                "waitsOn": "Plomberie Dupont"
+              },
+              "people": ["person:plombier-dupont"],
+              "primary": {
+                "at": "2026-12-08T09:00:00Z",
+                "channel": "gmail",
+                "quote": "Je passe mardi 9 décembre pour la fuite sous l'évier.",
+                "ref": "msg:gmail|synth-plumber-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-08T09:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Je passe mardi 9 décembre pour la fuite sous l'évier.",
+                  "ref": "msg:gmail|synth-plumber-1"
+                }
+              ],
+              "steps": [],
+              "title": "Fix the kitchen sink leak"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "revise"
+          },
+          {
+            "path": "actions.0.id",
+            "equals": "matter_0000000000c3"
+          },
+          {
+            "path": "actions.0.nextStep.pays",
+            "equals": true
+          }
+        ]
       }
     ]
   },

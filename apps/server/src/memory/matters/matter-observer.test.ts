@@ -32,6 +32,29 @@ const item = (over: Partial<MatterBatchItem> = {}): MatterBatchItem => ({
   ...over,
 });
 
+test("observer-pays: the observer's `pays: true` on a next step is kept; anything else is dropped, never a failed parse", () => {
+  const open = (pays: unknown) =>
+    ObserverAction.parse({
+      action: "open",
+      evidence: "strong",
+      goal: "Facture 42819 réglée",
+      impact: "medium",
+      matterKey: "invoice-42819",
+      nextStep: { kind: "do", pays, text: "Payer la facture 42819" },
+      sources: [
+        {
+          at: "2026-12-02T09:00:00Z",
+          channel: "whatsapp",
+          quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+          ref: "msg:whatsapp|m1",
+        },
+      ],
+      title: "Payer la facture 42819",
+    }) as { nextStep?: { pays?: true } };
+  expect(open(true).nextStep?.pays).toBe(true);
+  expect(open(false).nextStep?.pays).toBeUndefined();
+});
+
 test("observer-writes-events, observer-null-waits-on, observer-steps-owed-only, reply-owed-admission & benefit/delayCost round-trip", async () => {
   // observer-null-waits-on: `waitsOn: null` on a `do` nextStep parses cleanly.
   expect(

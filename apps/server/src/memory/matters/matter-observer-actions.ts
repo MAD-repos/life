@@ -49,12 +49,15 @@ const MINIMUM_LOOK_MS: number = MINIMUM_LOOK_MINUTES * MIN;
 const str = (max: number) => z.string().trim().min(1).max(max);
 const goalStr = str(400).transform((s) => s.slice(0, 200));
 
-/** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and clamps long text. */
+/** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and a `pays` that is not `true`, and clamps long text. */
 const ObserverNextStep = z.preprocess((val) => {
   if (!isObject(val)) {
     return val;
   }
-  const obj = val;
+  const obj =
+    "pays" in val && val.pays !== true
+      ? (({ pays: _, ...rest }) => rest)(val)
+      : val;
   const cleaned =
     obj.waitsOn === null && obj.kind === "do"
       ? (({ waitsOn: _, ...rest }) => rest)(obj)

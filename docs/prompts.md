@@ -40,7 +40,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Prompt | Version | Used when |
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v2 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
-| [memory-matter-observer](#memory-matter-observer) | v15 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
+| [memory-matter-observer](#memory-matter-observer) | v16 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
@@ -108,9 +108,9 @@ Otherwise:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v15.md](../prompts/memory-matter-observer.v15.md), v15 |
+| File | [prompts/memory-matter-observer.v16.md](../prompts/memory-matter-observer.v16.md), v16 |
 | Used when | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply; 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, french-invoice-step-pays; 14/14 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |
@@ -184,6 +184,7 @@ When an item looks like an unhandled obligation or a closure clue, use `need` in
 - `primary`: the `ref` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later `revise`. Different requests in one record get different keys.
 - `title`: the outcome in a few words (at most 160 characters), as {{owner}} would write it on a to-do list ("Fix the start-work API keys"), never a sentence about {{owner}}. A matter whose `matterKey` starts with `step:` was made from one remembered sentence: while its title is still that sentence about {{owner}}, `revise` it by its `id` with a title and a goal written this way (its `matterKey`, `primary` and sources unchanged) before anything else you do with it. Never `revise` a held (`closing`) matter only to retitle it: a `revise` reopens it. `goal`: what is true once it is finished, one short sentence of at most 200 characters, never the ways to get there.
 - Write only the immediate action in `nextStep.text`: one short sentence, at most 200 characters. Put subsequent actions in `steps` when supported.
+- Set `nextStep.pays: true` when that action is {{owner}} paying money (a bill, a transfer, settling a debt), whatever language it is written in; omit it for a price, a quote or an invoice still to check.
 - `body` (optional): short working Markdown summary of current facts and status on the matter when helpful.
 - Wording changes are not material (`materialChange: "none"`). `materialChange`: `"none"`, `"deadline_advanced"` (only when the deadline moved strictly earlier), `"condition_changed"`, or `"new_option"`.
 - `delivery`: `"private"` is the default. Use `"offer"` only when something concrete calls for {{owner}}'s attention now: money due or lost within 7 days; someone waiting now on {{owner}}'s answer; a deadline within 2 days with a consequence; health; or a document an office needs. Never an offer: anything inside an `active` project, a routine errand, or a wait on someone else.
@@ -293,7 +294,7 @@ Option B — final actions (empty array when nothing changes; omit `need`):
 ```
 Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at, channel?, quote? }`, `quote` verbatim for messages and voice turns):
 
-- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn? }` (omit `waitsOn` for `do`), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD", ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
+- `open`: `matterKey`, `title` (<=160 chars), `goal` (<=200 chars), `impact`: `"high" | "medium" | "low"`, `evidence`: `"strong" | "uncertain"`, `sources` (1–6); `primary?`, `body?`, `delivery?`: `"private" | "offer"`, `materialChange?`: `"none" | "deadline_advanced" | "condition_changed" | "new_option"`, `deadline?` / `nextLook?`: ISO datetime or `null`, `nextStep?`: `{ kind: "do" | "wait_event" | "wait_owner", text, waitsOn?, pays? }` (omit `waitsOn` for `do`; `pays: true` only for a payment by {{owner}}), `benefit?`, `delayCost?`, `people?`: `"person:<slug>"[]`, `projects?` / `areas?`: slug[], `steps?`: `{ kind: "to_do" | "promise" | "waiting_on_someone" | "todo_item", ref, text?, due?: "YYYY-MM-DD", ending?: "done" | "dropped" }[]`, `unknowns?`: string[], `watch?`: `{ expects, triggers, who?, until?, ends? }`.
 - `revise`: `id`, `sources` (1–6), plus any updated field from `open`.
 - `closing`: `id`, `refs` (1–6), `nextLook?` (ISO datetime within 30 days or `null`), `ask?: true`.
 - `close`: `id`, `ending`: `"done" | "dropped"`, `refs` (1–6).
