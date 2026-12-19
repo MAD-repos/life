@@ -549,20 +549,21 @@ export function buildProgram(
       )
     );
 
-  if (hostPlatform.speech) {
-    const speech = hostPlatform.speech;
-    addSub(program, "install-speech <model>", slot, (model: string) =>
-      refusingCommand(async () => {
-        if (settings().voice?.transcriber !== "local") {
-          throw new Error("Choose local transcription first.");
-        }
-        await speech.install(model, (step) => {
-          process.stdout.write(step + "\n");
-        });
-        return 0;
-      })
-    );
-  }
+  addSub(program, "install-speech <model>", slot, (model: string) =>
+    refusingCommand(async () => {
+      const speech = hostPlatform.speech;
+      if (!speech) {
+        throw new Error("This computer has no local speech model to install.");
+      }
+      if (settings().voice?.transcriber !== "local") {
+        throw new Error("Choose local transcription first.");
+      }
+      await speech.install(model, (step) => {
+        process.stdout.write(step + "\n");
+      });
+      return 0;
+    })
+  );
   addSub(
     program,
     "setup-languages [json] [mode]",
