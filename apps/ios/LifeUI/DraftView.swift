@@ -633,6 +633,20 @@ public struct DraftThumbnails {
     public enum Source: Hashable, Sendable {
         case chatFile(token: String)
         case draftFile(card: String, index: Int)
+
+        /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
+        var key: String {
+            switch self {
+            case .chatFile(let token): token
+            case .draftFile(let card, let index): "\(card)/\(index)"
+            }
+        }
+
+        /// Whether a tile reads it at all: a draft's own file is served only whole, and a whole video is no picture.
+        func isReadable(isVideo: Bool) -> Bool {
+            if case .draftFile = self { return !isVideo }
+            return true
+        }
     }
 
     public let load: @MainActor (Source) async -> UIImage?
@@ -647,7 +661,12 @@ private struct DraftThumb: View {
     let name: String
     let isVideo: Bool
     let loader: DraftThumbnails?
-    @State private var image: UIImage?
+    /// With its key: a tile reused for another file never keeps the last one's picture.
+    @State private var loaded: (key: String, image: UIImage)?
+    /// Decoded once while the app runs (`Thumbnails`): drawn at once when the tile comes back.
+    private var image: UIImage? {
+        loaded.flatMap { $0.key == source.key ? $0.image : nil } ?? Thumbnails.image(source.key)
+    }
 
     var body: some View {
         ZStack {
@@ -666,8 +685,11 @@ private struct DraftThumb: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .task(id: source) {
-            guard image == nil, let loader else { return }
-            image = await loader.load(source)
+            guard image == nil, source.isReadable(isVideo: isVideo), let loader,
+                let image = await loader.load(source)
+            else { return }
+            Thumbnails.keep(image, for: source.key)
+            loaded = (source.key, image)
         }
     }
 }

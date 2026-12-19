@@ -503,19 +503,24 @@ struct MessageRow: View {
 
     /// A thumb decoded for this row, or kept from an earlier pass: a row scrolled back into view draws its picture at
     /// once, never its spinner again.
-    private func thumbnail(_ token: String) -> UIImage? { thumbnails[token] ?? ChatThumbs.image(token) }
+    private func thumbnail(_ token: String) -> UIImage? { thumbnails[token] ?? Thumbnails.image(token) }
 
-    /// Each thumb read once and decoded once while the app runs (`ChatThumbs`); URLCache keeps the bytes.
+    /// Each thumb read once and decoded once while the app runs (`Thumbnails`); URLCache keeps the bytes.
     private func readThumbnails() async {
         let tokens =
             message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
             + [message.link?.image].compactMap(\.self)
         for token in tokens where thumbnail(token) == nil {
             guard !Task.isCancelled else { return }
-            if let data = try? await page.readFile(token: token, form: .thumb),
-                let image = await ImageDecoding.image(data, maxPixels: 512)
-            {
-                ChatThumbs.keep(image, for: token)
+            let image: UIImage?
+            do {
+                image = await ImageDecoding.image(try await page.readFile(token: token, form: .thumb), maxPixels: 512)
+            } catch {
+                // Life has no thumb to give: its tile says it couldn't load.
+                image = nil
+            }
+            if let image {
+                Thumbnails.keep(image, for: token)
                 // Fades in over its tile's tint (a link's picture too); a thumb already decoded shows at once.
                 Motion.animate(Motion.standard) { thumbnails[token] = image }
             } else if !Task.isCancelled {
@@ -572,28 +577,6 @@ struct MessageRow: View {
 extension ChatPicture {
     /// Its one picture's id; nil for a stack.
     fileprivate var oneID: String? { if case .one(let id) = self { id } else { nil } }
-}
-
-/// Decoded chat thumbs, in memory only and bounded: the system empties it under memory pressure.
-@MainActor private enum ChatThumbs {
-    private static let storage: (cache: NSCache<NSString, UIImage>, observer: NSObjectProtocol) = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.totalCostLimit = 48 * 1024 * 1024
-        // Dropped with the file cache: a photo he hid, or another pairing's, is never kept decoded.
-        let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
-            forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { Self.storage.cache.removeAllObjects() }
-        }
-        return (cache, observer)
-    }()
-
-    static func image(_ token: String) -> UIImage? { storage.cache.object(forKey: token as NSString) }
-
-    static func keep(_ image: UIImage, for token: String) {
-        let pixels = image.size.width * image.scale * image.size.height * image.scale
-        storage.cache.setObject(image, forKey: token as NSString, cost: Int(pixels) * 4)
-    }
 }
 
 /// Where a message is drawn in its page, kept outside SwiftUI's state: it changes on every scroll frame, and only the
