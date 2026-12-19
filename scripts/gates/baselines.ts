@@ -292,7 +292,16 @@ export function risesOf(
     return Object.entries(head as Record<string, unknown>).flatMap(
       ([key, value]) => {
         if (!(key in before)) {
-          return isMove(key) ? [] : [`${label} gained "${key}"`];
+          // A folder-keyed group (`<folder>:<name>` → its files) moves when every file under it is new.
+          const isMovedGroup =
+            value !== null &&
+            typeof value === "object" &&
+            !Array.isArray(value) &&
+            Object.keys(value).length > 0 &&
+            Object.keys(value).every(isMove);
+          return isMove(key) || isMovedGroup
+            ? []
+            : [`${label} gained "${key}"`];
         }
         return risesOf(
           before[key],

@@ -51,6 +51,33 @@ test("baselines: a moved path keeps its allowance only when the path is new and 
     )
   ).toEqual(['T gained "apps/old.ts"']);
   expect(risesOf(["apps/old.ts:x"], ["apps/new.ts:x"], "S", isOld)).toEqual([]);
+  // A folder-keyed group moves when every file under it is new, never when one existed or the total rises.
+  const isOldFile = (path: string) =>
+    path === "apps/a/x.ts" || path === "apps/b";
+  expect(
+    risesOf(
+      { "apps/a:take": { "apps/a/x.ts": 1 } },
+      { "apps/b:take": { "apps/b/x.ts": 1 } },
+      "W",
+      isOldFile
+    )
+  ).toStrictEqual([]);
+  expect(
+    risesOf(
+      { "apps/a:take": { "apps/a/x.ts": 1 } },
+      { "apps/b:take": { "apps/a/x.ts": 1 } },
+      "W",
+      isOldFile
+    )
+  ).toStrictEqual(['W gained "apps/b:take"']);
+  expect(
+    risesOf(
+      { "apps/a:take": { "apps/a/x.ts": 1 } },
+      { "apps/b:take": { "apps/b/x.ts": 2 } },
+      "W",
+      isOldFile
+    )
+  ).toStrictEqual(['W gained "apps/b:take"']);
   // A rule-prefixed key (the Swift AST baseline) moves with its file too.
   expect(
     risesOf(
