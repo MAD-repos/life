@@ -702,12 +702,14 @@
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   },
   {
-    "after": ["sha256:0934203b7678e387"],
+    "after": [
+      "{\"claude\":\"Sign in to Claude.\",\"codex\":\"Sign in to ChatGPT for Life’s memory.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
+    ],
     "before": [
       "{\"claude\":\"Sign in to Claude.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
     ],
     "key": "const:SIGN_IN_WHY",
-    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup. Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup. Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the `codexAgentService` sign-in is gone, T3 signs the instance in."
   },
   {
     "after": null,
@@ -716,10 +718,10 @@
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   },
   {
-    "after": ["sha256:e1c23f2d89daa3ff"],
+    "after": null,
     "before": ["sha256:99b306061db37fb5"],
     "key": "const:RUNTIME_CAPABILITIES",
-    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502). The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the per-runtime capability table is gone with the runtime registry."
   },
   {
     "after": [
@@ -1783,10 +1785,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:9d9a0173e908aa59"],
+    "after": ["sha256:2372db0f019716f6"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime."
   },
   {
     "after": ["sha256:670d7ceb8210e999"],
@@ -2884,5 +2886,23 @@
     "before": ["1"],
     "key": "refusal:Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.",
     "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences."
+  },
+  {
+    "after": null,
+    "before": ["{}"],
+    "key": "setting:desk.runtimes",
+    "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog; hard one-time migrations, no compatibility aliases): `agentService.runtimes` is replaced by `instanceDefaults` per T3 instance, converted once (`docs/plans/2026-12-10-rebuild-data-changes/t3-choice.md`, #3705)."
+  },
+  {
+    "after": null,
+    "before": ["\"pi\""],
+    "key": "const:BUILT_IN_RUNTIME",
+    "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): no built-in runtime and no fallback; an agent runs on its own T3 selection."
+  },
+  {
+    "after": null,
+    "before": ["\"low\""],
+    "key": "const:MAIN_EFFORT",
+    "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): effort is the agent's own T3 option, not a Life constant."
   }
 ]
