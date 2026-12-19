@@ -231,7 +231,12 @@ public actor TimelineScanner {
         // clock) could be anywhere, so it isn't sent once the owner ever dictated to this phone, a restored copy
         // included (#802); the Mac's ranges apply where its stamps say, as before. ponytail: that speech then waits
         // for nothing; its raw backup still holds it.
-        let model = ClockModel(syncs: try store.clock(deviceID: deviceID).map(\.sync))
+        let firstPages = spans.map(\.pages.lowerBound)
+        var syncs: [ClockEntry] = []
+        if let low = firstPages.min(), let high = firstPages.max() {
+            syncs = try store.clock(deviceID: deviceID, bounding: low...high)
+        }
+        let model = ClockModel(syncs: syncs.map(\.sync))
         let bounds = spans.map {
             model.errorBound(deviceMillis: $0.interval.lowerBound.millis, pageIndex: $0.pages.lowerBound)
         }

@@ -255,3 +255,22 @@ private final class AnsweringServer: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 }
+
+@Test func aWindowReadsOnlyTheClockSyncsThatBoundItsPages() async throws {
+    let fixture = try ScannerFixture()
+    for first: UInt64 in stride(from: 0, through: 100, by: 10) {
+        try await fixture.source.recordClockSync(
+            ClockSync(firstPageIndex: first, phoneMillis: base + Int64(first) * 1000, deviceMillisBeforeSet: nil),
+            deviceID: "pendant-1")
+    }
+    try await fixture.store(0..<5)
+    try await fixture.scanner().scan()
+    let store = try TimelineStore(
+        file: fixture.directory.appending(path: "timeline.sqlite"), derived: fixture.derived, deviceID: "pendant-1",
+        flushes: false)
+    #expect(try store.clock(deviceID: "pendant-1").count == 11)
+    // The last sync at or below the first page, those inside, the first past the last.
+    #expect(try store.clock(deviceID: "pendant-1", bounding: 25...45).map(\.sync.firstPageIndex) == [20, 30, 40, 50])
+    #expect(try store.clock(deviceID: "pendant-1", bounding: 30...30).map(\.sync.firstPageIndex) == [30, 40])
+    #expect(try store.clock(deviceID: "pendant-1", bounding: 95...99).map(\.sync.firstPageIndex) == [90, 100])
+}

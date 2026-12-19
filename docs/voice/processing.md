@@ -181,7 +181,7 @@ word timing was available retain their original text and charge. An interrupted 
 
 ### A field's dictation
 
-While recording on the iPhone, raw 16 kHz mono PCM is written progressively to a local recovery journal (`lifelog/dictation-recovery/`, excluded from backup) and is deleted only after transcribed words land in the draft or the user explicitly discards it. Any transcription failure keeps the audio on disk for **Try again**.
+While recording on the iPhone, raw 16 kHz mono PCM is written progressively to a local recovery journal (`lifelog/dictation-recovery/`, excluded from backup) and is deleted only after transcribed words land in the draft or the user explicitly discards it, or after 7 days unlanded. Any transcription failure keeps the audio on disk for **Try again**.
 
 By default (`phone.dictation`: `apple` in Settings → General → Dictation), iOS dictation records with **no live streaming** and transcribes once after stop using Apple's on-device `SpeechAnalyzer` (`SpeechTranscriber`, with on-device `DictationTranscriber` fallback). No audio leaves the iPhone for the paired computer or Apple's servers, and unsupported devices, unsupported languages, or missing models fail explicitly with no silent network or host fallback.
 

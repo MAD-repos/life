@@ -224,6 +224,22 @@ private func crash(threads: [RawDiagnostic<TestFrame>.Thread]) -> RawDiagnostic<
     #expect(await sent.paths == ["diagnostics", "health/heartbeat", "health/heartbeat"])
 }
 
+@Test func pastItsLimitTheOutboxDropsTheOldestReports() async throws {
+    let directory = URL.temporaryDirectory.appending(path: "outbox-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let outbox = HealthOutbox(directory: directory)
+    for index in 0...HealthOutbox.limit + 1 {
+        try await outbox.enqueue(
+            ["n": index], path: "\(index)", urgent: false, now: now.addingTimeInterval(Double(index)))
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == HealthOutbox.limit)
+    let sent = Sent()
+    await outbox.flush(lowPowerMode: false, now: now.addingTimeInterval(1000)) { path, _ in
+        await sent.add(path, .delivered)
+    }
+    #expect(await sent.paths.first == "2", "the two oldest were dropped")
+}
+
 private actor Sent {
     var paths: [String] = []
     var bodies: [Data] = []

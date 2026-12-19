@@ -4,7 +4,6 @@ import LifeWire
 @testable import ServerAPI
 import Testing
 
-private let kRecoveryEpoch: TimeInterval = 1000
 private let kSampleLevel: Float = 0.2
 
 @Test func remoteModeConsentIsPairingScopedAndRevokedWhenNarrowedToHostOrApple() throws {
@@ -52,7 +51,7 @@ private let kSampleLevel: Float = 0.2
     let dir: URL = fileManager.temporaryDirectory.appending(path: "dictation-recovery-\(UUID().uuidString)")
     defer { do { try fileManager.removeItem(at: dir) } catch { /* ignore cleanup error */  } }
     let store = DictationRecoveryStore(directory: dir)
-    let created = Date(timeIntervalSince1970: kRecoveryEpoch)
+    let created = Date.now
     let started: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
         mode: .pairedHost, target: "composer", pairingScope: "scope", createdAt: created)
     let entry: DictationRecoveryStore.PendingRecording = started.recording
@@ -109,12 +108,32 @@ private let kSampleLevel: Float = 0.2
     #expect(store.latestPending(forTarget: "composer") == nil)
 }
 
+@Test func aRecordingNotLandedWithinAWeekIsDeletedFromDisk() throws {
+    let fileManager = FileManager()
+    let dir: URL = fileManager.temporaryDirectory.appending(path: "dictation-recovery-\(UUID().uuidString)")
+    defer { do { try fileManager.removeItem(at: dir) } catch { /* ignore cleanup error */  } }
+    let store = DictationRecoveryStore(directory: dir)
+    let now = Date.now
+    // A recording in a mode he since left: never offered again, so only its age can clear it.
+    let old = try store.begin(
+        mode: .remote, target: "composer", pairingScope: "pair1",
+        createdAt: now.addingTimeInterval(-DictationRecoveryStore.keptFor - 1))
+    try Data([1, 2]).write(to: old.pcmURL)
+    let recent = try store.begin(
+        mode: .appleOnDevice, target: "composer", pairingScope: nil, createdAt: now.addingTimeInterval(-60))
+    try Data([3, 4]).write(to: recent.pcmURL)
+
+    #expect(store.pending(now: now).map(\.id) == [recent.recording.id])
+    #expect(!fileManager.fileExists(atPath: old.pcmURL.path))
+    #expect(try fileManager.contentsOfDirectory(atPath: dir.path).count == 2, "the recent one's audio and metadata")
+}
+
 @Test func recoveryStoreIsolatesByChatModeAndPairingScope() throws {
     let fileManager = FileManager()
     let dir: URL = fileManager.temporaryDirectory.appending(path: "dictation-isolation-\(UUID().uuidString)")
     defer { do { try fileManager.removeItem(at: dir) } catch { /* ignore cleanup error */  } }
     let store = DictationRecoveryStore(directory: dir)
-    let created = Date(timeIntervalSince1970: kRecoveryEpoch)
+    let created = Date.now
     let pcm = Data([1, 2, 3, 4])
 
     // Chat A recording recorded on Apple never appears in Chat B or under Host/Remote.
@@ -145,7 +164,7 @@ private let kSampleLevel: Float = 0.2
     let dir: URL = fileManager.temporaryDirectory.appending(path: "dictation-empty-field-\(UUID().uuidString)")
     defer { do { try fileManager.removeItem(at: dir) } catch { /* ignore cleanup error */  } }
     let store = DictationRecoveryStore(directory: dir)
-    let created = Date(timeIntervalSince1970: kRecoveryEpoch)
+    let created = Date.now
     let pcm = Data([10, 20, 30, 40])
     let noopBegin: Dictation.Begin = { _ in DictationRun(level: { 0 }, finish: { Data() }) }
 
