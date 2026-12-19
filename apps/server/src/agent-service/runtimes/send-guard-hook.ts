@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { recordAgentAct } from "../../core/agent-acts";
 import type { GuardedCall } from "./send-guard";
-import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "./send-guard";
+import {
+  agentActOf,
+  readsRefusalOf,
+  SEND_FACTS_ENV,
+  sendRefusalOf,
+} from "./send-guard";
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
@@ -71,10 +76,9 @@ try {
     }
     process.exit(0);
   }
-  const why = sendRefusalOf(
-    call,
-    JSON.parse(process.env[SEND_FACTS_ENV] ?? "")
-  );
+  const why =
+    readsRefusalOf(raw.threadId, raw.toolName) ??
+    sendRefusalOf(call, JSON.parse(process.env[SEND_FACTS_ENV] ?? ""));
   if (why !== undefined) {
     console.error(why);
     process.exit(2);

@@ -13,6 +13,7 @@ import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
+import { READS_THREAD } from "../send-guard";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
 import {
@@ -180,12 +181,25 @@ interface Running {
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
 
+/** What a read-only turn is told of its limit up front, by the tool servers it has; the guard enforces it. Pure. */
+export const readsLimitOf = (servers: string[]) =>
+  `On this turn you can call only the tools of ${servers.map((n) => `\`${n}\``).join(" and ")}; your provider's tool-schema lookup also runs; any other tool call is refused here.`;
+
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
- * voice, his standing instructions). Both go at instruction priority, never into the message as quoted text. Pure.
+ * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
+ * tool servers, `toolBridgesOf`'s). All go at instruction priority,
+ * never into the message as quoted text. Pure.
  */
-export const instructionsOf = (agent: Pick<Agent, "inForce" | "rules">) =>
-  [agent.rules?.trim(), agent.inForce?.trim()]
+export const instructionsOf = (
+  agent: Pick<Agent, "inForce" | "power" | "rules">,
+  servers: string[]
+) =>
+  [
+    agent.rules?.trim(),
+    agent.inForce?.trim(),
+    agent.power === "reads" ? readsLimitOf(servers) : undefined,
+  ]
     .filter((part): part is string => Boolean(part))
     .join("\n\n");
 
@@ -379,13 +393,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const talkOn =
     (name: T3RuntimeName): Runtime["talk"] =>
     async (agent, ref, message, onUpdate, signal, isNew) => {
-      // Each instance runs full turns (his skills, instructions and servers): a read-only turn has no place on them yet.
-      // A proven refusal before the prompt: its claim rolls back and its work waits, never closed for it.
-      if (agent.power === "reads") {
-        throw new PrePromptCancelled(
-          "a read-only turn does not run on the embedded T3 yet"
-        );
-      }
       if (ref && active.has(ref)) {
         throw new SessionLive(`session ${ref} runs a turn`);
       }
@@ -400,7 +407,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       if (signal?.aborted) {
         throw new PrePromptCancelled("cancelled");
       }
-      const threadId = ref && !isNew ? ref : deps.newId();
+      // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
+      // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
+      const isReads = agent.power === "reads";
+      const threadId =
+        ref && !isNew && isReads === ref.startsWith(READS_THREAD)
+          ? ref
+          : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
       if (active.has(threadId)) {
         throw new SessionLive(`session ${threadId} runs a turn`);
       }
@@ -411,7 +424,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         await r.client.setInstructions({
           revision: nextRevision(),
           subject: agent.id,
-          text: instructionsOf(agent),
+          text: instructionsOf(agent, Object.keys(toolBridgesOf("", ""))),
           threadId,
         });
       } catch (error) {

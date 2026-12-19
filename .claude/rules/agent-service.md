@@ -144,7 +144,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - An agent's power follows who started its work, read at each turn (`powerOf`, `assignments/assignment-power.ts`; never stored): `full` on work he opened or a matter `isMatterAuthorizedForUnattendedWork` passes, `reads` otherwise (his ruling of 17 Dec 2026, "a stranger's words alone hand out a read-only agent"). An inferred reply matter passes only when everyone who wrote in it is known (`MatterNow.writers`, folded from each cited ref's `by`, never a model's; its steps and people never count), and the messages waking its turn count before the observer reads them; a full-power turn is never steered with what would run at `reads` (`leaveOutStrangers`), except his own words and answers on its own assignment (`isHisOwn`); what is held back keeps the assignment open, with no wait set, for its own `reads` turn (`isHoldingNews`). A `reads` turn gets its two tool servers alone on every runtime, the agent tool server's `reader` role, and always a fresh session; a full turn, or a restarted reminder, never resumes in full a session a `reads` turn started, whatever its work's power is now (`isReadsSession`: `session.why_ended` `'reads'` from its start).
 - A full-power agent of his own Life is one of his sessions in full, held back only
   by the send guard (`agent-service/runtimes/send-guard.ts`, run as the embedded T3's tool hooks for every driver, `send-guard-hook.ts`): no send outside a card's draft,
-  none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No full-power agent starts without it; a `reads` turn has its tool servers' allowlist in its place.
+  none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No agent starts without it; on a `reads` turn it also refuses every tool but its two tool servers'.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
   agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
@@ -165,9 +165,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   plugins kept out; any other is refused before the prompt. The hook names an
   act by T3's thread, the turn's own session (the turn names its thread before T3 is handed the prompt), so the action
   log finds the turn. It runs his asks of the main
-  session and workers' full-power turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread); a
-  `reads` turn is refused before the prompt (`PrePromptCancelled`: its claim rolls back, its work waits) until T3 holds a
-  reader to its allowlist. A turn's Life tools reach its T3 thread only through the bridge,
+  session and workers' turns (`start`, `send`: the same path as `talk`, each worker on its own T3 thread). A `reads`
+  turn runs on a `life-reads-` thread (`READS_THREAD`), resumed only at its own kind (its reminder), never by a full
+  turn; the send guard refuses every call on it but its two tool servers' and the provider's schema lookup
+  (`readsRefusalOf`), so the guard holds the allowlist server-side on every driver. Its context may carry his instruction files, skill list and MCP servers' tool lists, never his plugins or hooks
+  (the owner's decision, 19 Dec 2026); it is told which tool servers it can call (`readsLimitOf`). Keep that
+  check in the guard: no provider flag or prompt stands in for it. A turn's Life tools reach its T3 thread only through the bridge,
   which claims that turn's revocable key once per door (`t3-tool-claims.ts`); Life unloads the thread after each run, so
   no bridge outlives its turn's key. `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
