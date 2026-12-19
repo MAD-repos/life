@@ -188,9 +188,9 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let unread: Int
         public let last: ChatCursor
         public let lastIncoming: ChatCursor?
-        /// His read receipts switch for its network, and whether it takes one now; nil from an older Life.
-        public let signals: ReadReceipts?
-        public let takes: ReadReceipts?
+        /// His read receipts switch for its network, and whether it takes one now.
+        public let signals: ReadReceipts
+        public let takes: ReadReceipts
     }
 
     /// A chat's draft, as its row previews it: an agent's open card.
@@ -213,9 +213,9 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     /// Its newest message from someone else, for a receipt from the list.
     public let lastIncoming: ChatCursor?
     /// His read receipts switch for its network, and whether it takes one now (a merged row: its newest chat's, each
-    /// member its own); nil from an older Life.
-    public let signals: ReadReceipts?
-    public let takes: ReadReceipts?
+    /// member its own).
+    public let signals: ReadReceipts
+    public let takes: ReadReceipts
     public let marks: ChatMarks
     public let network: NetworkMarks
     public let open: ChatOpen?
@@ -255,8 +255,8 @@ public struct ChatList: Decodable, Sendable, Equatable {
     public let archivedCount: Int
     /// His chat filters (Settings → Messaging) and what each does now; none when absent.
     @DefaultEmpty public var filters: [ListedChatFilter]
-    /// Who reads it; nil from an older Life.
-    public let owner: Owner?
+    /// Who reads it.
+    public let owner: Owner
 
     /// The owner as the list's caller: his languages (nil: not known, nothing translated) and whether this sign-in may
     /// send (a sign-in his phone proved over the Mac link).
@@ -306,18 +306,18 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
     public let mentions: Bool
     public let reaction: Reactions
     public let reply: Bool
-    /// Its network shows his typing (`act_in_chat typing`); nil: an older Life's, never.
-    public let typing: Bool?
-    /// It takes his read receipt now (`act_in_chat read`); nil: an older Life's, never.
-    public let readReceipts: Bool?
+    /// Its network shows his typing (`act_in_chat typing`).
+    public let typing: Bool
+    /// It takes his read receipt now (`act_in_chat read`).
+    public let readReceipts: Bool
     /// Edit of his own message; nil: never.
     public let edit: Window?
     /// Unsend of his own message; nil: never.
     public let unsend: Window?
 
     public init(
-        file: Bool, mentions: Bool, reaction: Reactions, reply: Bool, typing: Bool?, edit: Window? = nil,
-        unsend: Window? = nil, readReceipts: Bool? = nil
+        file: Bool, mentions: Bool, reaction: Reactions, reply: Bool, typing: Bool, edit: Window? = nil,
+        unsend: Window? = nil, readReceipts: Bool = false
     ) {
         (self.file, self.mentions, self.reaction, self.reply, self.typing, self.edit, self.unsend) =
             (file, mentions, reaction, reply, typing, edit, unsend)
@@ -332,8 +332,8 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
         mentions = try c.decode(Bool.self, forKey: .mentions)
         reaction = try c.decode(Reactions.self, forKey: .reaction)
         reply = try c.decode(Bool.self, forKey: .reply)
-        typing = try c.decodeIfPresent(Bool.self, forKey: .typing)
-        readReceipts = try c.decodeIfPresent(Bool.self, forKey: .readReceipts)
+        typing = try c.decode(Bool.self, forKey: .typing)
+        readReceipts = try c.decode(Bool.self, forKey: .readReceipts)
         edit = try? c.decodeIfPresent(Window.self, forKey: .edit)
         unsend = try? c.decodeIfPresent(Window.self, forKey: .unsend)
     }

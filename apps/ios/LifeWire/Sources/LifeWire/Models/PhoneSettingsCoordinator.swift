@@ -38,8 +38,7 @@ public struct PhoneSettingsCoordinator: Sendable, Equatable {
 
     /// A `read_settings` result arrived: starts first-move if keys are unmoved, defers carry-out while any upload is
     /// in flight, or carries out immediately.
-    public mutating func onRead(holdsPhoneSettings: Bool, phone: PhoneSettingValues) -> Action {
-        guard holdsPhoneSettings else { return .none }
+    public mutating func onRead(phone: PhoneSettingValues) -> Action {
         latestRead = phone
         if isUploading {
             needsCarryOut = true

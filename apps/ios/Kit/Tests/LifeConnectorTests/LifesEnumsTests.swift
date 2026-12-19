@@ -166,9 +166,6 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("host/agents/agents-now.ts", /export type AgentSwitchPhase = ([^;]*);/)
             == client(RegisteredAgent.RuntimeSwitch.Phase.self))
     #expect(try quoted("host/agents/registered-agents.ts", /broken\?: ([^;]*);/) == client(WakeLine.Broken.self))
-    #expect(
-        try quoted("host/agents/agent-health.ts", /export type HealthVerdict = ([^;]*);/)
-            == client(AgentHealth.Verdict.self))
     #expect(try quoted("memory/identity/party.ts", /kind: ([^;]*);/) == client(Party.Kind.self))
     #expect(
         try quoted("records/closeness-line.ts", /ClosenessLevel = z\.enum\(\[([^\]]*)\]/) == client(ClosenessLevel.self)

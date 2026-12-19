@@ -242,26 +242,6 @@ struct DiagnosticsView: View {
     }
 #endif
 
-extension AgentHealth {
-    /// The worst of `health`: broken, else needs attention, else fine.
-    static func mark(of health: [AgentHealth]) -> StateMark {
-        let broken = health.filter { $0.verdict == .broken }.count
-        let attention = health.filter { $0.verdict == .attention }.count
-        if broken > 0 { return StateMark(glyph: .flag, word: "\(broken) broken") }
-        if attention > 0 {
-            return StateMark(glyph: .flag, word: attention == 1 ? "Needs attention" : "\(attention) need attention")
-        }
-        return StateMark(glyph: .ok, word: "Fine")
-    }
-}
-
-extension RegisteredAgents {
-    /// The agent service's and its agents' health as one mark (Settings and Diagnostics); nil from a Life that sends none.
-    var healthMark: StateMark? {
-        health.map { AgentHealth.mark(of: [$0] + agents.compactMap(\.health)) }
-    }
-}
-
 extension Bundle {
     /// "1.0 (20261120.0412) · 0e1a221": the version, the build's date and its commit (`build-stamp.txt`, the build phase in `project.yml`).
     var buildWords: String {

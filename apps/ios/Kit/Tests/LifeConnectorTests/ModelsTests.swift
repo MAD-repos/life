@@ -724,7 +724,7 @@ private func asks(
     #expect(!MatterHolderAnswer.isWritten("Not done: no matter mat_1."))
 }
 
-/// A multi-select card reads as one, its plain no marked; an older Life's card, without the field, is single-pick.
+/// A multi-select card reads as one, its plain no marked; a card without the field is single-pick.
 @Test func aMultiSelectCardReadsItsTicksAndItsPlainNo() throws {
     let card = try decoded(
         RequestForOwner.self,

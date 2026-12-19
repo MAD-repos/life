@@ -310,7 +310,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 }
 
 /// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
-/// (`SettingsParts.swift`), each none from an older Life.
+/// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
 
@@ -381,7 +381,7 @@ public struct SettingChangeRequest: Encodable, Sendable {
     }
 }
 
-/// The settings the phone itself carries out (`phone.*`); nil when absent from an older Life.
+/// The settings the phone itself carries out (`phone.*`); nil when Life holds no value.
 public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
     public enum Dictation: String, Sendable { case appleOnDevice = "apple", pairedHost = "host", remote = "remote" }
@@ -457,9 +457,6 @@ extension SettingsView {
 
     /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.
     public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
-
-    /// Whether Life holds any of the phone's own settings (an older Life holds none).
-    public var holdsPhoneSettings: Bool { PhoneSettingValues().byKey.contains { setting($0.key) != nil } }
 
     /// The phone's own values Life doesn't hold, to write up (`onlyUnset`: only where Life still has its default).
     public func phoneChanges(to local: PhoneSettingValues, onlyUnset: Bool) -> [SettingChangeRequest.Change] {

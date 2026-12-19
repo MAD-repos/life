@@ -1,4 +1,4 @@
-/// A decoded array that defaults to `[]` when the wire key is absent or `null` (e.g. from an older server).
+/// A decoded array that defaults to `[]` when the wire key is absent or `null` (a read that has none).
 @propertyWrapper
 public struct DefaultEmpty<Element: Decodable & Sendable>: Decodable, Sendable {
     /// The decoded elements, or `[]` when absent or `null`.

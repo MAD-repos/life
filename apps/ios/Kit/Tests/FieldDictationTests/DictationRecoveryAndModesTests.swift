@@ -19,7 +19,7 @@ private let kSampleLevel: Float = 0.2
 
     var coordinator = PhoneSettingsCoordinator(movedKeys: Set(PhoneSettingValues.keys), noPendantUnsent: false)
     let first: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-        holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .remote), for: pairA,
+        phone: PhoneSettingValues(dictation: .remote), for: pairA,
         coordinator: &coordinator, in: defaults)
     #expect(!first.shouldResetHostOnLife)
     #expect(PhoneDictationMode.kept(for: pairA, in: defaults) == .remote)
@@ -31,7 +31,7 @@ private let kSampleLevel: Float = 0.2
         lifeOrigin: "https://a.test", lifeClientID: "c1", in: defaults)
     #expect(PhoneDictationMode.kept(for: pairA, in: defaults) == .pairedHost)
     let staleRemote: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-        holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .remote), for: pairA,
+        phone: PhoneSettingValues(dictation: .remote), for: pairA,
         coordinator: &coordinator, in: defaults)
     #expect(!staleRemote.shouldResetHostOnLife)
     #expect(PhoneDictationMode.kept(for: pairA, in: defaults) == .pairedHost)
@@ -39,7 +39,7 @@ private let kSampleLevel: Float = 0.2
     // Voice server swap revokes consent and asks Life to reset.
     PhoneDictationMode.noteVoiceServerChanged(in: defaults)
     let afterSwap: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-        holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .remote), for: pairB,
+        phone: PhoneSettingValues(dictation: .remote), for: pairB,
         coordinator: &coordinator, in: defaults)
     #expect(afterSwap.shouldResetHostOnLife)
     #expect(PhoneDictationMode.kept(for: pairB, in: defaults) == .appleOnDevice)

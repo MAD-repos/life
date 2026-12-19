@@ -100,16 +100,14 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
     /// Applies `phone.dictation` immediately on every `read_settings` (never deferred behind unrelated `noPendant` or
     /// first-move uploads), then advances `coordinator` for the rest of the phone's settings.
     public static func applyRead(
-        holdsPhoneSettings: Bool,
         phone: PhoneSettingValues,
         for pairing: Pairing?,
         coordinator: inout PhoneSettingsCoordinator,
         in defaults: UserDefaults = .standard
     ) -> ReadOutcome {
-        let choice: Self? = holdsPhoneSettings ? phone.dictation.flatMap { Self(rawValue: $0.rawValue) } : nil
+        let choice: Self? = phone.dictation.flatMap { Self(rawValue: $0.rawValue) }
         let shouldReset: Bool = Self.applyChoice(choice, for: pairing, in: defaults)
-        let action: PhoneSettingsCoordinator.Action = coordinator.onRead(
-            holdsPhoneSettings: holdsPhoneSettings, phone: phone)
+        let action: PhoneSettingsCoordinator.Action = coordinator.onRead(phone: phone)
         return ReadOutcome(action: action, shouldResetHostOnLife: shouldReset)
     }
 

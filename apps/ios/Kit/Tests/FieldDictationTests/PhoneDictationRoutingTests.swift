@@ -129,7 +129,7 @@ internal struct PhoneDictationRoutingTests {
             "unscoped legacy value ignored")
 
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
         #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .appleOnDevice)
@@ -139,21 +139,21 @@ internal struct PhoneDictationRoutingTests {
         #expect(
             PhoneDictationMode.Pairing(lifeOrigin: "https://a.example", lifeClientID: "c", voiceServerID: nil) == nil)
 
-        // Older host B omits `phone.dictation`: clears previous Host opt-in and defaults to Apple.
+        // Host B holds no `phone.dictation` value: clears previous Host opt-in and defaults to Apple.
         let olderOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: nil),
+            phone: PhoneSettingValues(dictation: nil),
             for: harness.olderPairingB, coordinator: &coordinator, in: harness.suite)
         #expect(!olderOutcome.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .appleOnDevice)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
 
-        // Newer host B (different Life pairing) applies its own choice; very old host (`holdsPhoneSettings == false`) clears it.
+        // Host B (different Life pairing) applies its own choice; a read with no value for A clears it.
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.olderPairingB, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .pairedHost)
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: false, phone: PhoneSettingValues(),
+            phone: PhoneSettingValues(),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .appleOnDevice)
     }
@@ -202,7 +202,7 @@ internal struct PhoneDictationRoutingTests {
         }
 
         _ = PhoneDictationMode.applyRead(
-            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         harness.spy.withLock { state in state.nextHostResult = .success("host final text") }
         harness.route(for: harness.pairingA)
