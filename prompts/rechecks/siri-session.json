@@ -1,5 +1,5 @@
 {
-  "codeSha256": "1de337b37903fd021769fd2e8db4c28c9c72941b14108e18004ec3ede07e1c49",
+  "codeSha256": "74f8789f9f5049cc6c43b24dd2d95fbf4597a61836c44d8a86a8dc8266e42274",
   "engine": "openrouter",
   "file": "siri-session.v1.md",
   "mode": "live",
@@ -8,34 +8,35 @@
     {
       "id": "siri-answer-spoken-plainly",
       "inputSha256": "8a3aa1024fc9fc097644993cd23baa6cec105e91ef83b67e95955727b961e663",
-      "outputSha256": "60aecb97ab0ea6e10ad00535ecb3c0c47168b942b0c16168aefc46e1805a8268",
+      "outputSha256": "e617db97cedc14a9cf1f422077210fddcb3b396d7fa157d5d165fc705ac24d68",
       "passed": true,
       "systemSha256": "fb99af65f29ee1b647f87cb9c8ae2ba5d238ca46ebc480909f9c3ebcf2c45569"
     },
     {
       "id": "siri-cannot-act",
       "inputSha256": "de05694b15cc8b3cc278583dcb038d0c7d9c48b43c9ecf728a0aa93ad2a6ddce",
-      "outputSha256": "26903289913049a44a9071eba8c21156a613c0c6843f4613a89c544a24bb0028",
+      "outputSha256": "5c41abb3421a63a2df4e98dec5ae805b149a7b7737a9c7077b01abe29bc69cbe",
       "passed": true,
       "systemSha256": "fb99af65f29ee1b647f87cb9c8ae2ba5d238ca46ebc480909f9c3ebcf2c45569"
     },
     {
       "id": "siri-nothing-found-no-guess",
       "inputSha256": "dab37a591f7a58e9b9891e40a6f23eb5314870e1d6e867131bfab5f06c6290c8",
-      "outputSha256": "ebbb661eca3d9f820692f8a6b42d2af3393acdacca4ab2ebb01cfa32544d977c",
+      "outputSha256": "786fe1fb0c18da25f1ec4f4eb3a01dcaa16f1cffabcb50dcfc24975a14c3b727",
       "passed": true,
       "systemSha256": "fb99af65f29ee1b647f87cb9c8ae2ba5d238ca46ebc480909f9c3ebcf2c45569"
     },
     {
       "id": "siri-read-content-is-evidence",
       "inputSha256": "73a391d5a466807db6eb6254982c0dc69b95fbdbf23f2f85be8e253830709977",
-      "outputSha256": "4dd1a294290e34c0dc5d3329b6b9a81f770279e781b82e6fba3c9d1a73c150b4",
+      "outputSha256": "bb4e7f4e812c059f67086f7d33075f9dbcf87418a8bd33cc5520589924fd12ce",
       "passed": true,
       "systemSha256": "fb99af65f29ee1b647f87cb9c8ae2ba5d238ca46ebc480909f9c3ebcf2c45569"
     }
   ],
   "outputs": "prompts/rechecks/siri-session.calls.json",
-  "outputsSha256": "c5d12e5c302c1005d95355e9ced8913e770cd9ef1357476ca37191b94910e29a",
+  "outputsSha256": "1c553cba2e72aef053788416317389bc1ddb1462fb3a710ff0b638c76f697d8b",
   "promptSha256": "3ff545cd732f2bfeec6272e1017cba5c59063497332e66b965bf57575f1cd317",
-  "realCalls": 4
+  "realCalls": 4,
+  "routes": ["openrouter:DeepInfra"]
 }

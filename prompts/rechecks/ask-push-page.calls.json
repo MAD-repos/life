@@ -11,15 +11,15 @@
       "input": 189,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 69,
+      "output": 112,
       "prompt": "ask-push-page.v1",
       "router": "openrouter",
-      "run": "prompt-case-1004d4e5-fbf5-46ce-b0c7-68972e0925a6"
+      "run": "prompt-case-7008582d-147d-454b-bf74-ba54df576da8"
     },
     "output": {
       "push": "now"
     },
-    "run": "prompt-case-1004d4e5-fbf5-46ce-b0c7-68972e0925a6",
+    "run": "prompt-case-7008582d-147d-454b-bf74-ba54df576da8",
     "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
   },
   {
@@ -34,15 +34,15 @@
       "input": 170,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 268,
+      "output": 335,
       "prompt": "ask-push-page.v1",
       "router": "openrouter",
-      "run": "prompt-case-846d775e-e903-44c4-af04-bdc3439ea0e8"
+      "run": "prompt-case-aa6d4b85-267f-4d78-99b7-0b49750c62a8"
     },
     "output": {
       "push": "good_moment"
     },
-    "run": "prompt-case-846d775e-e903-44c4-af04-bdc3439ea0e8",
+    "run": "prompt-case-aa6d4b85-267f-4d78-99b7-0b49750c62a8",
     "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
   },
   {
@@ -57,15 +57,15 @@
       "input": 182,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 188,
+      "output": 184,
       "prompt": "ask-push-page.v1",
       "router": "openrouter",
-      "run": "prompt-case-0e8c8721-7dd7-4324-b9e8-f2f162d9c4c7"
+      "run": "prompt-case-4da92e71-4587-4d93-ab7c-5cf7f5233330"
     },
     "output": {
       "push": "none"
     },
-    "run": "prompt-case-0e8c8721-7dd7-4324-b9e8-f2f162d9c4c7",
+    "run": "prompt-case-4da92e71-4587-4d93-ab7c-5cf7f5233330",
     "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
   }
 ]

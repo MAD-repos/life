@@ -1,5 +1,5 @@
 {
-  "codeSha256": "3d5dd54ed93b0ade5c173ecc7896b2d9f74e3101e055301ff251d7007b0e3c2e",
+  "codeSha256": "a785cc4dd50e2e165ace97c90fe1b047253c7a1514f9f93b83421ef286901abb",
   "engine": "claude",
   "file": "ask-qr-page.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-qr-page.calls.json",
-  "outputsSha256": "76caa045b3c5466429a6613190e5abc93b3298f3e98099d00b7032ec55612008",
+  "outputsSha256": "2111c1b64ef87e86febde9d35c38834fbd5d193f07701467c7816a0c4ea70ecb",
   "promptSha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
   "realCalls": 2
 }
