@@ -484,7 +484,7 @@ extension Array {
         try await MicCapture.take(buffers, with: Resampler(from: format), into: recording)
     }
     // The converter holds back its filter's delay, so the first buffer alone gives what one fresh resampler gives.
-    let first = try Resampler(from: format).samples(of: AVAudioPCMBuffer(copying: buffer(format)))
+    let first = try Resampler(from: format).samples(of: buffer(format).pcm)
     #expect(recording.millis == Int64(first.count / PendantAudio.samplesPerMilli), "the first buffer only")
 
     // A queue with no room left ends the stream with an overrun, after what it holds.

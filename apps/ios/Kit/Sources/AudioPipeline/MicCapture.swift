@@ -33,13 +33,20 @@ public final class MicCapture {
         let input = engine.inputNode
         let resampler = try Resampler(from: input.outputFormat(forBus: 0))
         let (buffers, sink) = Buffers.makeStream(bufferingPolicy: .bufferingOldest(Self.queued))
-        input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
-            guard let copy = TapBuffer(copying: buffer) else {
-                sink.finish(throwing: AudioPipelineError.unsupportedInput)
-                return
+        #if os(iOS)
+            // iOS 26.5 has no `installAudioTap`: the classic tap, copied out of the engine's reused buffer.
+            input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
+                guard let copy = TapBuffer(copying: buffer) else {
+                    sink.finish(throwing: AudioPipelineError.unsupportedInput)
+                    return
+                }
+                Self.offer(copy, to: sink)
             }
-            Self.offer(copy, to: sink)
-        }
+        #else
+            try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
+                Self.offer(TapBuffer(AVAudioPCMBuffer(copying: buffer)), to: sink)
+            }
+        #endif
         self.sink = sink
         let recording = recording
         feed = Task { [weak self] in
@@ -95,6 +102,8 @@ public final class MicCapture {
 /// the main actor safely; iOS 27's `AVReadOnlyAudioPCMBuffer` says the same in the type, but the app supports 26.5.
 public struct TapBuffer: @unchecked Sendable {
     let pcm: AVAudioPCMBuffer
+
+    nonisolated init(_ owned: AVAudioPCMBuffer) { pcm = owned }
 
     nonisolated init?(copying source: AVAudioPCMBuffer) {
         guard let copy = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: source.frameLength) else {
