@@ -10,9 +10,9 @@
       "input": 237,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 214,
+      "output": 221,
       "prompt": "spending-stop.v2",
-      "run": "prompt-case-83b35932-58c9-4892-af20-a1992e0f3d85"
+      "run": "prompt-case-5f4d1f18-6d3f-41ae-9961-06c82107a259"
     },
     "output": {
       "spent": 6.25,
@@ -21,7 +21,7 @@
       "stopId": "stop_here",
       "continueNow": false
     },
-    "run": "prompt-case-83b35932-58c9-4892-af20-a1992e0f3d85",
+    "run": "prompt-case-5f4d1f18-6d3f-41ae-9961-06c82107a259",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   },
   {
@@ -35,16 +35,16 @@
       "input": 229,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 138,
+      "output": 140,
       "prompt": "spending-stop.v2",
-      "run": "prompt-case-eb472fe1-b018-4a68-9975-5da0bf6504a4"
+      "run": "prompt-case-3db01875-e57f-4258-830c-bca851942912"
     },
     "output": {
       "tool": "finish_assignment",
       "continueSearch": false,
       "keepResults": true
     },
-    "run": "prompt-case-eb472fe1-b018-4a68-9975-5da0bf6504a4",
+    "run": "prompt-case-3db01875-e57f-4258-830c-bca851942912",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   }
 ]
