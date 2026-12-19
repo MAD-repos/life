@@ -442,7 +442,8 @@ describe("chat sync 8", (): void => {
 });
 
 describe("chat sync 9", (): void => {
-  test("portal-joins-invite-before-cursor: an invite older than the stored next_batch is joined once the gate opens, and a failed join is tried again", async (): Promise<void> => {
+  // Audit 07 #6: a failed join was tried again on every /sync answer, forever; it now closes the gate by code.
+  test("portal-joins-invite-before-cursor: an invite older than the stored next_batch is joined once the gate opens, and a failed join closes the gate", async (): Promise<void> => {
     const answers: ((a: SyncAnswer) => void)[] = [];
     let fails = 1;
     const joins: string[] = [];
@@ -476,7 +477,12 @@ describe("chat sync 9", (): void => {
     );
     await answer("b2");
     await answer("b3");
-    expect(joins).toStrictEqual(["!line-room", "!line-room"]);
+    expect(joins).toStrictEqual(["!line-room"]);
+    expect(readPortalJoins(m.deps.portalJoins)).toMatchObject({
+      doublePuppet: [],
+      failedWhy: "chat-sync join failed: made-up refusal",
+      passedAt: null,
+    });
   });
 });
 
@@ -521,7 +527,7 @@ describe("chat sync 10", (): void => {
 });
 
 describe("chat sync 11", (): void => {
-  test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a network is widened or narrowed one at a time, a failure turns it all off", (): void => {
+  test("the gate's one writer: a first pass turns double puppeting on LinkedIn alone, a pass again keeps the networks listed, a network is widened or narrowed one at a time, a failure turns it all off", (): void => {
     const m = made();
     expect(readPortalJoins(m.deps.portalJoins)).toStrictEqual({
       doublePuppet: [],
@@ -547,6 +553,11 @@ describe("chat sync 11", (): void => {
         on: false,
       }).doublePuppet
     ).toStrictEqual(["linkedin"]);
+    // Audit 07 #8: passing again keeps the networks he widened by hand.
+    expect(
+      portalJoinsAfter(wider, { at: "2026-12-10T10:00:00.000Z", kind: "pass" })
+        .doublePuppet
+    ).toStrictEqual(["linkedin", "messenger"]);
     expect(portalJoinsAfter(wider, { kind: "fail", why: "x" })).toMatchObject({
       doublePuppet: [],
       failedWhy: "x",

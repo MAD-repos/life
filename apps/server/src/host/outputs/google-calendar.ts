@@ -68,6 +68,29 @@ export const retagArgsOf = (
   "--send-updates=none",
 ];
 
+/** gog's arguments to delete event `id`, telling no guest (Life's calendar writes send nothing). */
+export const deleteArgsOf = (calendar: string, id: string) => [
+  "delete",
+  calendar,
+  id,
+  "--force",
+  "--send-updates=none",
+];
+
+/** gog's arguments to rewrite event `id`'s fields and private properties, telling no guest. */
+export const updateArgsOf = (
+  calendar: string,
+  id: string,
+  f: EventFields,
+  props: Record<string, string>
+) => [
+  "update",
+  calendar,
+  id,
+  ...flagsOf(f, props, true),
+  "--send-updates=none",
+];
+
 export function googleCalendar(calendar: string, account: string) {
   const run = (rest: string[]) => execOk(...gogCall("calendar", account, rest));
   return {
@@ -109,7 +132,7 @@ export function googleCalendar(calendar: string, account: string) {
     /** Deletes event `id`; one Google says is gone already counts as deleted. */
     async remove(id: string) {
       const r = await exec(
-        ...gogCall("calendar", account, ["delete", calendar, id, "--force"])
+        ...gogCall("calendar", account, deleteArgsOf(calendar, id))
       );
       if (r.code !== 0 && !GONE.test(r.stderr)) {
         throw new Error(`gog calendar delete: ${r.stderr.trim().slice(-400)}`);
@@ -138,7 +161,7 @@ export function googleCalendar(calendar: string, account: string) {
       await run(retagArgsOf(calendar, id, props));
     },
     async update(id: string, f: EventFields, props: Record<string, string>) {
-      await run(["update", calendar, id, ...flagsOf(f, props, true)]);
+      await run(updateArgsOf(calendar, id, f, props));
     },
   };
 }

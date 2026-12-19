@@ -45,14 +45,14 @@ export function readPortalJoins(path = PORTAL_JOINS): PortalJoins {
 export const isPortalJoinGateOpen = (g: PortalJoins) =>
   g.passedAt !== null && g.failedWhy === null;
 
-/** One change of the gate, by hand (`bun life chat-sync join-proof|double-puppet`). */
+/** One change of the gate, by hand (`bun life chat-sync join-proof|double-puppet`), or `chat-sync`'s `fail` on a join that failed. */
 export type PortalJoinChange =
   | { kind: "proof-room"; room: string }
   | { at: string; kind: "pass" }
   | { kind: "fail"; why: string }
   | { kind: "double-puppet"; network: SourceName; on: boolean };
 
-/** The gate after `c`: a pass opens it with double puppeting on `DOUBLE_PUPPET_FIRST` alone; a fail closes it and turns double puppeting off everywhere. */
+/** The gate after `c`: a pass opens it with double puppeting on the networks already listed, else `DOUBLE_PUPPET_FIRST` alone; a fail closes it and turns double puppeting off everywhere. */
 export function portalJoinsAfter(
   g: PortalJoins,
   c: PortalJoinChange
@@ -65,7 +65,8 @@ export function portalJoinsAfter(
     case "pass":
       return {
         ...g,
-        doublePuppet: [DOUBLE_PUPPET_FIRST],
+        doublePuppet:
+          g.doublePuppet.length > 0 ? g.doublePuppet : [DOUBLE_PUPPET_FIRST],
         failedWhy: null,
         passedAt: c.at,
       };

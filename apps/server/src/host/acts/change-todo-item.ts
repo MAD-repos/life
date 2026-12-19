@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock, MIN } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATime, oneAtATimeAcross } from "../../core/lock";
@@ -8,6 +8,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { TimedOut } from "../../core/proc";
+import { mayHaveHappened } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readPreferences } from "../../core/settings";
 import { normalize } from "../../memory/identity/unit-names";
@@ -64,6 +66,32 @@ export function duplicateOf(
     : undefined;
 }
 
+/** How long an add that never settled (its list app timed out, or the process died) holds a new add of its title. */
+export const UNSETTLED_ADD_HOLD_MS = HOUR;
+
+/**
+ * The add of this title whose outcome is unknown, from the last `UNSETTLED_ADD_HOLD_MS`: an intent line with no outcome
+ * line after it. Whatever its ref, a new add of the title waits on it: it may still land, and once the list app answers
+ * the sync reads it back, so `duplicateOf` finds it. Pure.
+ */
+export function unsettledAddOf(
+  lines: readonly LedgerEntry[],
+  title: string,
+  now: string
+) {
+  const settled = new Set(
+    lines.filter((l) => l.result !== "intent").map((l) => l.id)
+  );
+  return lines.findLast(
+    (l) =>
+      l.kind === "add" &&
+      l.result === "intent" &&
+      !settled.has(l.id) &&
+      normalize(String(l.after.title ?? "")) === normalize(title) &&
+      Date.parse(now) - Date.parse(l.at) < UNSETTLED_ADD_HOLD_MS
+  );
+}
+
 /** The record of an action already done (or asked) with this id: the same words change it once, unless that try failed (or never ended). */
 export const recorded = async (id: string) =>
   (await readLedger()).find((x) => x.id === id && stands(x));
@@ -75,9 +103,10 @@ const todoChanging = oneAtATimeAcross(
 );
 
 /**
- * Does one change and records it in memory/ledger.jsonl; a failure is recorded too, and emailed at once with his words
- * so he can do it by hand. The same words asking for the same thing change it once (the old record comes back), unless that
- * try failed: then they try again.
+ * Does one change and records it in memory/ledger.jsonl; a failure is recorded too, and comes back to the caller, who
+ * owns it. The same words asking for the same thing change it once (the old record comes back), unless that try failed:
+ * then they try again. A write the list app never answered (`TimedOut`) may still land: it stays an intent and throws
+ * `may have happened`, and holds a new add of its title (`unsettledAddOf`).
  */
 export async function changeTodoItem(
   a: InstructedChange
@@ -90,25 +119,28 @@ export async function changeTodoItem(
   if (no.length > 0) {
     throw new Error(`${b.label} cannot do this (no ${no.join(", ")})`);
   }
-  if (c.kind === "restore" && !(c.target && c.list)) {
+  if (c.kind !== "add" && !c.target) {
+    throw new Error(
+      `a ${c.kind} needs the to-do item's id (\`target\`, from read_open_todo_items)`
+    );
+  }
+  if (c.kind === "restore" && !c.list) {
     throw new Error(
       "a restore needs the to-do item id and the list to put it in"
     );
   }
   const id = entryId(instruction.ref, c.kind, c.title);
-  const { action, isNew } = await todoChanging(async () => {
+  const action = await todoChanging(async () => {
     const old = await recorded(id);
     if (old) {
-      return { action: old, isNew: false };
+      return old;
     }
     // Read from the ledger (apps/server/src/todo-list/todo-items-from-ledger.ts), never from Reminders: his hand-made ones are there once sync read them.
-    const open =
-      c.kind === "add"
-        ? openTodoItemsOf(await readLedger(), b.prefix).map((it) => ({
-            target: it.target,
-            title: String(it.fields.title ?? ""),
-          }))
-        : [];
+    const ledger = c.kind === "add" ? await readLedger() : [];
+    const open = openTodoItemsOf(ledger, b.prefix).map((it) => ({
+      target: it.target,
+      title: String(it.fields.title ?? ""),
+    }));
     const same = duplicateOf(c, open);
     const ref = (item: string | number) => `${b.prefix}:${item}`;
     const line = (done: Done, result: LedgerEntry["result"]): LedgerEntry => ({
@@ -123,22 +155,32 @@ export async function changeTodoItem(
       why: a.why,
     });
     const tried = { after: intended(c), target: ref(c.target ?? "new") };
+    const unsure = same
+      ? undefined
+      : unsettledAddOf(ledger, c.title, clock().toISOString());
+    if (unsure) {
+      const until = new Date(
+        Date.parse(unsure.at) + UNSETTLED_ADD_HOLD_MS
+      ).toISOString();
+      throw mayHaveHappened(
+        `“${c.title}” may already be on the list: its add at ${unsure.at} never got an answer. Check read_open_todo_items; add it again only if it is still missing after ${until}.`
+      );
+    }
     if (same) {
       const dup = line(
         { after: { title: c.title }, target: same },
         "duplicate"
       );
       appendJsonl(LEDGER, LedgerEntry, [dup]);
-      return { action: dup, isNew: true };
+      return dup;
     }
     // Recorded before the write: whatever happens next, Reminders showing this value is Life's doing, never his (#69).
-    return {
-      action: await attempt(line(tried, "intent"), () => write(c)),
-      isNew: true,
-    };
+    return attempt(line(tried, "intent"), () => write(c));
   });
-  if (isNew && action.result === "failed") {
-    await sendReport(`action/${id}`, actFailedReport(action));
+  if (action.result === "intent") {
+    throw mayHaveHappened(
+      `${c.kind} “${c.title}”: ${action.error}. Check read_open_todo_items before trying again.`
+    );
   }
   return action;
 }
@@ -156,6 +198,10 @@ export async function attempt(
   try {
     done = { ...intent, ...(await run()), result: "ok" };
   } catch (e) {
+    // Unknown, not failed: the intent stays the last line, so the fold keeps its fields unsettled until sync reads them.
+    if (e instanceof TimedOut) {
+      return { ...intent, error: (e as Error).message };
+    }
     done = { ...intent, error: (e as Error).message, result: "failed" };
   }
   done.at = clock().toISOString();
@@ -270,6 +316,8 @@ export async function changeMatterTodoItems(
       "connector"
     );
     if (change.result === "failed") {
+      // His own tap or word on a matter, with no agent to own the failure: he hears of it.
+      await sendReport(`action/${change.id}`, actFailedReport(change));
       throw new Error(`Not done: ${title}: ${change.error}`);
     }
     changed.push(change);
