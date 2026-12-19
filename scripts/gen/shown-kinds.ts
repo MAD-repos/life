@@ -131,7 +131,7 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: signin": /\bSignInForm\(/,
   "need kind: text": /\bNeedRows\(/,
   "option flag: adds": /\$0\.adds\b|changed\?\.added|AnswerOutcome\.of\(/,
-  "option flag: icon": /\$0\.icon\b|\.isPutOff\b/,
+  "option flag: icon": /\$0\.icon\b|\banswer\.icon\b/,
   "option flag: id": /\boption\.id\b/,
   "option flag: label": /\boption\.label\b/,
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
@@ -147,7 +147,7 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: contacts card": /case \.contactsCard\b/,
   "request group: ending": /case [^:\n]*\.ending[,:]/,
   "request group: name": /\.personOrName\b/,
-  "request group: new matter": /case \.newMatter:/,
+  "request group: new matter": /case [^:\n]*\.newMatter[,:]/,
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
   "request line: draft-edited": /\.handEditedAt\b/,
