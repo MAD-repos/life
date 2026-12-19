@@ -336,7 +336,7 @@ private func cache() -> ReadCache {
 }
 
 /// Across a cold start, queued answers persisted under one client ID at a shared loopback origin are never replayed
-/// to a different client ID at that same origin, nor are legacy entries that lack a client ID.
+/// to a different client ID at that same origin.
 @MainActor @Test func aColdStartFlushRefusesQueuedAnswersFromAnotherClientAtTheSameOrigin() async {
     let kept = cache()
     let loopback = testURL("http://127.0.0.1:4242")
@@ -353,23 +353,6 @@ private func cache() -> ReadCache {
     #expect(sent.isEmpty)
     #expect(secondLaunch.queued.entries.isEmpty)
     #expect(secondLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
-
-    // Legacy persisted entry with no `clientID` is also refused and dropped rather than replayed.
-    let legacyCache = cache()
-    let legacyJSON = """
-        {"entries":[{"request":{"ref":"legacy_card","options":["done"]},"key":"k1","origin":"http://127.0.0.1:4242","at":1800000000}]}
-        """
-    legacyCache.store(legacyJSON, key: "queued_answers")
-    let legacyLaunch = ThreadRequests(cache: legacyCache)
-    #expect(legacyLaunch.queued.entries.count == 1 && legacyLaunch.queued.entries[0].clientID == nil)
-    var legacySent: [String] = []
-    await legacyLaunch.flush(origin: loopback, clientID: "client-b") { entry in
-        legacySent.append(entry.request.ref)
-        return .succeeded(.recorded, steps: [])
-    }
-    #expect(legacySent.isEmpty)
-    #expect(legacyLaunch.queued.entries.isEmpty)
-    #expect(legacyLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
     // Queued Later (with no `until`) and draft revision (`revise`) round-trip cleanly across cold start without
     // losing their payload fields.

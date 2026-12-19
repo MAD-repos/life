@@ -27,32 +27,6 @@
     },
     "takes": null
   },
-  "draft": {
-    "bubbles": ["See you at 8!"],
-    "by": "agent",
-    "cardVersion": "7c783bfa4ff43606",
-    "matter": "mat_000000000001",
-    "notSent": null,
-    "onMessage": null,
-    "options": [
-      {
-        "icon": "send",
-        "id": "send",
-        "label": "Send",
-        "outgoing": true,
-        "role": "send"
-      },
-      {
-        "id": "drop",
-        "label": "Don't send",
-        "outgoing": null
-      }
-    ],
-    "reaction": null,
-    "remainderOf": null,
-    "requestForOwner": "dec_000000000002",
-    "translations": null
-  },
   "drafts": [
     {
       "askAgainAt": null,
@@ -69,7 +43,6 @@
       },
       "edits": null,
       "isRevisable": true,
-      "isPayment": false,
       "isRecipientGuessed": false,
       "handEditedAt": null,
       "matter": "mat_000000000001",
@@ -85,7 +58,8 @@
         },
         {
           "id": "drop",
-          "label": "Don't send"
+          "label": "Don't send",
+          "plainNo": true
         }
       ],
       "question": "Send this?",

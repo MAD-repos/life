@@ -16,18 +16,14 @@ const PREFIXES = [
 ] as const;
 
 /** A card's answer refused for where the card stands, its words "Not done: …": the kind a client switches on, never the words. */
-type CardKind =
-  | "answered_already"
-  | "card_moved"
-  | "edited_since_notified"
-  | "no_longer_open";
+type CardKind = "answered_already" | "card_moved" | "no_longer_open";
 
 /**
  * What kind of no: `not_done` (an act refused), `not_asked` (a card not asked), `invalid_arguments` (input refused),
  * `not_sent` (nothing went), `may_have_gone` (handed over, unconfirmed), `not_deleted`, `may_have_happened`,
  * `may_not_be_deleted` (a send path's unsend or chat act, refused or unsure); a card's answer refused because the card
  * changed since he saw it (`card_moved`), is no longer open (`no_longer_open`) or was answered already
- * (`answered_already`); a notification's read of a card he edited by hand since it was pushed (`edited_since_notified`).
+ * (`answered_already`).
  */
 export type RefusalKind = (typeof PREFIXES)[number][1] | CardKind;
 type Prefix = (typeof PREFIXES)[number][0];
@@ -97,8 +93,6 @@ export const cardMoved = cardRefusedAs("card_moved");
 export const noLongerOpen = cardRefusedAs("no_longer_open");
 /** "Not done: <words>", `answered_already`: another answer landed first. */
 export const answeredAlready = cardRefusedAs("answered_already");
-/** "Not done: <words>", `edited_since_notified`: a notification that never drew his edit asked for the card he edited: it opens, never acts. */
-export const editedSinceNotified = cardRefusedAs("edited_since_notified");
 
 /** `e`'s refusal kind, when it is one. */
 export const refusalKindOf = (e: unknown) =>

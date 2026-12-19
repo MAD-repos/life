@@ -44,7 +44,7 @@ type RawSubmittedRequestEvent = Partial<
     string
   >
 > & {
-  draft?: { channel?: string; chat?: string; source?: string };
+  draft?: { channel?: string; chat?: string };
   schemaVersion?: number;
 };
 
@@ -56,7 +56,7 @@ function indexAskedCard(
 ) {
   const id = row.id as string;
   const d = row.draft;
-  const channel = d?.chat ? (d.channel ?? d.source ?? null) : null;
+  const channel = d?.chat ? (d.channel ?? null) : null;
   putCard.run(
     id,
     seq,

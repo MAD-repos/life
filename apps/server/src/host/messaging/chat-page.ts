@@ -37,7 +37,6 @@ import {
   chatOpenLinkOf,
   chatPictureOf,
   chatRowNameOf,
-  draftBubblesOf,
   marksInLifeOf,
   marksOf,
   personOfChat,
@@ -485,85 +484,6 @@ const mergedOf = (member: Member) => {
 const openOf = (member: Member | undefined) =>
   member?.entry ? chatOpenLinkOf(member.source, member.entry.summary) : null;
 
-// Chat renders words only. Keep the link and Later, but leave editing and
-// approval to the full card whenever the owner needs to inspect more.
-const isFullCardRequired = (card: Card): boolean =>
-  Boolean(
-    card.draft?.files?.length ||
-      card.multiSelect ||
-      card.options.some(
-        (o) => o.adds || o.runs || o.ends || o.looks || o.signsIn
-      )
-  );
-
-const draftTranslationsOf = ({ draft }: Card): string[] | undefined =>
-  draft?.translations ?? (draft?.translation ? [draft.translation] : undefined);
-
-/** The open card of the newest of `members` that has one, as a page shows it. */
-const pageDraftOf = async (
-  fold: ChatFoldNow,
-  members: Member[],
-  isPersonPage: boolean
-) => {
-  const card = members
-    .flatMap((x) => fold.cards.get(x.ref)?.at(-1) ?? [])
-    .at(0);
-  if (!card) {
-    return null;
-  }
-  const { cardVersion, closures } =
-    await readSubmittedRequestVersionAndClosures(card);
-  // A person's newest network can change during an edit. Only the full card pins the destination.
-  const isCardRequired = isPersonPage || isFullCardRequired(card);
-  const translations = isCardRequired ? undefined : draftTranslationsOf(card);
-  return {
-    bubbles: isCardRequired ? [] : draftBubblesOf(card),
-    by: "agent" as const,
-    cardVersion,
-    // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
-    matter: card.matter ?? null,
-    // Resolved @mentions on the first bubble, in order; omitted when the draft mentions nobody.
-    ...(card.draft?.mentions
-      ? { mentions: card.draft.mentions.map(({ name }) => ({ name })) }
-      : {}),
-    // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
-    notSent: card.stoppedWhy ?? null,
-    onMessage: card.draft?.onMessage ?? null,
-    // Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows).
-    options: isCardRequired
-      ? []
-      : card.options.map((option) => {
-          const { closesReply, ...o } = option;
-          const icon = answerIconOf(o);
-          const shown = icon === undefined ? o : { ...o, icon };
-          const role = optionRoleOf(
-            { group: "agent question", plan: card.plan },
-            { ...shown, closesReply }
-          );
-          const isAskerPlainNo =
-            closesReply !== true && !isPutOffRole(role) && isPlainNoOf(option);
-          const closes = closures?.get(o.id);
-          return {
-            ...(closes === undefined ? {} : { closes }),
-            ...(icon === undefined ? {} : { icon }),
-            id: o.id,
-            label: o.label,
-            outgoing: o.outgoing ?? null,
-            ...(isAskerPlainNo ? { plainNo: true } : {}),
-            ...(role === undefined ? {} : { role }),
-            ...(o.takes ? { takes: o.takes } : {}),
-            ...(o.takesOver === true ? { takesOver: true } : {}),
-          };
-        }),
-    // A reaction has no words to change.
-    reaction: card.draft?.reaction ?? null,
-    remainderOf: card.remainderOf ?? null,
-    requestForOwner: card.id,
-    // Its translation into his memory language, one per bubble; none when its words need none.
-    translations: translations ?? null,
-  };
-};
-
 /** A stored draft as a page shows it: its files by name, kind and size, in order (their bytes: `GET /files/<card>/<n>`), never their path on his Mac. */
 const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
   const { files, ...rest } = draft;
@@ -599,8 +519,7 @@ const wroteSinceOf = (card: Card, member: Member) => {
  * Every draft the page shows, whole (plan 2026-12-18-unified-draft, decision 10): each visible open card of its chats
  * (`readVisibleCards`; on a person page every network's), newest chat first, each chat's oldest first, nothing blanked:
  * the stored draft, every option with its marks, the `cardVersion` an answer names, his hand edit (`handEditedAt`, the
- * bubbles in his own words), and whether someone wrote since it was made (`wroteSince`). Beside `draft`, which a phone a
- * build behind still reads.
+ * bubbles in his own words), and whether someone wrote since it was made (`wroteSince`).
  */
 const pageDraftsOf = (fold: ChatFoldNow, members: Member[]) =>
   Promise.all(
@@ -889,7 +808,6 @@ export function chatPageReader(
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {
       chat: headerOf(fold, request, members),
-      draft: await pageDraftOf(fold, members, Boolean(request.person)),
       drafts: await pageDraftsOf(fold, members),
       ...ends,
       messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),

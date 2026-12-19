@@ -731,13 +731,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 @Test @MainActor func aPrefetchedPageShowsADraftWrittenSince() async throws {
     let life = FakeLife()
     let withDraft = try wireText("life/read_messaging_chat_page_draft.json")
-    let bare = try edited("read_messaging_chat_page_draft") { page in page["draft"] = NSNull() }
+    let bare = try edited("read_messaging_chat_page_draft") { page in page["drafts"] = [Any]() }
     life.paged = { _ in withDraft }
     let page = quietMessaging(life).page(.chat(ben))
     page.seed(try ChatPage.parsed(bare))
-    #expect(page.read.value?.draft == nil)
+    #expect(page.read.value?.drafts.isEmpty == true)
     await page.open()
-    #expect(page.read.value?.draft != nil)
+    #expect(page.read.value?.drafts.isEmpty == false)
 }
 
 /// An arrival joins the newest held page: a close keeps it, with no second page of one message.

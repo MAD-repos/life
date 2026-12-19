@@ -1,27 +1,37 @@
 {
-  "bubbles": ["On my way", "5 min"],
-  "by": "agent",
+  "askAgainAt": null,
+  "bubblesByOwner": [],
   "cardVersion": "51b0885bc71fe1e5",
+  "draft": {
+    "channel": "whatsapp",
+    "chat": "33600000001@s.whatsapp.net",
+    "to": "Ben",
+    "bubbles": ["On my way", "5 min"]
+  },
+  "edits": null,
+  "isRevisable": true,
+  "isRecipientGuessed": false,
+  "handEditedAt": null,
   "matter": null,
+  "multiSelect": false,
   "notSent": "Ben wrote since",
-  "onMessage": null,
   "options": [
     {
-      "icon": "send",
       "id": "send",
       "label": "Send",
       "outgoing": true,
+      "icon": "send",
       "role": "send"
     },
     {
       "id": "later",
       "label": "Later",
-      "outgoing": null,
       "role": "later"
     }
   ],
-  "reaction": null,
   "remainderOf": "dec_00000000000a",
   "requestForOwner": "dec_00000000000b",
-  "translations": null
+  "revision": null,
+  "typed": false,
+  "wroteSince": null
 }

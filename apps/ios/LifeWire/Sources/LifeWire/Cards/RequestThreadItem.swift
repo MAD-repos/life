@@ -353,10 +353,10 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
         public let request: AnswerRequest
         public let key: String
         public let origin: URL
-        public let clientID: String?
+        public let clientID: String
         public let at: Date
 
-        public init(request: AnswerRequest, key: String, origin: URL, clientID: String? = nil, at: Date) {
+        public init(request: AnswerRequest, key: String, origin: URL, clientID: String, at: Date) {
             (self.request, self.key, self.origin) = (request, key, origin)
             (self.clientID, self.at) = (clientID, at)
         }

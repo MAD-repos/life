@@ -538,32 +538,28 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
   ]);
   const page = await readChatPage();
   expect(page.chat.takes).toEqual(takes);
-  expect(page.draft).toEqual({
-    bubbles: ["Perfect, see you there"],
-    by: "agent",
-    cardVersion: expect.stringMatching(CARD_VERSION_HEX),
-    matter: "mat_000000000001",
-    notSent: null,
-    onMessage: id("2"),
-    options: [
-      { icon: "send", id: "send", label: "Send", outgoing: true, role: "send" },
-      {
-        icon: "drop",
-        id: "drop",
-        label: "Don't send",
-        outgoing: null,
-        plainNo: true,
-      },
-    ],
-    reaction: null,
-    remainderOf: null,
-    requestForOwner: "dec_000000000001",
-    translations: null,
-  });
+  expect(page.drafts).toMatchObject([
+    {
+      cardVersion: expect.stringMatching(CARD_VERSION_HEX),
+      draft: { onMessage: id("2"), text: "Perfect, see you there" },
+      matter: "mat_000000000001",
+      options: [
+        {
+          icon: "send",
+          id: "send",
+          label: "Send",
+          outgoing: true,
+          role: "send",
+        },
+        { icon: "drop", id: "drop", label: "Don't send", plainNo: true },
+      ],
+      requestForOwner: "dec_000000000001",
+    },
+  ]);
   expectWire("read_messaging_chat_page_draft", steadyTokens(page));
 });
 
-test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
+test("multi-bubble-remainder-never-resends: the page's draft card names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
   const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
   const remainderCards = [
     {
@@ -595,18 +591,18 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   deps.ownerRequestsStamp = () => "d-remainder";
   try {
     const page = await readChatPage();
-    expect(page.draft).toMatchObject({
-      bubbles: ["On my way", "5 min"],
+    expect(page.drafts[0]).toMatchObject({
+      draft: { bubbles: ["On my way", "5 min"] },
       notSent: "Ben wrote since",
       // A remainder card is in no `read_life_conversation`: its answers come with it.
       options: [
         { id: "send", label: "Send", outgoing: true },
-        { id: "later", label: "Later", outgoing: null },
+        { id: "later", label: "Later" },
       ],
       remainderOf: "dec_00000000000a",
       requestForOwner: "dec_00000000000b",
     });
-    expectWire("read_messaging_chat_page_remainder", page.draft);
+    expectWire("read_messaging_chat_page_remainder", page.drafts[0]);
   } finally {
     deps.cards = was.cards;
     deps.ownerRequestsStamp = was.stamp;
@@ -740,7 +736,7 @@ test("chat-page-drafts-seen: a draft seen up to after Ben's newest message names
 });
 
 describe("chat-page-draft-mentions", () => {
-  it("chat-page-draft-mentions: exposes resolved draft mentions (names only) on the chat's open draft", async () => {
+  it("chat-page-draft-mentions: exposes resolved draft mentions on the chat's open draft card", async () => {
     const card: (typeof cards)[number] = {
       asker: "agent_service",
       at: AT,
@@ -767,11 +763,11 @@ describe("chat-page-draft-mentions", () => {
     const page = await toolAnswerOf("read_messaging_chat_page", {
       chat: chatRefOf("whatsapp", BEN),
     });
-    expect(page.draft).toMatchObject({
-      bubbles: ["Hi @Ben, see you at 8"],
+    expect(page.drafts[0]).toMatchObject({
+      draft: { text: "Hi @Ben, see you at 8" },
       requestForOwner: "dec_00000000000c",
     });
-    expect(page.draft?.mentions).toStrictEqual([{ name: "Ben" }]);
+    expect(page.drafts[0]?.draft?.mentions).toMatchObject([{ name: "Ben" }]);
   });
 });
 

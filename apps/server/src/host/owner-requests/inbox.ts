@@ -8,7 +8,6 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { editedSinceNotified } from "../../core/refused";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import {
@@ -209,14 +208,11 @@ const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
  * `read_pending_owner_requests`: `limit` requests from his inbox, after the card `after` (else from the first), what blocks first, then most
  * pressing, with how many there are of each group and how many block, and the inbox's `version`: its order holds while
  * the version does. Answered ones leave, so reading again shows the next. With `pushId` (a push's), only that card, or
- * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it. A
- * notification that does not say it draws his edits (`acceptsEdited`) asking for a card he edited by hand is refused
- * (`edited_since_notified`): it may still show his old words, so it opens the card and never acts.
+ * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readPendingOwnerRequests(
   limit: number,
   o: {
-    acceptsEdited?: boolean;
     after?: string;
     his?: boolean;
     ifNot?: string;
@@ -249,7 +245,6 @@ export async function readPendingOwnerRequests(
   const page = o.pushId
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
-  refuseEditedSinceNotified(page, o);
   return {
     requestsForOwner: page.map(withRequestDeepLink),
     ...counts,
@@ -307,22 +302,3 @@ const withLaterUntilOf =
     const laterUntil = laterOf(c.ref);
     return laterUntil === undefined ? c : { ...c, laterUntil };
   };
-
-/** The refusal of a notification's read (`pushId`) that never drew his edit (no `acceptsEdited`) of the open card it found: its Send could approve words it never showed. */
-const EDITED_SINCE_NOTIFIED =
-  "This draft changed since its notification. Open it to answer.";
-
-function refuseEditedSinceNotified(
-  page: readonly { ref: string }[],
-  o: { acceptsEdited?: boolean; pushId?: string }
-) {
-  const [card] = page;
-  if (
-    o.pushId !== undefined &&
-    o.acceptsEdited !== true &&
-    card !== undefined &&
-    readAll().get(card.ref)?.handEditedAt !== undefined
-  ) {
-    throw editedSinceNotified(EDITED_SINCE_NOTIFIED);
-  }
-}

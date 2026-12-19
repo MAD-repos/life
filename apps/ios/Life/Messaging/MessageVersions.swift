@@ -35,20 +35,6 @@ struct MessageVersionsSheet: View {
         .task(id: life.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
     }
 
-    /// What went wrong, in his words: a Mac whose Life has no versions to give (an older Life: no such tool, or an
-    /// answer this app can't read) is not a failed read, and never sends him to update the phone.
-    static func words(of error: MCPError) -> (title: String, message: String) {
-        let why: String? =
-            switch error {
-            case .refused(let why), .failed(let why), .invalidArguments(let why): why
-            default: nil
-            }
-        if let why, why == MCPError.unreadable.reason || why.contains("not found") {
-            return ("Your computer can’t show past versions yet", "Update Life on your computer to see them")
-        }
-        return ("Couldn’t show past versions", error.reason)
-    }
-
     @ViewBuilder private var content: some View {
         switch answer {
         case .success(let versions):
@@ -66,9 +52,8 @@ struct MessageVersionsSheet: View {
                 .accessibilityElement(children: .combine)
             }
         case .failure(let error):
-            let (title, message) = Self.words(of: error)
             VStack(spacing: Metrics.Spacing.s) {
-                ChatListEmpty(title: title, message: message, mark: .alert)
+                ChatListEmpty(title: "Couldn’t show past versions", message: error.reason, mark: .alert)
                 // Out of reach the mark above says it; the read goes again when Life answers.
                 if !life.isOutOfReach {
                     Button(PhoneCopy.tryAgain) { Task { await read() } }

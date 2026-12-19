@@ -987,18 +987,19 @@ export const answerWithResult = (
 
 /**
  * His change to card `ref`'s draft (`revise`), checked against the `cardVersion` he saw in the change's own turn
- * (`askRevision`); none named (a phone a build behind) is asked as before.
+ * (`askRevision`); none named is refused, never asked to change words he may not have seen.
  */
 export const reviseDraftWithVersion = async (
   ref: string,
   words: string,
   cardVersion: string | undefined
 ) => {
+  if (!cardVersion) {
+    throw cardMoved(STALE_WORDS);
+  }
   const known = questionOf(ref);
   const closures =
-    cardVersion === undefined || known === undefined
-      ? undefined
-      : await readVersionClosures(known);
+    known === undefined ? undefined : await readVersionClosures(known);
   return askRevision(ref, words, clock(), { closures, named: cardVersion });
 };
 

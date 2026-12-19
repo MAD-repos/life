@@ -555,7 +555,7 @@ test("a draft card that asks him to pay says so on the page, as on its card", as
 });
 
 describe("draft approval on merged conversations", () => {
-  it("keeps the card link but no inline edit or send on the other network", async () => {
+  it("shows the card whole, with the one chat it names", async () => {
     im.add(IM, { at: at(2), id: imId(2), sender: IM });
     wa.add(WA, { at: at(1), id: waId(1), sender: "+33600000001" });
     const card: SubmittedRequestForOwner = {
@@ -588,13 +588,9 @@ describe("draft approval on merged conversations", () => {
     expect(merged.chat).toMatchObject({
       sendVia: [`chat:imessage|${IM}`, `chat:whatsapp|${WA}`],
     });
-    expect(merged.draft).toMatchObject({
-      requestForOwner: card.id,
-      bubbles: [],
-      options: [],
-    });
-    expect(
-      (await page({ chat: `chat:whatsapp|${WA}` })).draft?.bubbles
-    ).toStrictEqual(["Yes"]);
+    // The card names its one chat: a send goes there, whichever network the person page sends through next.
+    expect(merged.drafts).toMatchObject([
+      { draft: { channel: "whatsapp", chat: WA }, requestForOwner: card.id },
+    ]);
   });
 });
