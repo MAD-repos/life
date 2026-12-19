@@ -74,8 +74,9 @@ async function embedCandidates(
         .filter((pair): pair is readonly [string, number[]] => !!pair[1])
     );
     const missing = [...new Set(texts.filter((t) => !current.has(t)))];
+    // A query past its short timeout ranks by words; the passages embedded meanwhile are still kept.
     const [queries, added] = await Promise.all([
-      embedder.embed([query], "query"),
+      embedder.embed([query], "query").catch((): number[][] => []),
       embedAll(embedder, missing),
     ]);
     missing.forEach((text, i) => {
