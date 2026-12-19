@@ -6,7 +6,7 @@
   },
   "answer-first.v3.md": {
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/sonnet, fabricated inputs)",
     "receipt": "prompts/rechecks/answer-first.json"
   },
   "ask-access-page.v3.md": {
@@ -74,7 +74,7 @@
   "main-session-carried.v2.md": {
     "sha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c",
     "receipt": "prompts/rechecks/main-session-carried.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)"
   },
   "main-session-steer.v2.md": {
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
@@ -206,7 +206,7 @@
   "setup-interview.v3.md": {
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)"
   },
   "spending-stop-waiting.v2.md": {
     "sha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
