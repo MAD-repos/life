@@ -91,8 +91,8 @@ Kit builds and tests on the Mac:
   `TimelineStore`, `FactsBuilder` (timeline facts and heard-through), `SpeechFragment` (where a fragment ends), the
   `Uploader` and its raw
   `backUp`, and the `Driver` (the one run; its steps are listed in `Driver.swift`).
-- `Library`: `library.sqlite`: the server's feed as screens read it (`LibraryCache.swift`; a row that doesn't decode is
-  left out and reported), this phone's playback quiet ranges, the location history to send, each imported
+- `Library`: `library.sqlite`: the feed's conversations and quiet ranges, the only rows the phone reads
+  (`LibraryCache.swift`; its turns, chapters, people and edits are not kept), this phone's playback quiet ranges, the location history to send, each imported
   recording's audio file.
 - `ServerAPI`: `ServerClient`, one file per server domain, and `Outbox.swift`: the owner's edits (`OwnerIntent`) kept
   in `library.sqlite`, made into requests when replayed, and shown as waiting (`PendingEdits`); `DeviceToken`, the pairing
@@ -138,7 +138,7 @@ On the phone, each piece of state has one owner, and only that owner writes it:
 | `DerivedAudioWorker`          | `SyncStore`                       | `derived/`                                  | Playback files and their sidecars (speech labels)                                                                                                                                                         |
 | `TimelineScanner`             | `Uploader`                        | `timeline.sqlite`                           | Scanned pages, spans, the clock, the sidecar index, the timeline facts owed, the lowest page stored since the uploader looked; the old parts the backup of old jobs' audio reads                          |
 | `Uploader`                    | `SyncStore`                       | `upload.sqlite`                             | The cursor (the first page not with the server), heard-through sent, the raw backup's progress                                                                                                            |
-| `LibraryStore` (cache)        | feature stores                    | `library.sqlite`                            | The feed's rows under their keys, its cursor and single values, a search index over them                                                                                                                  |
+| `LibraryStore` (cache)        | feature stores                    | `library.sqlite`                            | The feed's conversations and quiet ranges under their keys, its cursor and single values                                                                                                                    |
 | `Outbox`                      | `SyncStore`, feature stores       | `library.sqlite`                            | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones                                                                                                                  |
 | `DeviceToken` (`ServerAPI`)   | `SyncStore`                       | defaults + Keychain                         | The pairing with the voice server: its address and Mac link, its bearer token                                                                                                                             |
 | `LifeToken` (`LifeTransport`) | `LifeStore`                       | app group defaults + Keychain               | The pairing with Life (not the voice server): its origin, client id and Mac link, its access and refresh tokens                                                                                           |

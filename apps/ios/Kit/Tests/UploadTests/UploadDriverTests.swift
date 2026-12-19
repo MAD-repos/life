@@ -36,7 +36,7 @@ import Timeline
     try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
     try await library.apply(feed: page(11, text: "hello there")) { _ in /* unused */ }
 
-    #expect(try await library.conversations(before: nil, limit: 10).count == 1, "a row sent again replaces itself")
+    #expect(try await library.listedConversationCount() == 1, "a row sent again replaces itself")
     #expect(try await library.feedCursor() == "11")
     #expect(try await library.feed().pulledAt != nil)
     let quiet = CaptureInstant(try Date.ISO8601FormatStyle().parse("2026-10-14T10:02:30Z"))

@@ -132,38 +132,6 @@ public protocol LifeAPI: Sendable {
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
 }
 
-extension LifeAPI {
-    public func clearChatFileCache() {}
-    /// Default for test doubles: falls back to the ordinary thread read.
-    public func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws
-        -> ThreadRead
-    {
-        switch try await readLifeConversation(before: nil, ifNot: nil) {
-        case .value(let read, _): return read
-        case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
-        }
-    }
-    public func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) async throws
-        -> SiteSignIn.MatchesAnswer
-    {
-        SiteSignIn.MatchesAnswer(matches: [])
-    }
-    public func signInWithOnePassword(_: SiteSignIn.OnePasswordSignIn, for _: PairingTarget) async throws
-        -> SiteSignIn.Answer
-    {
-        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
-    }
-    public func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
-        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
-    }
-    public func connectOnePassword(_: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status {
-        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
-    }
-    public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
-        VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
-    }
-}
-
 public struct MCPLifeAPI: LifeAPI {
     let client: MCPClient
 

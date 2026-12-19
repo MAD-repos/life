@@ -156,9 +156,9 @@ extension Importer {
             _ = try derived.decodeGaps(deviceID: device)
         }
 
-        // Fails closed on a newer schema; every cached conversation decodes.
+        // Fails closed on a newer schema.
         let library = try LibraryStore(directory: root.appending(path: "library", directoryHint: .isDirectory))
-        let conversations = try await library.conversations(before: nil, limit: .max).count
+        let conversations = try await library.listedConversationCount()
         return (pages, conversations)
     }
 }

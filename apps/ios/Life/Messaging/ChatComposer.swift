@@ -236,7 +236,7 @@ struct ChatComposer: View {
         return entry.failure
     }
 
-    /// One quiet control over the composer when no agent draft is open and the newest message is not the owner's:
+    /// One quiet control over the composer when no agent draft is open, whoever wrote last:
     /// taps send an ordinary Ask Life turn for this chat and show live ask progress while under way.
     @ViewBuilder private var draftReplyRow: some View {
         if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, let chat = draftReplyChat {

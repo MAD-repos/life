@@ -33,7 +33,7 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
     #expect(!emptied.isComplete)
 }
 
-@Test internal func draftReplyAskShowsOnlyWhenNoDraftAndNewestIsNotOwner() throws {
+@Test internal func draftReplyAskShowsWhenNoDraftWhoeverWroteLast() throws {
     let page: ChatPage = try JSONDecoder.wire.decode(
         ChatPage.self, from: Data(wireText("life/read_messaging_chat_page.json").utf8))
     let theirs: ChatMessage = try #require(page.messages.first { !$0.fromMe })
@@ -49,7 +49,7 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
             == theirs.chat)
     #expect(
         DraftReplyAsk.chatRef(target: kBenPage, newest: mine, hasLater: false, hasDraft: false, hasOutgoing: false)
-            == nil)
+            == kBen)
     #expect(
         DraftReplyAsk.chatRef(target: kBenPage, newest: nil, hasLater: false, hasDraft: false, hasOutgoing: false)
             == nil)

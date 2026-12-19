@@ -3,6 +3,7 @@ import Library
 @testable import ServerAPI
 import Synchronization
 import Testing
+import Timeline
 import Wire
 @testable import Upload
 
@@ -28,7 +29,6 @@ func expectWire(_ name: String, _ data: Data) throws {
 }
 
 private let client = ServerClient(server: { URL(string: "https://wire.test") }) { "t" }
-private let live = "00000000-0000-4000-8000-000000000001"
 private let job = "00000000-0000-4000-8000-000000000003"
 
 /// Collects what the library reports, so a row that doesn't decode fails the test.
@@ -37,9 +37,8 @@ private final class Reports: Sendable {
     func add(_ error: any Error) { errors.withLock { $0.append("\(error)") } }
 }
 
-/// Every row of the server's page goes through the cache's own reads, each field set: a type the phone decodes wrong
-/// fails here, never as an empty screen.
-@Test func everyRowOfTheFeedDecodesThroughTheCachesReads() async throws {
+/// The server's page goes through the cache's own reads: a field the phone reads wrong fails here.
+@Test func theFeedReadsThroughTheCachesReads() async throws {
     let reports = Reports()
     let library = try LibraryStore(
         directory: FileManager.default.temporaryDirectory.appending(path: "wire-\(UUID().uuidString)"),
@@ -51,15 +50,8 @@ private final class Reports: Sendable {
     #expect(!applied.more)
     #expect(withdrawn.withLock { $0 } == ["pendant-1 200"], "a withdrawn fragment's row")
 
-    let listed = try await library.conversations(before: nil, limit: 10)
-    #expect(listed.map(\.id) == [UUID(uuidString: live)!], "the retired one isn't listed")
-    let conversation = try #require(listed.first)
-    #expect(conversation.ownerTitle != nil && conversation.title != nil && conversation.tldr != nil)
-    #expect(conversation.place != nil && conversation.waiting?.since != nil)
-    // The server's one state, and the summary shown, which Generate names as seen.
-    #expect(conversation.state == .summarized && conversation.runId != nil)
-
-    #expect(try await library.quietRanges(in: conversation.range).count == 1)
+    #expect(try await library.listedConversationCount() == 1, "the retired one isn't listed")
+    #expect(try await library.quietRanges(in: CaptureInstant(.distantPast)..<CaptureInstant(.distantFuture)).count == 1)
     #expect(try await library.waiting() == [.macAway: 1])
 
     let feed = try await library.feed()

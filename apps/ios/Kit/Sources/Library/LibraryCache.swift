@@ -8,8 +8,8 @@ public enum LibraryCacheError: Error, Equatable {
     case malformedFeed
 }
 
-/// A cached row a read couldn't decode: it is left out of what the read returns, and reported
-/// (`LibraryStore.init(report:)`), so one bad row never empties a screen.
+/// A stored row a read couldn't decode (the outbox's): it is left out of what the read returns, and reported
+/// (`LibraryStore.init(report:)`), so one bad row never blocks the rest.
 public struct UndecodableRow: Error, CustomStringConvertible {
     public var kind: String
     public var key: String
@@ -24,27 +24,18 @@ public struct UndecodableRow: Error, CustomStringConvertible {
     }
 }
 
-/// The server's feed (`GET /changes`, contract "The feed") kept in `library.sqlite`: screens read the server's
-/// conversations, words, chapters and the rest from here, offline too. Each row is kept as the server sent it, under
-/// its key; a row the feed emits again replaces it, so applying a page twice changes nothing. A row the feed lists in
+/// The server's feed (`GET /changes`, contract "The feed") kept in `library.sqlite`: only the rows the phone reads,
+/// conversations (what waits, `waiting()`) and quiet ranges (what uploads leave out). The feed's turns, chapters,
+/// people and edits are not kept: nothing on the phone reads them. Each row is kept as the server sent it, under its
+/// key; a row the feed emits again replaces it, so applying a page twice changes nothing. A row the feed lists in
 /// `removed` goes. A page and its cursor are applied in one transaction.
-///
-/// A turn or chapter belongs to the conversation the feed says (`conversationId`): the server sends it again
-/// after every regroup that moves it, so nothing is placed by time here.
 extension LibraryStore {
-    /// The feed's arrays and the fields that key their rows. (`assignments` are the server's: turns carry their
-    /// speaker.)
-    static let feedKeys: [String: [String]] = [
-        "conversations": ["id"], "turns": ["jobId", "turnIndex"], "chapters": ["id"],
-        "people": ["id"], "quietRanges": ["id"], "edits": ["id"],
-    ]
+    /// The feed's arrays the phone keeps and the fields that key their rows.
+    static let feedKeys: [String: [String]] = ["conversations": ["id"], "quietRanges": ["id"]]
 
-    /// `removed[].kind` (the server's change kind) to the array its rows came in. A ref is the row's key (a turn's
-    /// `jobId:turnIndex`). A removed job is the uploader's (`apply`'s `withdrawn`), not the cache's.
-    static let removedKinds = [
-        "turn": "turns", "chapter": "chapters", "person": "people",
-        "edit": "edits", "conversation": "conversations", "quietRange": "quietRanges",
-    ]
+    /// `removed[].kind` (the server's change kind) to the array its rows came in; a ref is the row's key. A removed
+    /// job is the uploader's (`apply`'s `withdrawn`), not the cache's.
+    static let removedKinds = ["conversation": "conversations", "quietRange": "quietRanges"]
 
     /// Applies one feed page and returns its cursor and whether another page waits. The single values (`mac`,
     /// `switches`, `vocabulary`) are kept only from the last page of a pull (`more` false), with when
@@ -96,7 +87,7 @@ extension LibraryStore {
             guard let kind = (row["kind"] as? String).flatMap({ Self.removedKinds[$0] }),
                 let ref = row["ref"] as? String
             else { return nil }
-            return (kind, kind == "turns" ? ref.replacing(":", with: "|") : ref)
+            return (kind, ref)
         }
         var singles: Data?
         if !more {
@@ -163,14 +154,12 @@ extension LibraryStore {
 
     // MARK: Reads
 
-    /// Live conversations the library lists (`listed`), newest first, starting
-    /// strictly before `before`.
-    public func conversations(before: CaptureInstant?, limit: Int) throws -> [CachedConversation] {
-        try cached(
-            """
-            SELECT kind, key, json FROM feed_rows WHERE kind = 'conversations' AND start_ms < ?1 AND \(Self.listed())
-            ORDER BY start_ms DESC LIMIT ?2
-            """, [.int(before?.millis ?? .max), .int(Int64(limit))])
+    /// How many live conversations the library lists (`listed`): what a restore reports.
+    public func listedConversationCount() throws -> Int {
+        Int(
+            try db.query("SELECT COUNT(*) FROM feed_rows WHERE kind = 'conversations' AND \(Self.listed())") {
+                $0.int(0)
+            }.first ?? 0)
     }
 
     /// Live conversations waiting for something, by the feed's reason (`waiting.reason`).
@@ -193,18 +182,5 @@ extension LibraryStore {
         json_extract(CAST(\(json) AS TEXT), '$.retired') IS NULL
         AND json_extract(CAST(\(json) AS TEXT), '$.kind') NOT IN ('silent', 'dictation')
         """
-    }
-
-    /// Rows decoded as `T`, from a query selecting `kind, key, json`. A row that doesn't decode is left out and
-    /// reported.
-    private func cached<T: Decodable>(_ sql: String, _ values: [SQLValue] = []) throws -> [T] {
-        try db.query(sql, values) { row -> T? in
-            do {
-                return try JSONDecoder.wire.decode(T.self, from: row.blob(2))
-            } catch {
-                report(UndecodableRow(kind: row.text(0), key: row.text(1), error: error))
-                return nil
-            }
-        }.compactMap(\.self)
     }
 }

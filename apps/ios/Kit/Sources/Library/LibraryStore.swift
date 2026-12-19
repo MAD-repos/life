@@ -8,7 +8,7 @@ public enum LibraryStoreError: Error, Equatable {
     case unknownSchemaVersion(Int)
 }
 
-/// `library.sqlite`: the server's feed as the screens read it (`LibraryCache.swift`), the owner's edits waiting for
+/// `library.sqlite`: the rows of the server's feed the phone reads (`LibraryCache.swift`), the owner's edits waiting for
 /// the server (the outbox, `ServerAPI/Outbox.swift`), and what only this phone knows: its location history until the server has it, the
 /// stretches it played a recording out loud (left out of uploads), and where each recording imported from the old app
 /// has its audio.
@@ -305,5 +305,7 @@ public actor LibraryStore {
         DROP TABLE feed_text;
         DROP INDEX feed_rows_conversation;
         """,
+        // The feed's words nothing on the phone reads go (Dec 19): turns, chapters, people and edits.
+        "DELETE FROM feed_rows WHERE kind NOT IN ('conversations', 'quietRanges');",
     ]
 }
