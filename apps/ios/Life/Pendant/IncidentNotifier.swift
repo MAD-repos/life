@@ -74,9 +74,18 @@ final class IncidentNotifier: NSObject {
     private static let calendarCategory = UNNotificationCategory(
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
 
-    /// A spoken/pressed Life thread exchange: tap opens and reveals that exact exchange.
+    var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
+
+    private static let threadReply = UNTextInputNotificationAction(
+        identifier: ThreadNotification.reply, title: "Reply", options: [.authenticationRequired, .foreground],
+        textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
+    private static let threadStop = UNNotificationAction(
+        identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
+    private static let endedThreadCategory = UNNotificationCategory(
+        identifier: ThreadNotification.endedCategory, actions: [threadReply], intentIdentifiers: [],
+        options: [.hiddenPreviewsShowTitle])
     private static let threadCategory = UNNotificationCategory(
-        identifier: ThreadNotification.category, actions: [], intentIdentifiers: [],
+        identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
 
     init(defaults: UserDefaults = .standard) {
@@ -98,7 +107,7 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.calendarCategory,
-            Self.threadCategory,
+            Self.threadCategory, Self.endedThreadCategory,
         ])
     }
 
@@ -279,6 +288,19 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
+        case ThreadNotification.reply, ThreadNotification.stop:
+            let awake = Awake()
+            awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
+            defer { awake.end() }
+            let action: ThreadNotification.Action =
+                response.actionIdentifier == ThreadNotification.stop
+                ? .stop : .reply((response as? UNTextInputNotificationResponse)?.userText ?? "")
+            guard let route = NotificationRoute(userInfo: userInfo), await actOnThread?(action, route) == true else {
+                let title = action == .stop ? "Couldn’t confirm Stop" : "Reply wasn’t sent"
+                await replace(
+                    request, userInfo: userInfo, with: (title, "Open Life to check this request."), subtitle: "")
+                return
+            }
         default: await answer(response, userInfo: userInfo)
         }
     }

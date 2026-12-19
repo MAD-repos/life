@@ -69,6 +69,9 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 - [ ] Wake mark · I05. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
 - [ ] Urgent transcription · I06. The clip goes to MAI and its speaker check jumps the voice server's queue.
+  Take clean samples for the wake first on the next free slot. Recheck on later clean evidence from the
+  same speaker. Keep thresholds unchanged. Compare the share named within 10 s and 40 s of transcription
+  against [R05a](2026-12-19-hey-life-reliable.md), with bystander negative controls.
   Measure registration time and time to a confirmed speaker on a locked phone, and count his own asks wrongly
   refused. MAI unreachable: the clip is transcribed on the Mac, never sent anywhere else.
 - [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false

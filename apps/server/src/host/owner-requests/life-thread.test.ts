@@ -16,6 +16,7 @@ import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
@@ -92,6 +93,22 @@ const entry = (words: string, refs: string[]) =>
   );
 
 describe("recovering a disconnected ask", () => {
+  it("only the paired phone reading the exact push gets its spoken answer key", async () => {
+    const key = "entry_0123456789ab";
+    entry("Check the plants", []);
+    db.run("update thread_entry set ask_key = ?", [key]);
+    const pushId = pushIdOf("thread:1");
+    expect(
+      JSON.stringify(await readLifeConversation({ isHisPhone: true }))
+    ).not.toContain(key);
+    expect(
+      JSON.stringify(await readLifeConversation({ pushId }))
+    ).not.toContain(key);
+    expect(
+      JSON.stringify(await readLifeConversation({ pushId, isHisPhone: true }))
+    ).toContain(key);
+  });
+
   it("only the phone receives the ask UUID to reconcile its pending row", async () => {
     const askKey = crypto.randomUUID();
     entry("Hello", []);

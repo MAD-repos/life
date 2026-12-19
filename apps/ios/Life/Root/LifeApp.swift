@@ -157,6 +157,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return ended.notificationOutcome(for: ownerRequest, request: request)
         }
+        capture.notifier.actOnThread = { [weak self] action, route in
+            guard let self else { return false }
+            return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
+        }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
                 return false

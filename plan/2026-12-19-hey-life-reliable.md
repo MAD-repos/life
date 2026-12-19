@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/hey-life-health
+Branch: t3/hey-life-actions
 Thread: T3 Runtime Integration for Life
-PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720), [R04](https://github.com/eric-edouard/life/pull/3721)
+PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720), [R04](https://github.com/eric-edouard/life/pull/3721), [R05](https://github.com/eric-edouard/life/pull/3722)
 
 Step 0 of three. [Instant Hey Life](2026-12-19-instant-hey-life.md) and
 [realtime voice](2026-12-19-realtime-voice.md) build on it.
@@ -67,7 +67,15 @@ The chain test comes first and must fail on main for each bug below before its f
 - [x] Live health · R05. Each ask is reconciled by its id against a deadline: wake seen, entry opened, receipt
   accepted by Apple, outcome accepted, and shown on the phone where the phone can say so. An ask past its deadline
   at any stage raises Life's existing alert. Accepted is never read as shown. Ids and times only, no words. The phone has no display acknowledgement today.
-- [ ] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
+- [x] Voice attribution · R05a. Counted every wake pattern match on private SQLite backups on 19 Dec.
+  Of 182,242 turns, 47 matched. 42 were attributed to the owner, one to nobody and four to others.
+  This measures attribution, not ground truth. First naming time is not retained for 21 of the 46 named
+  turns with repeated job assignments. For the other 25, median turn end to name was 97.7 s, transcript to
+  name 7.8 s. In the last 30 days, 15 of 17 matched the owner, one was unnamed and one matched someone
+  else. For the 14 owner matches with a single assignment, median end to transcript was 118.2 s, end to
+  name 123.9 s. From transcript arrival, 8 of 14 were named within 10 s and 12 within 40 s.
+  [Instant I06](2026-12-19-instant-hey-life.md) owns the priority experiment. Thresholds stay unchanged.
+- [x] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
   exchange. Stop is the existing stop on the answer key.
 - [ ] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
   watcher's wait on still-open speech (`host/watcher/hearing-queue.ts`) against "Hearing a conversation".
@@ -95,4 +103,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Add Reply and Stop to the thread notification in R06.
+Align the product and research docs with the shipped code in R07.

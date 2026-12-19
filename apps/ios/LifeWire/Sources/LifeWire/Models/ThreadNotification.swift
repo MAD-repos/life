@@ -5,6 +5,14 @@ import Foundation
 public struct ThreadNotification: Sendable, Equatable {
     /// The APNs category every thread push carries (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.thread"
+    public static let endedCategory = "life.thread.ended"
+    public static let reply = "life.thread.reply"
+    public static let stop = "life.thread.stop"
+    public enum Action: Sendable, Equatable {
+        case reply(String)
+        case stop
+    }
+
     /// Where the service extension stores the matched `thread_entry.id` for immediate reveal on tap.
     public static let entryIdKey: String = "threadEntryId"
     private static let previewLimit: Int = 180

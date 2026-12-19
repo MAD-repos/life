@@ -90,6 +90,7 @@ import { withRequestChatFiles } from "./owner-request-chat-files";
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;
+const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
 const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 
 /** A thread item's state, the only place that names one. The phone alone adds `queued` (answered while offline). */
@@ -152,13 +153,17 @@ function enrichHanded(
 function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
-  isHisPhone: boolean | undefined
+  isHisPhone: boolean | undefined,
+  matchedEntryId?: number
 ) {
   return {
     answer: e.answer,
     answeredAt: e.answered_at,
     askKey:
-      isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
+      isHisPhone === true &&
+      e.askKey !== null &&
+      (ASK_UUID.test(e.askKey) ||
+        (matchedEntryId === e.id && SPOKEN_KEY.test(e.askKey)))
         ? e.askKey
         : undefined,
     at: e.asked_at,
@@ -416,7 +421,9 @@ export async function readLifeConversation(
     const found = matched.state === "ok" ? matched.value : null;
     const entryItems = (found?.entries ?? [])
       .filter((e) => !isGoneOf(gone, e))
-      .map((e) => wireThreadEntryOf(e, looks, o.isHisPhone));
+      .map((e) =>
+        wireThreadEntryOf(e, looks, o.isHisPhone, found?.matchedEntryId)
+      );
     const version = answerVersionOf(
       JSON.stringify({
         items: entryItems,
