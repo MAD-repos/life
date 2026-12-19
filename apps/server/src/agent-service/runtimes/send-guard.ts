@@ -95,7 +95,7 @@ const CARD =
 /** A call's text: a shell call's command, nothing of a file tool's, else its whole input. */
 const textOf = (c: GuardedCall) => {
   const input = c.tool_input as { command?: unknown } | undefined;
-  if (FILE_TOOLS.has(c.tool_name)) {
+  if (FILE_TOOLS.includes(c.tool_name)) {
     return "";
   }
   return c.tool_name === "Bash" && typeof input?.command === "string"
