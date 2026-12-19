@@ -15,7 +15,7 @@ import {
   t3BridgeSecret,
 } from "./t3-tool-claims";
 
-test("Pi claims its route once, separately from the tool bridge, only on its own turn", () => {
+test("Pi claims its route once, separately from the tool bridge, only on its own turn", async () => {
   const turn = piTurnOf("rules");
   expect(turn.grant.provider.models[0]?.compat.openRouterRouting).toMatchObject(
     { allow_fallbacks: false, zdr: true, data_collection: "deny" }
@@ -25,7 +25,9 @@ test("Pi claims its route once, separately from the tool bridge, only on its own
   expect(claimPiTurn("other", t3BridgeSecret())).toBeUndefined();
   expect(claimPiTurn("thread", t3BridgeSecret())).toBe(turn.grant);
   expect(claimPiTurn("thread", t3BridgeSecret())).toBeUndefined();
-  expect(claimT3Tools("thread", "mcp", t3BridgeSecret())?.key).toBe("key");
+  expect((await claimT3Tools("thread", "mcp", t3BridgeSecret()))?.key).toBe(
+    "key"
+  );
   disarmT3Tools("thread");
 });
 
@@ -74,8 +76,12 @@ test("Pi registers the guarded provider last, guards shell and MCP calls, and fa
               message: { role: "user" },
               systemPromptOptions: { sections: {} },
             });
-          if (name === "tool_call") call = invoke;
-          if (name === "tool_result") after = invoke;
+          if (name === "tool_call") {
+            call = invoke;
+          }
+          if (name === "tool_result") {
+            after = invoke;
+          }
         },
         registerMcpServer: (name) => {
           order.push(name);

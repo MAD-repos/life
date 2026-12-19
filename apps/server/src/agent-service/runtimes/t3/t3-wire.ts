@@ -200,9 +200,21 @@ export const T3Projection = z.object({
   providerThreads: z.array(z.unknown()).default([]),
   providerTurns: z.array(z.unknown()).default([]),
   runs: z.array(z.unknown()).default([]),
-  /** The thread itself, as far as Life reads it: `deletedAt` once T3 deleted it (`thread.delete`; its row stays as a tombstone). */
+  /**
+   * The thread itself, as far as Life reads it: `deletedAt` once T3 deleted it (`thread.delete`; its row stays as a
+   * tombstone); `lineage`, the thread it was made from and how (`OrchestrationV2AppThreadLineage`: a `delegate_task`
+   * child is its parent's `subagent`).
+   */
   thread: z
-    .object({ deletedAt: z.string().nullable().optional() })
+    .object({
+      deletedAt: z.string().nullable().optional(),
+      lineage: z
+        .object({
+          parentThreadId: z.string().nullable(),
+          relationshipToParent: z.string().nullable(),
+        })
+        .optional(),
+    })
     .nullable()
     .optional(),
   turnItems: z.array(z.unknown()).default([]),

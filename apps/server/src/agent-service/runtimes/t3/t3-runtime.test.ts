@@ -303,7 +303,9 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     runtimeMode: "full-access",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run("id_1", "id_2", "running");
   f.item("id_1", {
     id: "i1",
@@ -348,7 +350,7 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     { kind: "words", text: "Jean Dupont." },
   ]);
   // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
-  expect(claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
   await rt.stop("id_1");
   expect(dispatched(f, "provider-session.detach")).toEqual([
     expect.objectContaining({
@@ -547,7 +549,9 @@ test("a follow-up on the kept session dispatches into its thread, after the last
     text: "two",
     threadId: "id_1",
   });
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())?.key).toBe("trn_test_b");
+  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_b"
+  );
   // The first run's late update is not the second's end.
   f.run("id_1", "id_2", "completed");
   let isEnded = false;
@@ -569,7 +573,7 @@ test("a key no turn granted arms nothing: its bridge claims no turn", async () =
     "hi",
     () => undefined
   );
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {
@@ -1016,7 +1020,9 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet).toMatchObject([
     { subject: "agt_test", text: "Test rules.", threadId: r.ref },
   ]);
-  expect(claimT3Tools(r.ref, "mcp", t3BridgeSecret())?.key).toBe("trn_test_a");
+  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
@@ -1229,7 +1235,7 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
   expect(
     f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
   ).toBe(false);
-  expect(claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test("instructionsOf puts the rules first, then what holds on every request; nothing blank", () => {

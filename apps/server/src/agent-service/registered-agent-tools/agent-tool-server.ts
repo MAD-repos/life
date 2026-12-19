@@ -170,7 +170,7 @@ async function t3ClaimFetch(req: Request) {
   const c =
     body === undefined
       ? undefined
-      : claimT3Tools(body.thread, body.door, body.secret);
+      : await claimT3Tools(body.thread, body.door, body.secret);
   log("agent-service.runtime", {
     agent: c?.agentId,
     door: body?.door.slice(0, 10),
