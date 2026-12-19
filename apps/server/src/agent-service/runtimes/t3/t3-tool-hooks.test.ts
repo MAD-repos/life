@@ -1300,7 +1300,9 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       expect(
         Object.keys(scenarios).filter(
           (s) =>
-            !allowed.includes(s) && !resultsOf(s).includes("(a read-only turn)")
+            !(
+              allowed.includes(s) || resultsOf(s).includes("(a read-only turn)")
+            )
         )
       ).toEqual([]);
       // Claude Code's schema lookup runs, and the Life call after it.

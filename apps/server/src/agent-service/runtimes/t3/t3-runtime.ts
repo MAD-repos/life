@@ -58,14 +58,14 @@ import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps {
+  /** Forgets every child's root session: no task is followed before T3 starts. */
+  clearRootSessions: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
   /**
    * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
    * reply is lost still leaves the turn naming its thread. False when it has none open.
    */
   holdTurnSession: (agentId: string, threadId: string) => boolean;
-  /** Forgets every child's root session: no task is followed before T3 starts. */
-  clearRootSessions: () => void;
   /** Counts thread `child`'s acts under root session `root` while its task is followed; none: no longer. */
   linkRootSession: (child: string, root: string | undefined) => void;
   newId: () => string;
