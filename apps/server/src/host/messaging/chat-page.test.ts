@@ -521,6 +521,39 @@ describe("chat-page-guessed-recipient", () => {
   });
 });
 
+// Regression (ios-screens audit #7): the chat page's copy of a card said nothing of a debt, the card page did.
+test("a draft card that asks him to pay says so on the page, as on its card", async (): Promise<void> => {
+  wa.add(WA, { at: at(1), id: waId(1), sender: "+33600000001" });
+  const card: SubmittedRequestForOwner = {
+    id: "dec_000000000012",
+    asker: "agent_service",
+    at: at(1),
+    kind: "asked",
+    context: "Rent",
+    deadline: new Date(NOW + DAY).toISOString(),
+    links: [],
+    needs: [{ currency: "EUR", kind: "amount", value: 120 }],
+    onSilence: "wait",
+    draft: { channel: "whatsapp", chat: WA, text: "Paid", to: "Ben" },
+    options: [{ id: "send", label: "Send", outgoing: true }],
+    question: "Send this?",
+    title: "Rent",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    state: "open",
+  };
+  const drafts = async (c: SubmittedRequestForOwner) =>
+    (
+      await chatPageReader(
+        chatFoldReader({ ...deps, cards: () => [c] }),
+        callSources
+      )({ chat: `chat:whatsapp|${WA}` })
+    ).drafts;
+  expect(await drafts(card)).toMatchObject([{ isPayment: true }]);
+  expect(await drafts({ ...card, needs: undefined })).toMatchObject([
+    { isPayment: false },
+  ]);
+});
+
 describe("draft approval on merged conversations", () => {
   it("keeps the card link but no inline edit or send on the other network", async () => {
     im.add(IM, { at: at(2), id: imId(2), sender: IM });

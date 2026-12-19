@@ -4,7 +4,7 @@ export const CONNECTOR_TOOL_SIGNATURES =
   `act_in_chat(act,chat,confirmed,key,message,typing)
 adapt_message_to_chat_language(chat,into,text)
 answer_request_for_owner(cardVersion,edit,name,note,options,person,rate,ref,revise,undo,until)
-apply_owner_instruction(about,alert,alsoReplaces,effect,replaces,restore,said,scope,text,until,via)
+apply_owner_instruction(about,alert,alsoReplaces,effect,home,replaces,restore,said,scope,text,times,until,via)
 ask_life(catalog,continues,files,matter,phoneChanges,react,screen,siri,stop,tap,words,wroteAt)
 change_design(change,said)
 change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)

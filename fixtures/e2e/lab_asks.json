@@ -365,7 +365,7 @@
         "pushId": "push-dec_000000000013",
         "question": "Start an agent on this?",
         "ref": "dec_000000000013",
-        "title": "Life found a new matter: Deposit back from Kit",
+        "title": "Deposit back from Kit",
         "goal": "Kit says your 800 € deposit comes back after the inspection. I follow it up until the money is back.",
         "openingPart": "questions",
         "cardVersion": "0000000000000000"

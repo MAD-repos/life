@@ -16,7 +16,7 @@ import { appendMatterEvent } from "../matters/matter-writer";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerRequestForOwner, liftLaterOf } from "./answer-owner-request";
 import { laterUntilOf } from "./defer-owner-request";
-import { laterOf, laterTimeOf } from "./later-time";
+import { laterOf } from "./later-time";
 import type { InboxRequestForOwner } from "./owner-request-model";
 
 // His Not now on a matter's card (plan step 3): defer when it carries no time of its own, snooze when it does.
@@ -302,16 +302,19 @@ test("Life's time for Later: persisted askAgainAt wins, never after a known futu
   );
   expect(Date.parse(nearReturn)).toBeGreaterThan(now.getTime());
   expect(Date.parse(nearReturn)).toBeLessThan(Date.parse(nearDeadline));
-  expect(laterTimeOf("this evening")).toBe("18:00");
-  expect(laterTimeOf("at 7pm")).toBe("19:00");
-  expect(laterTimeOf("after 21:30")).toBe("21:30");
-  expect(laterTimeOf("whenever")).toBe(undefined);
+  // Regression (owner-requests audit #8): the time and home are the line's structured fields, whatever language its
+  // words are in; a time already past today is tomorrow's.
   const evening = Date.parse(
-    laterOf({ deadline: null, matter: null }, now, "this evening")
+    laterOf({ deadline: null, matter: null }, now, { times: ["18:00"] })
   );
   expect(evening).toBeGreaterThan(now.getTime());
   expect(evening - now.getTime()).toBeLessThan(DAY);
-  expect(laterOf({ deadline: null, matter: null }, now, "when I'm home")).toBe(
+  const early = Date.parse(
+    laterOf({ deadline: null, matter: null }, now, { times: ["00:30"] })
+  );
+  expect(early - now.getTime()).toBeLessThan(DAY);
+  expect(early).toBeGreaterThan(evening);
+  expect(laterOf({ deadline: null, matter: null }, now, { home: true })).toBe(
     "2026-11-21T10:00:00.000Z"
   );
 });

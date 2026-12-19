@@ -207,7 +207,6 @@ private actor Gateway {
             NetworkSignIn.Phase.failed("That code is wrong.")
         ),
         (.refused("That code is wrong."), .failed("That code is wrong.")),
-        (.refused("Not done: Telegram doesn't need signing in now."), .done),
         (.unreachable, .failed("Life isn't answering on this Mac right now.")),
     ])
     func aRefusalEndsInItsOwnWords(error: NetworkSignInError, ends: NetworkSignIn.Phase) async {

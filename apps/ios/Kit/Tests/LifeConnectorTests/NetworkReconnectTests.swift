@@ -93,12 +93,13 @@ internal struct NetworkReconnectTests {
         #expect(requests[3].type == "display_and_wait")
     }
 
-    @Test @MainActor internal func treatsAlreadySignedInRefusalAsDone() async {
+    /// An already signed-in network is Life's `done` answer, never a refusal's words (ios-state audit #3).
+    @Test @MainActor internal func alreadySignedInIsLifesDoneAnswer() async {
         let doneCalls: Mutex<Int> = .init(0)
         let store: NetworkReconnectStore = .init(
             network: "whatsapp",
             onDone: { doneCalls.withLock { $0 += 1 } },
-            call: { _ in throw MCPError.refused(#"Not done: WhatsApp doesn't need signing in now."#) }
+            call: { _ in .done(network: "whatsapp") }
         )
         await store.run(.start("whatsapp"))
         #expect(store.phase == .done)

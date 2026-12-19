@@ -20,9 +20,9 @@ test("Later's next morning uses the new owner zone before the historical day cut
       { from: "2026-11-03T17:00:00.000Z", tz: "Asia/Bangkok" },
     ]);
     expect(localDate(now.toISOString())).toBe("2026-11-02");
-    expect(laterOf({ deadline: null, matter: null }, now, "morning")).toBe(
-      "2026-11-03T02:00:00.000Z"
-    );
+    expect(
+      laterOf({ deadline: null, matter: null }, now, { times: ["09:00"] })
+    ).toBe("2026-11-03T02:00:00.000Z");
   } finally {
     writeWhole(ZONES, saved);
   }
@@ -66,14 +66,20 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
 
 test("his Later on a matter holds over a later one on everything (a broader line never lifts a narrower one)", () => {
   const now = new Date("2026-11-02T08:00:00.000Z");
-  const later = (scope: string, text: string) =>
-    appendOwnerInstruction({ effect: "later", said: "made up", scope, text });
+  const later = (scope: string, time: string) =>
+    appendOwnerInstruction({
+      effect: "later",
+      said: "made up",
+      scope,
+      text: `at ${time}`,
+      times: [time],
+    });
   try {
-    later("matter:m1", "tonight");
-    later("all", "morning");
+    later("matter:m1", "20:00");
+    later("all", "09:00");
     const c = { deadline: null, matter: { id: "m1" } } as never;
-    expect(laterOf(c, now)).toBe(laterOf(c, now, "tonight"));
-    expect(laterOf(c, now)).not.toBe(laterOf(c, now, "morning"));
+    expect(laterOf(c, now)).toBe(laterOf(c, now, { times: ["20:00"] }));
+    expect(laterOf(c, now)).not.toBe(laterOf(c, now, { times: ["09:00"] }));
   } finally {
     rmSync(INSTRUCTIONS, { force: true });
   }
@@ -82,18 +88,24 @@ test("his Later on a matter holds over a later one on everything (a broader line
 // Case later-misses-gate-instructions.
 test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
   const now = new Date("2026-11-02T08:00:00.000Z");
-  const later = (scope: string, text: string) =>
-    appendOwnerInstruction({ effect: "later", said: "made up", scope, text });
+  const later = (scope: string, time: string) =>
+    appendOwnerInstruction({
+      effect: "later",
+      said: "made up",
+      scope,
+      text: `at ${time}`,
+      times: [time],
+    });
   try {
-    later("project:p1", "tonight");
-    later("person:ana-example", "this afternoon");
+    later("project:p1", "20:00");
+    later("person:ana-example", "14:00");
     const on = { deadline: null, matter: null };
     expect(laterOf({ ...on, project: "p1" }, now)).toBe(
-      laterOf(on, now, "tonight")
+      laterOf(on, now, { times: ["20:00"] })
     );
     expect(
       laterOf({ ...on, draft: { to: "person:ana-example" } as never }, now)
-    ).toBe(laterOf(on, now, "this afternoon"));
+    ).toBe(laterOf(on, now, { times: ["14:00"] }));
     expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
   } finally {
     rmSync(INSTRUCTIONS, { force: true });

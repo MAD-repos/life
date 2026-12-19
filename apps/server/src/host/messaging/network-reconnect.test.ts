@@ -470,12 +470,12 @@ describe("phone bridge reconnect: line remembered form", () => {
 });
 
 describe("phone bridge reconnect refusals: gates", () => {
-  test("connected bridge, cookie networks, missing bridge, and pending app keys are refused", async (): Promise<void> => {
+  test("a connected bridge is done with no login started; cookie networks, missing bridge, and pending app keys are refused", async (): Promise<void> => {
     await withFakeBridge(async ({ setState }): Promise<void> => {
       setState("CONNECTED");
-      await expect(
-        reconnectMessagingNetwork({ network: "whatsapp" }, PHONE)
-      ).rejects.toThrow("Not done: WhatsApp doesn't need signing in now.");
+      expect(
+        await reconnectMessagingNetwork({ network: "whatsapp" }, PHONE)
+      ).toEqual({ network: "whatsapp", status: "done" });
       setState("LOGGED_OUT");
 
       await expect(

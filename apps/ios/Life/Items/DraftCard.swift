@@ -393,10 +393,10 @@ extension DraftCard {
             }
         }
         var isDebt: Bool {
-            if case .request(let card) = self {
-                return card.needs?.contains { [.amount, .account].contains($0.kind) } == true
+            switch self {
+            case .request(let card): card.isPayment
+            case .page(let draft, _, _, _): draft.isPayment
             }
-            return false
         }
         var laterUntil: Date? {
             switch self {

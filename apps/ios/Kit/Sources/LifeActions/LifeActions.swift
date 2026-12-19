@@ -111,10 +111,9 @@ public struct LifeActions: Sendable {
         return failure
     }
 
-    /// Life's `not sent:` reason (`host/answer-result.ts`) as the card says it: its detail, else that nothing went.
+    /// Life's `not_sent` reason (`host/answer-result.ts`, its detail alone) as the card says it, else that nothing went.
     static func notSentLine(_ reason: String?) -> String {
-        let detail = (reason ?? "").replacing(/^\s*not sent\s*:?\.?/.ignoresCase(), with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = (reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return detail.isEmpty ? "It did not go. Nothing was sent." : "Not sent: \(detail)"
     }
 

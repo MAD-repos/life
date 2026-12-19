@@ -15,7 +15,7 @@ struct AskLook {
         return [.samePerson, .contactsCard, .atOrganization, .ending, .newMatter].contains(requestForOwner.group)
     }
 
-    /// The row's title: the question a card of Life's puts, as a person's own sentence.
+    /// The row's title: the question a card of Life's puts, as a person's own sentence; else Life's title as written.
     func title(fallback: String) -> String {
         switch requestForOwner.group {
         case .voice:
@@ -27,24 +27,6 @@ struct AskLook {
         case .guessedPerson: return requestForOwner.question.isEmpty ? fallback : requestForOwner.question
         case .contactsCard, .atOrganization:
             return requestForOwner.question.isEmpty ? fallback : requestForOwner.question
-        case .newMatter:
-            return fallback.components(separatedBy: ": ").dropFirst().joined(separator: ": ").nilIfEmpty ?? fallback
-        case .yourMove:
-            let base: String = fallback.withoutRawDate.trimmingCharacters(in: .whitespacesAndNewlines)
-            let question: String = requestForOwner.question.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !base.isEmpty, question.lowercased().hasPrefix(base.lowercased()) {
-                return question
-            }
-            return base
-        case .fix:
-            let base: String = fallback.withoutRawDate.trimmingCharacters(in: .whitespacesAndNewlines)
-            let question: String = requestForOwner.question.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !question.isEmpty, question.hasSuffix("?"),
-                question.dropLast().caseInsensitiveCompare(base) == .orderedSame
-            {
-                return question
-            }
-            return base
         default: return fallback.withoutRawDate
         }
     }
@@ -68,11 +50,10 @@ struct AskLook {
         return forWhom.map { .party($0) }
     }
 
-    private var isPayment: Bool { requestForOwner.needs?.contains { [.amount, .account].contains($0.kind) } == true }
     /// Who an ask of his agents is for (the prototype's face): a payment's payee its account names, never a guess
     /// beside an amount; else the one person it is about, when he is not one of them.
     private var forWhom: Party? {
-        if isPayment { return requestForOwner.namedPayee }
+        if requestForOwner.isPayment { return requestForOwner.namedPayee }
         guard [.agentQuestion, .yourMove].contains(requestForOwner.group), requestForOwner.likelyPeople.count == 1
         else { return nil }
         return requestForOwner.likelyPeople.first { !$0.isOwner }

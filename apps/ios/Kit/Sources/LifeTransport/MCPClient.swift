@@ -57,8 +57,18 @@ public struct MCPClient: Sendable {
         struct Result: Decodable {
             struct Content: Decodable { let text: String? }
             /// A tool call's; a poll's result has none.
+            /// The refusal's kind (`_meta` `life/refusal`): read, never its words' prefix.
+            struct Meta: Decodable {
+                let refusal: String?
+                enum CodingKeys: String, CodingKey { case refusal = "life/refusal" }
+            }
             let content: [Content]?
             let isError: Bool?
+            let meta: Meta?
+            enum CodingKeys: String, CodingKey {
+                case content, isError
+                case meta = "_meta"
+            }
         }
         struct Failure: Decodable { let message: String }
         let id: Int?
@@ -407,7 +417,9 @@ public struct MCPClient: Sendable {
             return String(decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self)
         }
         guard let text = result.content?.first?.text else { return nil }
-        if result.isError == true { throw MCPError.refused(text) }
+        if result.isError == true {
+            throw result.meta?.refusal == "invalid_arguments" ? MCPError.invalidArguments(text) : MCPError.refused(text)
+        }
         return text
     }
 }

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import { HOME_ARRIVAL, isHomeLaterOf } from "../../memory/intake/arrival-home";
+import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import { CORRECTIONS, ZONES } from "../../memory/store/memory-paths";
 import { noteZones } from "../../memory/time/note-zones";
@@ -26,13 +26,6 @@ const stay = (p: typeof home, arrivedAt: string) => ({
 afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
   rmSync(HOME_ARRIVAL, { force: true });
-});
-
-test("a home Later is the home effect as written, never a mention", () => {
-  expect(isHomeLaterOf("when I'm home")).toBe(true);
-  expect(isHomeLaterOf("once I get back home")).toBe(true);
-  expect(isHomeLaterOf("not when I'm home")).toBe(false);
-  expect(isHomeLaterOf("about the home insurance")).toBe(false);
 });
 
 test("a Later that waits for home ends when read once he arrived home, not elsewhere; nothing of his is written", async () => {

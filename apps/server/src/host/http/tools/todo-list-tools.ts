@@ -29,7 +29,7 @@ const ChangeTodoItemArgs = Change.extend({
 
 /**
  * Does what the owner asked for, through `changeTodoItem`, on his words (`said`), or, for an add at the connector, on his
- * spoken to-do (`obs`): the one line saying what changed. A failed action is an error to the caller, who owns it; one that never got an answer is `may have happened`.
+ * spoken to-do (`obs`): the one line saying what changed, and its `result` (`ok`, or `duplicate`: nothing changed). A failed action is an error to the caller, who owns it; one that never got an answer is `may have happened`.
  */
 export const CHANGE_TODO_ITEM = sharedWrite({
   access: "reversible",
@@ -71,11 +71,12 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     if (done.result === "ok") {
       caller.acted({ kind: "done", what: todoReceiptOf(done) });
     }
-    return line;
+    // `result` tells a client what happened (`duplicate`: nothing changed) without reading the words.
+    return { line, result: done.result };
   },
   says: [
-    "Change the owner's to-do list (in Apple Reminders or Google Tasks), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs` (the connector only), a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
-    "`target` is an item's id as `read_open_todo_items` gives it (all but add). Logged in Life's history; `read_day` shows it.",
+    "Change the owner's to-do list (in Apple Reminders or Google Tasks), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs` (the connector only), a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. What the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused.",
+    "`target` is an item's id as `read_open_todo_items` gives it (all but add). Returns `line` and `result` (`duplicate`: nothing changed); `read_day` shows it.",
   ].join(" "),
 });
 

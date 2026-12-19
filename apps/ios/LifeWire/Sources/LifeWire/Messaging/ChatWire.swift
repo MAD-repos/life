@@ -615,6 +615,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let isRevisable: Bool
         /// Life only guesses who it goes to: every line naming them shows "~ " before the name, as on its card.
         public let isRecipientGuessed: Bool
+        /// It asks him to pay (Life's `isPaymentOf`): its Drop says the debt stays owed, as on its card.
+        public let isPayment: Bool
 
         public var id: String { requestForOwner }
 
@@ -630,7 +632,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         private enum CodingKeys: String, CodingKey {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
                 notSent, options, remainderOf, typed, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, wroteSince,
-                edits, revision, isRevisable, isRecipientGuessed
+                edits, revision, isRevisable, isRecipientGuessed, isPayment
         }
 
         public init(from decoder: any Decoder) throws {
@@ -661,6 +663,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             isRevisable = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRevisable) } ?? false
             isRecipientGuessed =
                 Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRecipientGuessed) } ?? false
+            isPayment = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isPayment) } ?? false
         }
 
         /// A value this build can't read is none.
@@ -673,7 +676,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             options: [RequestForOwner.Option], matter: String? = nil, title: String? = nil,
             handEditedAt: String? = nil, wroteSince: RequestForOwner.WroteSince? = nil, typed: Bool = false,
             askAgainAt: Date? = nil, edits: [String] = [], revision: RequestForOwner.Revision? = nil,
-            isRevisable: Bool = false, isRecipientGuessed: Bool = false
+            isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false
         ) {
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title
@@ -684,7 +687,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             )
             (bubblesByOwner, laterUntil, self.askAgainAt) = ([], nil, askAgainAt)
             (self.edits, self.revision, self.isRevisable) = (edits, revision, isRevisable)
-            self.isRecipientGuessed = isRecipientGuessed
+            (self.isRecipientGuessed, self.isPayment) = (isRecipientGuessed, isPayment)
         }
 
         /// Whether Send waits while Life redrafts it: someone wrote since, and it is not his own typed card.

@@ -187,11 +187,12 @@ test("schema rejects path-traversal step ids before any bridge call", (): void =
   }
 });
 
-test("a network whose login works is never signed in again: no account swapped", async (): Promise<void> => {
+test("a network whose login works is never signed in again: no account swapped, and its answer is done, not words (ios-state audit #3)", async (): Promise<void> => {
   state = "CONNECTED";
-  await expect(signInToNetwork({ network: "line" })).rejects.toThrow(
-    "Not done: LINE doesn't need signing in now."
-  );
+  expect(await signInToNetwork({ network: "line" })).toEqual({
+    network: "line",
+    status: "done",
+  });
   state = "LOGGED_OUT";
   expect(seen.some((s) => s.path.startsWith("login/"))).toBe(false);
 });

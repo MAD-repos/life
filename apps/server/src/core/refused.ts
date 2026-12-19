@@ -115,6 +115,12 @@ export const refusalWordsOf = (e: Error, ...kinds: RefusalKind[]) =>
 export const refusalOfWords = (text: string): RefusalKind | undefined =>
   PREFIXES.find(([prefix]) => text.startsWith(`${prefix}: `))?.[1];
 
+/** Stored refusal words without their kind's prefix ("not sent: the bridge is down" → "the bridge is down"): for a reader that has the kind already. */
+export const refusalDetailOf = (text: string) => {
+  const prefix = PREFIXES.find(([p]) => text.startsWith(`${p}:`))?.[0];
+  return prefix ? text.slice(prefix.length + 1).trim() : text;
+};
+
 /** A refusal's class, from its text (a tool's answer): never its words. */
 export const refusalClassOf = (text: string) => {
   const kind = refusalOfWords(text);

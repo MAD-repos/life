@@ -40,7 +40,7 @@ struct MessageVersionsSheet: View {
     static func words(of error: MCPError) -> (title: String, message: String) {
         let why: String? =
             switch error {
-            case .refused(let why), .failed(let why): why
+            case .refused(let why), .failed(let why), .invalidArguments(let why): why
             default: nil
             }
         if let why, why == MCPError.unreadable.reason || why.contains("not found") {

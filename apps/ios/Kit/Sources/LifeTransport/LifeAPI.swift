@@ -65,7 +65,7 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
-    /// One to-do added to his list (`change_todo_item`): the line saying what changed.
+    /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
     func addTodoItem(_ item: TodoItemAdded) async throws -> String
     /// Upload bytes to `target` for the next ask (`POST /files`) and return their file ID.
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String

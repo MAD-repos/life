@@ -19,7 +19,7 @@ public struct LifeConnection: Sendable, Equatable {
         switch event {
         case .failed(.unreachable): lost = .unreachable
         case .failed(.offline): lost = .offline
-        case .succeeded, .failed(.refused): lost = nil
+        case .succeeded, .failed(.refused), .failed(.invalidArguments): lost = nil
         default: return
         }
         self.asked = asked

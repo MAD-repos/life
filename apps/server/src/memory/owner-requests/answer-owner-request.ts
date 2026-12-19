@@ -14,7 +14,6 @@ import {
 import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import { recordCorrection } from "../corrections/record-corrections";
 import { OWNER } from "../identity/read-truth";
-import { isHomeLaterOf } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import { readMatterById } from "../matters/matter-index-reads";
@@ -51,7 +50,6 @@ import {
   laterInstructionOf,
   laterOf,
   laterOnOf,
-  laterTimeOf,
 } from "./later-time";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { isLaterOptions, STALE_WORDS } from "./owner-request-version";
@@ -466,12 +464,12 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
   const on = { ...laterOnOf(c), deadline: futureDeadline };
   const persisted = effectiveAskAgainAtOf(c.askAgainAt, futureDeadline, now);
   const instruction = laterInstructionOf(on, now);
-  const isHome = Boolean(instruction && isHomeLaterOf(instruction));
+  const isHome = instruction?.home === true;
   const isDated =
     (a.until !== undefined && a.until !== "") ||
     persisted !== null ||
     isHome ||
-    (instruction !== undefined && laterTimeOf(instruction) !== undefined) ||
+    instruction?.times !== undefined ||
     (c.deadline ?? "") !== "" ||
     futureDeadline !== null;
   const matterId = on.matter?.id;
