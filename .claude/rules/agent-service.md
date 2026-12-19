@@ -124,8 +124,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - His "Change something…" on a card (a revision) is his answer to it: `requestForOwner.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
-- A card on a matter he left unanswered is asked again only on a change: one of its sources, or the event its explicit
-  wait on work he opened named, handed to the asking turn (`isAwaitedNewsTurnOf`); never after his Drop.
+- His silence on a card, or its withdrawal, refuses no later card: they are facts the agent weighs from its context
+  (the owner's ruling of 19 Dec 2026, "shouldn't that be left to the intelligence?"). Only his Drop and his take-over
+  refuse the same subject until a source changes or he hands it back (`repeatProblemOf`).
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a

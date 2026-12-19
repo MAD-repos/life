@@ -1,33 +1,28 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { clock, DAY } from "../../core/clock";
+import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { STAY_ARRIVED } from "../../events/event-channels";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import type { OpenedBy } from "../../records/registered-agent";
 import {
   endAssignment,
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
 import { firstTurnOf } from "../assignments/first-turns";
+import { readPacketRecords } from "../assignments/packet-records";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
-import type { AgentService } from "../store/agent-service-writes";
 import {
   advance,
   ahead,
   matterView,
   on,
-  seeding,
   setup,
   setupWorker,
   withMatters,
@@ -265,7 +260,7 @@ test("the first turn points at his standing instructions, never a mode", () => {
   expect(firstTurnOf(s)).not.toContain("mode here");
 });
 
-test("his `no-drafts` refuses a draft to that person; the same subject unanswered is asked again only with `changed`", async () => {
+test("his `no-drafts` refuses a draft to that person; a card its asker withdrew refuses nothing after it", async () => {
   const { agent, agentService } = setupWorker();
   const s = assignmentOf(
     agentService.db,
@@ -310,27 +305,24 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
     why: "made-up",
     withdraw: first.id,
   });
-  await expect(
-    withMatters(views, () => submitAgentRequest(agentService, s, card()))
-  ).rejects.toThrow("ask again only with `changed`");
-  await expect(
-    withMatters(views, () =>
-      submitAgentRequest(agentService, s, card({ changed: ["deadline"] }))
-    )
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  // A withdrawal is a fact, never his answer (the owner's ruling of 19 Dec 2026).
+  const again = await withMatters(views, () =>
+    submitAgentRequest(agentService, s, card())
+  );
+  expect(again.id).not.toBe(first.id);
   setSystemTime();
 });
 
 /** Two agents' assignments on one made-up matter, its sources (a test adds one), and a card on it. */
 async function depositMatter() {
   const { agentService } = setup();
-  const onKit = (brief: string, openedBy: OpenedBy = "agent_service") => {
+  const onKit = (brief: string) => {
     const agent = register(agentService, { brief, runtime: "fake" });
     const s = assignmentOf(
       agentService.db,
       openAssignment(agentService, agent, {
         matter: "obs_test_deposit",
-        openedBy,
+        openedBy: "agent_service",
       })
     );
     if (!s) {
@@ -364,7 +356,6 @@ async function depositMatter() {
     ask: (s: On, over?: Record<string, unknown>) =>
       withMatters(views, () => submitAgentRequest(agentService, s, card(over))),
     first: onKit("Test brief: the watch"),
-    onKit,
     found,
     newSource: () =>
       sources.push({
@@ -377,83 +368,37 @@ async function depositMatter() {
   };
 }
 
-test("a matter whose card lapsed unanswered is asked again, by any agent, only once one of its sources changed: `changed` alone is not enough", async () => {
-  const { ask, first, found, newSource, second, withdraw } =
+// The owner's ruling of 19 Dec 2026 ("shouldn't that be left to the intelligence?"): his silence and a withdrawal are
+// facts its asker weighs from its context, never a refusal. A reminder he asked for reaches him, once.
+test("a requested reminder reaches him once on unchanged sources after a lapsed and a withdrawn card; its context shows both, and the same card twice is still refused", async () => {
+  const { agentService, ask, first, found, second, withdraw } =
     await depositMatter();
   using _found = found;
-  const asked = await ask(first);
-  expect(
-    agentQuestionsNow().find((d) => d.id === asked.id)?.sourceVersions
-  ).toEqual(expect.any(String));
+  const lapsed = await ask(first);
   advance(2 * DAY); // It lapses unanswered.
-  await expect(ask(second, { changed: ["deadline"] })).rejects.toThrow(
-    "none of its sources changed since"
-  );
-  // A redraft on his edit is his word, not a repeat.
-  const redraft = await ask(second, { changed: ["edit:words"] });
-  await withdraw(second, redraft.id);
-  newSource();
-  await expect(ask(second)).resolves.toMatchObject({ id: expect.any(String) });
-  expect(found).toHaveBeenCalled();
-  setSystemTime();
-});
-
-/** A running turn of `s` handed event `name` (an arrival, a matter's wake), as the agent service hands a waking event. */
-const handedTurn = (
-  agentService: AgentService,
-  s: AssignmentRow,
-  name: string
-) => {
-  const at = clock().toISOString();
-  const db = seeding(agentService.db);
-  db.run(
-    "update turn set ended_at = ?1 where agent_id = ?2 and ended_at is null",
-    [at, s.agent_id]
-  );
-  db.run(
-    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
-    [s.id, `${name}:${at}`, name, at]
-  );
-  db.run(
-    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?, ?, 'event', ?, ?)",
-    [s.agent_id, s.id, at, at]
-  );
-  db.run(
-    "insert into turn_input (turn_id, source, ref, handed_at, applied_at) values ((select max(id) from turn), 'event', ?, ?, ?)",
-    [`${name}:${at}@${at}`, at, at]
-  );
-};
-
-test("the arrival his own wait asked for lets its agent replace its unanswered card; no such news, his Drop, or work he never opened, still refuses", async () => {
-  const { agentService, ask, found, onKit, withdraw } = await depositMatter();
-  using _found = found;
-  const kit = onKit("Test brief: the post office", "owner");
-  const unasked = onKit("Test brief: the books");
-  seeding(agentService.db).run(
-    "update assignment set wait_is_default = 0, wait_until = ? where id = ?",
-    [ahead(DAY), kit.id]
-  );
-  const earlier = await ask(kit);
-  await withdraw(kit, earlier.id);
-  // No new event: his silence on the withdrawn card still stands.
-  await expect(ask(kit)).rejects.toThrow("none of its sources changed since");
-  // An arrival on work he never opened is no news he asked for.
-  await withdraw(unasked, (await ask(unasked)).id);
-  handedTurn(agentService, unasked, STAY_ARRIVED);
-  await expect(ask(unasked)).rejects.toThrow(
-    "none of its sources changed since"
-  );
-  handedTurn(agentService, kit, STAY_ARRIVED);
-  const replaced = await ask(kit);
-  expect(agentQuestionsNow().find((d) => d.id === replaced.id)?.state).toBe(
-    "open"
-  );
-  // His Drop holds even on the next arrival he asked for.
-  await answerSubmittedRequest(replaced.id, ["no"]);
-  handedTurn(agentService, kit, "matter.woke");
-  await expect(ask(kit)).rejects.toThrow("he dropped a card on this matter");
-  // Its Drop would refuse the next case's cards on the same made-up matter.
-  rmSync(OWNER_REQUESTS, { force: true });
+  const withdrawn = await ask(second);
+  await withdraw(second, withdrawn.id);
+  // Nothing changed in its sources: the agent, not code, decides whether to ask; here it asks.
+  const reminder = await ask(second, { question: "Pay the deposit now?" });
+  // The same card again while it is open is a duplicate.
+  await expect(ask(second)).rejects.toThrow(`already asks ${reminder.id}`);
+  // His list on this matter: the lapsed card (still his to answer) and the reminder, once; the withdrawn one is gone.
+  expect(
+    agentQuestionsNow()
+      .filter(
+        (d) =>
+          d.subject === "obs_test_deposit" &&
+          d.state === "open" &&
+          d.supersededBy === undefined
+      )
+      .map((d) => d.id)
+  ).toEqual([lapsed.id, reminder.id]);
+  // What the agent sees at its next decision: each earlier card, when, what became of it and by whom.
+  const [earlier] = readPacketRecords(agentService.db, second).earlier;
+  expect(earlier).toContain(`"id":"${withdrawn.id}"`);
+  expect(earlier).toContain('"by":"its asker","outcome":"withdrawn"');
+  expect(earlier).toContain(`"id":"${lapsed.id}"`);
+  expect(earlier).toContain("lapsed unanswered, still his to answer");
   setSystemTime();
 });
 

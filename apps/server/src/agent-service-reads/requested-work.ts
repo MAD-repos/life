@@ -6,7 +6,6 @@ import {
   requestedWorkSince,
   settings,
 } from "../core/settings";
-import { STAY_ARRIVED } from "../events/event-channels";
 import {
   ASK_TOLD,
   MAIN_QUESTION,
@@ -174,27 +173,6 @@ export const hasCurrentWait = (db: Database, s: AssignmentRow): boolean => {
   const since = requestedWorkSince();
   return since === undefined || requestedWaitSince(db, s, since) !== undefined;
 };
-
-/**
- * Whether turn `turn` of `s` was woken by what its explicit wait on work he opened named: its matter's wake
- * (`matter.woke`), an arrival (`stay.arrived`) or its deadline, as handed to that turn (`turn_input`). News he asked
- * for: a card on its matter is no re-ask of one he left unanswered (`repeatProblemOf`).
- */
-export const isAwaitedNewsTurnOf = (
-  db: Database,
-  s: AssignmentRow,
-  turn: TurnRow | null | undefined
-): boolean =>
-  turn?.assignment_id === s.id &&
-  s.opened_by === "owner" &&
-  !s.wait_is_default &&
-  hasCurrentWait(db, s) &&
-  (turn.cause === "deadline" ||
-    db
-      .query(
-        "select 1 from turn_input i join event e on e.assignment_id = ? and i.ref = e.event_id || '@' || e.received_at where i.turn_id = ? and i.source = 'event' and e.name in (?, ?) limit 1"
-      )
-      .get(s.id, turn.id, MATTER_WOKE_EVENT, STAY_ARRIVED) !== null);
 
 /** Hide inherited filters from both the packet and unread-channel warnings without updating the store. */
 export const assignmentForTurn = (

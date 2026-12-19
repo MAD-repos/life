@@ -319,11 +319,19 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
     };
     const sourceVersions = sourceVersionsOfMatter(s.current());
     const earlier = [
-      { ...ask, at: AT, matter: A, sourceVersions, state: "lapsed" },
-    ] as Parameters<typeof agentRequestOf>[1];
+      {
+        ...ask,
+        answer: { at: AT, options: ["drop"] },
+        at: AT,
+        matter: A,
+        options: [{ icon: "drop", id: "drop", label: "Drop" }],
+        sourceVersions,
+      },
+    ] as unknown as Parameters<typeof agentRequestOf>[1];
     const result = agentRequestOf(ask, earlier, { matter: A });
     expect(result.sourceVersions).toBe(sourceVersions);
-    expect(result.problem).toContain("none of its sources changed");
+    // His Drop holds while the stamped sources are unchanged (his silence alone would refuse nothing).
+    expect(result.problem).toContain("he dropped a card on this matter");
   } finally {
     rmSync(MATTER_LOG, { force: true });
     rmSync(INSTRUCTIONS, { force: true });

@@ -20,6 +20,12 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isPending } from "../../memory/owner-requests/draft-contest";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  askerStateOf,
+  isDroppedOf,
+  isTakenOverOf,
+} from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
@@ -229,17 +235,86 @@ export async function resumedRecordOf(
   ].join("\n");
 }
 
+/** What became of card `d`, when and by whom, as its asker reads it now: a fact, never an answer it did not get. */
+const cardOutcomeOf = (d: SubmittedRequestForOwner, now: Date) => {
+  if (d.answer) {
+    const outcome =
+      (isDroppedOf(d) && "dropped") ||
+      (isTakenOverOf(d) && "taken over") ||
+      "answered";
+    return { at: d.answer.at, by: "owner", options: d.answer.options, outcome };
+  }
+  const w = d.withdrawn;
+  if (w) {
+    const by =
+      (w.byOwner && "owner") ||
+      (w.answeredInChatAt !== undefined && "Life: he wrote in its chat") ||
+      (w.replacedBy !== undefined && `Life: replaced by ${w.replacedBy}`) ||
+      "its asker";
+    return { at: w.at, by, outcome: "withdrawn", why: w.why };
+  }
+  return {
+    outcome:
+      askerStateOf(d, now) === "lapsed"
+        ? "lapsed unanswered, still his to answer"
+        : d.state,
+  };
+};
+
+/**
+ * The newest cards (5) of `s` or on its matter, whoever asked, with what became of each
+ * (`cardOutcomeOf`): his silence and a withdrawal are facts the agent weighs, never a refusal (the owner's ruling of
+ * 19 Dec 2026).
+ */
+const earlierCardsOf = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  all: SubmittedRequestForOwner[]
+): string[] => {
+  const matterNow = readMergedInto();
+  const owners = requestAssignmentsOf(db, all);
+  const now = clock();
+  const lines = all
+    .filter((d) => {
+      const on = s.matter_id === null ? undefined : matterNow(s.matter_id);
+      return (
+        owners.get(d.id) === s.id ||
+        (on !== undefined &&
+          (d.subject === s.matter_id ||
+            (d.matter !== undefined && matterNow(d.matter) === on)))
+      );
+    })
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 5)
+    .map((d) =>
+      JSON.stringify({
+        asked: d.at,
+        asker: d.agent,
+        id: d.id,
+        question: d.question,
+        ...cardOutcomeOf(d, now),
+      })
+    );
+  return lines.length > 0
+    ? [
+        `Earlier cards on this work, newest first (facts to weigh, not answers):\n${asDataOf("earlier_cards", lines.join("\n"))}`,
+      ]
+    : [];
+};
+
 /** A packet's card-related records from one snapshot, owned here alongside their readers. */
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
   { turn }: { turn?: number } = {}
 ): {
+  earlier: string[];
   marks: string[];
   pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
   const cards = agentQuestionsNow();
   return {
+    earlier: earlierCardsOf(db, s, cards),
     marks: marksLinesOf(db, s, turn, cards),
     pending: pendingOwnerRequestsOf(db, s, cards),
   };
