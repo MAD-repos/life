@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
@@ -17,12 +20,14 @@ import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
 import { text } from "../connector/connector-http";
 import { isGoneOf } from "../owner-requests/life-thread";
 import type { Admitted } from "./auth";
+import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
 // next `ask_life` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
-// only as stamped when asked and while his deletion hides neither the card nor its step. With `/chat-files`
+// only as stamped when asked and while his deletion hides neither the card nor its step; `?form=thumb` a picture of it
+// for a tile: a photo as it is, a video's first frame (`posterInto`), never kept on the Mac. With `/chat-files`
 // (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
 // serves no page").
 
@@ -81,8 +86,34 @@ export function askFileRoutes() {
       if (!(file && bytes)) {
         return text("not found", 404);
       }
-      return downloadOf(bytes, file.name, file.mime);
+      if (c.req.query("form") !== "thumb" || file.mime.startsWith("image/")) {
+        return downloadOf(bytes, file.name, file.mime);
+      }
+      const poster = file.mime.startsWith("video/")
+        ? await readPoster(file.path)
+        : undefined;
+      return poster
+        ? downloadOf(poster, "poster.jpg", "image/jpeg")
+        : text("not found", 404);
     });
+}
+
+/** A video's poster frame, made in a folder of its own and gone at once: his deletion leaves no copy behind. */
+async function readPoster(path: string) {
+  const dir = mkdtempSync(join(tmpdir(), "life-poster-"));
+  try {
+    const out = join(dir, "poster.jpg");
+    return (await posterInto(
+      path,
+      out,
+      chatFilesDepsNow.ffmpegMs,
+      chatFilesDepsNow.ffmpeg
+    ))
+      ? await Bun.file(out).bytes()
+      : undefined;
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 }
 
 /** A file as a download: never kept by a cache (his deletion must take it back), never drawn as a page by anything that opens it (his phone saves it and shows it itself). */

@@ -299,7 +299,11 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         try await mcp.readFile("file_b", for: target)
     }
     // A card's file, by the card and its place in the draft.
-    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, for: target) == Data("pdf".utf8))
+    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, thumb: false, for: target) == Data("pdf".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.query == nil)
+    // A tile's picture of it: a video's poster frame.
+    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, thumb: true, for: target) == Data("pdf".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.query == "form=thumb")
     let largeHost = newHost()
     let tooLarge = client(host: largeHost) { _ in Reply(status: 413) }
     await #expect(throws: MCPError.failed("Too large: Life takes files up to 25 MB.")) {

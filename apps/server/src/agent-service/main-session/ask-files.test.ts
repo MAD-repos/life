@@ -222,6 +222,83 @@ test("a card's draft file is downloaded by its card and place, only as stamped w
   rmSync(dirname(path), { recursive: true });
 });
 
+test.if(Boolean(Bun.which("ffmpeg")))(
+  "a draft's tile asks form=thumb: a video gets its poster frame, a photo its bytes, anything else nothing; none is kept",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "card-thumb-"));
+    const fileOf = (name: string, mime: string) => {
+      const bytes = Buffer.from(fs.readFileSync(join(folder, name)));
+      return {
+        mime,
+        name,
+        path: join(folder, name),
+        sha256: digest("sha256", bytes, 64),
+        size: bytes.length,
+      };
+    };
+    await Bun.$`ffmpeg -loglevel error -y -f lavfi -i color=c=green:s=640x360:d=1 -pix_fmt yuv420p ${join(folder, "clip.mov")}`.quiet();
+    writeFileSync(join(folder, "beach.jpg"), "made-up photo");
+    writeFileSync(join(folder, "quote.pdf"), "made-up quote");
+    const card = "dec_00000000c0f3";
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        asker: "t3-test",
+        at: new Date().toISOString(),
+        context: "",
+        deadline: new Date(clock().getTime() + 86_400_000).toISOString(),
+        draft: {
+          channel: "gmail",
+          files: [
+            fileOf("clip.mov", "video/quicktime"),
+            fileOf("beach.jpg", "image/jpeg"),
+            fileOf("quote.pdf", "application/pdf"),
+          ],
+          from: "me@example.com",
+          subject: "The trip",
+          text: "Here it is.",
+          to: "Test Ana",
+        },
+        id: card,
+        kind: "asked",
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "send", label: "Send" },
+          { id: "no", label: "No" },
+        ],
+        question: "Send this?",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        subject: "step:made-up-trip",
+        title: "Send the trip",
+      },
+    ]);
+    const made = spyOn(fs, "mkdtempSync");
+    const poster = await download(`${card}/0?form=thumb`);
+    expect(poster.status).toBe(200);
+    expect(poster.headers.get("content-type")).toBe("image/jpeg");
+    expect(poster.headers.get("cache-control")).toBe("no-store");
+    expect([
+      ...new Uint8Array(await poster.arrayBuffer()).subarray(0, 2),
+    ]).toEqual([0xff, 0xd8]);
+    // Its frame was made in a folder of its own, gone once served.
+    const kept = made.mock.results[0]?.value as string;
+    made.mockRestore();
+    expect(kept).toContain("life-poster-");
+    expect(existsSync(kept)).toBe(false);
+    // Without the form the video comes whole, as before.
+    expect((await download(`${card}/0`)).headers.get("content-type")).toBe(
+      "video/quicktime"
+    );
+    expect(await (await download(`${card}/1?form=thumb`)).text()).toBe(
+      "made-up photo"
+    );
+    expect((await download(`${card}/2?form=thumb`)).status).toBe(404);
+    deleted(card);
+    expect((await download(`${card}/0?form=thumb`)).status).toBe(404);
+    rmSync(folder, { recursive: true });
+  }
+);
+
 test("two uploads of the same bytes at once both keep the file", async () => {
   const bearer = await his();
   const both = await Promise.all([

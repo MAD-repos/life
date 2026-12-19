@@ -627,7 +627,8 @@ extension DraftView.Recipient {
 }
 
 /// A photo's or a video's thumbnail where a draft draws it, or a loader of it: the chat page and the card page load
-/// chat files by their token (`form=thumb`) and a draft's own files by card and index (`GET /files/<card>/<n>`); the
+/// chat files by their token (`form=thumb`) and a draft's own files by card and index (`GET /files/<card>/<n>?form=thumb`,
+/// a video's poster frame; none where the host can't make one, a Windows PC without ffmpeg); the
 /// notification hands none and each tile waits, drawn at its final size.
 public struct DraftThumbnails {
     public enum Source: Hashable, Sendable {
@@ -640,12 +641,6 @@ public struct DraftThumbnails {
             case .chatFile(let token): token
             case .draftFile(let card, let index): "\(card)/\(index)"
             }
-        }
-
-        /// Whether a tile reads it at all: a draft's own file is served only whole, and a whole video is no picture.
-        func isReadable(isVideo: Bool) -> Bool {
-            if case .draftFile = self { return !isVideo }
-            return true
         }
     }
 
@@ -685,7 +680,7 @@ private struct DraftThumb: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .task(id: source) {
-            guard image == nil, source.isReadable(isVideo: isVideo), let loader,
+            guard image == nil, let loader,
                 let image = await loader.load(source)
             else { return }
             Thumbnails.keep(image, for: source.key)
