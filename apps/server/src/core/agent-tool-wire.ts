@@ -46,7 +46,7 @@ export const parseSpendingAnswer = (
  * guard reads none of it (`send-guard.ts`). A script one writes is
  * guarded when a shell runs it.
  */
-export const FILE_TOOLS = new Set([
+export const FILE_TOOLS: readonly string[] = [
   "Edit",
   "Glob",
   "Grep",
@@ -62,4 +62,4 @@ export const FILE_TOOLS = new Set([
   "ls",
   "read",
   "write",
-]);
+];
