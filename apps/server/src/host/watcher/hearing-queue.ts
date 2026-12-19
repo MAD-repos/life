@@ -1,7 +1,9 @@
 import { DAY, MIN, SECOND } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { lastSeen } from "../../sources/voice-server/voice-server-feed";
 import type { Store } from "../../sources/voice-server/voice-store";
+import { readAskForRef } from "../owner-requests/asks";
 
 export const WAIT_S = 60;
 
@@ -11,17 +13,26 @@ const RECENT_MS = 7 * DAY;
 
 const REPLAY_S = 600;
 
-export type Pending = Map<string, { at: number; from: string; tries: number }>;
+interface Hearing {
+  at: number;
+  from: string;
+  tries: number;
+}
+export type Pending = Map<string, Hearing>;
 
 export const TRIES = 5;
 
 export const fold = (
   pending: Pending,
-  turns: { at: string; conversation: string }[],
-  now: number,
-  tries = 0
+  turns: { at: string; conversation: string; ref?: string }[],
+  now: number
 ) => {
-  const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
+  // Do not replay old imports. A known wake awaiting a speaker is already a request.
+  const recent = turns.filter(
+    (t) =>
+      now - Date.parse(t.at) < RECENT_MS ||
+      (t.ref && readAskForRef(t.ref)?.after.confidence === "low")
+  );
   if (recent.length < turns.length) {
     log("run.end", {
       ignored: turns.length - recent.length,
@@ -34,7 +45,7 @@ export const fold = (
     pending.set(t.conversation, {
       at: now,
       from: p && p.from < t.at ? p.from : t.at,
-      tries: Math.max(p?.tries ?? 0, tries),
+      tries: p?.tries ?? 0,
     });
   }
 };
@@ -75,8 +86,30 @@ export const holdFor = (pending: Pending, now: number, speech: Speech) =>
     )
   );
 
+// Keep unresolved conversations through helper restarts, including outages beyond lastSeen's replay window.
+const checkpoint = (store: Store) => `${store.cursor}.hearings`;
+export function saveHearings(store: Store, pending: Pending) {
+  writeJson(checkpoint(store), [...pending]);
+}
+
+export function retryHearing(
+  pending: Pending,
+  h: { conversation: string; from: string; tries: number },
+  now: number
+) {
+  // Back off without abandoning the recording or treating unavailable words as silence.
+  const tries = h.tries + 1;
+  pending.set(h.conversation, {
+    at: now + Math.min(5 * MIN, (2 ** Math.min(tries - 1, 9) - 1) * SECOND),
+    from: h.from,
+    tries,
+  });
+}
+
 export const resumed = (store: Store, now: number) => {
-  const pending: Pending = new Map();
+  const pending: Pending = new Map(
+    readJson<[string, Hearing][]>(checkpoint(store)) ?? []
+  );
   fold(pending, lastSeen(store, REPLAY_S), now);
   return pending;
 };

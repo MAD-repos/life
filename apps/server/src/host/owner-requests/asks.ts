@@ -19,7 +19,7 @@ import {
 import { entryId } from "../acts/change-todo-item";
 
 // His asks of the agent service (the built-in agent `agent_service`, `AGENT_SERVICE_ID`): each "hey Life" (`hear.ts`, a spoken ask) and his word
-// about a registered agent (`change_registered_agent`) is one `ask` line in memory/ledger.jsonl, which
+// about a registered agent (`change_registered_agent`) is an `ask` line in memory/ledger.jsonl, which
 // the agent service reads itself (`agent-service/moves/agent-changes.ts`, `agent-service/main-session/spoken-and-told-ask-intake.ts`). The rest
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay
 // as history (`TASK_LINES`).
@@ -88,10 +88,22 @@ export function ask(
     why,
   } satisfies LedgerEntry;
   const old = readLedgerAskById(line.id);
-  if (!old) {
+  // Only a newly confirmed wake can supersede an unattributed wake, under the same turn id.
+  // Never promote a bounded press or substitute another speaker's earlier words.
+  const confirmed =
+    old?.via === "watch" &&
+    via === "watch" &&
+    old.after.trigger === undefined &&
+    after.trigger === undefined &&
+    old.after.confidence === "low" &&
+    after.confidence === "high" &&
+    old.after.agent === after.agent &&
+    old.instruction?.ref === instruction.ref;
+  if (!old || confirmed) {
     appendJsonl(LEDGER, LedgerEntry, [line]);
+    return line;
   }
-  return old ?? line;
+  return old;
 }
 
 /**

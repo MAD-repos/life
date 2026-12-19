@@ -54,7 +54,15 @@ import {
   speechIn,
 } from "./hear-wake-words";
 import type { Pending, Speech } from "./hearing-queue";
-import { fold, hearings, holdFor, resumed, TRIES } from "./hearing-queue";
+import {
+  fold,
+  hearings,
+  holdFor,
+  resumed,
+  retryHearing,
+  saveHearings,
+  TRIES,
+} from "./hearing-queue";
 import { supervisedJob } from "./job-status";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
@@ -348,6 +356,59 @@ export const drainPendingPresses = async (
   return nextOwed;
 };
 
+/** Process a poll's presses and due conversations, saving what the next poll still owes. */
+export async function hearPage(
+  store: ReturnType<typeof openStore>,
+  pending: Pending,
+  pendingPresses: Map<string, PendingPress>,
+  page: Pick<Awaited<ReturnType<typeof poll>>, "owner" | "presses">,
+  owed: Date | null
+): Promise<Date | null> {
+  const speech: Speech = (conversation, from) =>
+    speechIn(store, conversation, from);
+  // A press and its wake can arrive on the same page. Expose both before settling either.
+  fold(pending, page.owner, clock().getTime());
+  if (page.owner.length) {
+    saveHearings(store, pending);
+  }
+  let nextOwed = await drainPendingPresses(
+    store,
+    pendingPresses,
+    page.presses,
+    owed,
+    pending
+  );
+
+  const due = hearings(pending, [], clock().getTime(), speech);
+  for (const h of due) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time
+      const { heard, marked } = await hear(store, h.conversation, h.from);
+      if (marked) {
+        nextOwed = earliest(nextOwed, new Date(h.from));
+      }
+      if (!heard) {
+        pending.set(h.conversation, {
+          at: clock().getTime(),
+          from: h.from,
+          tries: 0,
+        });
+      }
+    } catch (error) {
+      retryHearing(pending, h, clock().getTime());
+      log("run.error", {
+        ...errorOf(error),
+        tries: h.tries + 1,
+        step: "watch.hear",
+      });
+    }
+  }
+  if (due.length) {
+    saveHearings(store, pending);
+  }
+  return nextOwed;
+}
+
 async function listen(
   running: string,
   started: Date,
@@ -380,43 +441,7 @@ async function listen(
       const nextMore = page.more;
       more = nextMore;
       owed = earliest(owed, page.touched);
-      // A press and its wake can arrive on the same page. Expose both before settling either.
-      fold(pending, page.owner, clock().getTime());
-      const afterPresses = await drainPendingPresses(
-        store,
-        pendingPresses,
-        page.presses,
-        owed,
-        pending
-      );
-      owed = afterPresses;
-      for (const h of hearings(pending, [], clock().getTime(), speech)) {
-        // Heard again after the next wait: words not fetched (never read as silence), or a wake still waiting for
-        // its speaker. `again` is the tries it carries, null when done or lost.
-        // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time
-        const again = await hear(store, h.conversation, h.from).then(
-          ({ heard, marked }) => {
-            // Its marks (its spans, on its turns from `from`) changed: the units carry them at the next sync.
-            if (marked) {
-              owed = earliest(owed, new Date(h.from));
-            }
-            return heard ? null : h.tries;
-          },
-          (e: Error): number | null => {
-            const lost = h.tries + 1 >= TRIES;
-            log("run.error", { ...errorOf(e), lost, step: "watch.hear" });
-            return lost ? null : h.tries + 1;
-          }
-        );
-        if (again !== null) {
-          fold(
-            pending,
-            [{ at: h.from, conversation: h.conversation }],
-            clock().getTime(),
-            again
-          );
-        }
-      }
+      owed = await hearPage(store, pending, pendingPresses, page, owed);
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {

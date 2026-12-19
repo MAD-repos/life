@@ -314,7 +314,11 @@ test("the owner flag is stored and read back; poll lists a turn as his once, a l
       true
     );
     expect((await poll(s, 0)).owner).toEqual([
-      { at: "2026-10-14T10:00:00.000Z", conversation: "c1" },
+      {
+        at: "2026-10-14T10:00:00.000Z",
+        conversation: "c1",
+        ref: expect.any(String),
+      },
     ]);
     expect(turnsBetween(s, "c1").map((t) => t.owner)).toEqual([true, false]);
     expect((await poll(s, 0)).owner).toEqual([]);

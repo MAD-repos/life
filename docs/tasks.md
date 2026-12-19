@@ -227,7 +227,10 @@ A mark is his words to Life, to keep: the unit is always read, every fact extrac
 `KEEP_AT`). Three ways in, none of which acts or sends. "hey Life" in a recording is Life's own wake word
 (`LIFE_WAKE`, `host/watcher/hear-wake-words.ts`): the hearing records the span (`spansIn`, `writeMarks`, refs only) and an ask of the agent service,
 which asks it of the main session (`agent-service/main-session/spoken-and-told-ask-intake.ts`: his words in his thread, one push "Life
-heard you", then its answer or a line saying why not; the main session hands work on with `forward_owner_ask_to_agent`); agents
+heard you", then its answer or a line saying why not; the main session hands work on with `forward_owner_ask_to_agent`).
+The watcher keeps pending conversations in `LIFE_STATE_DIR/watch/cursor.json.hearings` through transcript outages and restarts.
+A confirmed owner wake supersedes a low-confidence wake by appending the same ask id. Only an unclaimed, undeleted
+refusal can reopen. All words used for the turn come from the confirmed span.
 A message to himself (mail he sent only to his own addresses; every
 message of a chat with himself, `chatPerson` in `units.ts`) is marked by its reader. What he tells Life in a chat
 (`save_owner_words_to_memory`) is the source `told-life`. The unit carries its marks (`marked`) and says so in its text (`MARKED`), so only its
