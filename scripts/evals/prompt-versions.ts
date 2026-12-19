@@ -139,12 +139,10 @@ const SHARED_RECEIPT_CODE = [
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
 ] as const;
-const OWNER_REQUEST_PAGES =
-  "apps/server/src/memory/owner-requests/owner-request-pages.ts";
-const ASK_NEED_PAGE_CODE = [
-  OWNER_REQUEST_PAGES,
-  "apps/server/src/memory/asks/needs.ts",
-] as const;
+// `owner-request-pages.ts` (the owner-request prompts' version pointers and their composition) is in no code digest:
+// what it renders is checked whole against each receipt's recorded systems (`renderedSystemProblemsOf`), so a version
+// bump stales only the stages whose rendered prompt it changes (the owner's yes of 19 Dec 2026).
+const ASK_NEED_PAGE_CODE = ["apps/server/src/memory/asks/needs.ts"] as const;
 const OWNER_REQUEST_RULES_CODE = [
   ...ASK_NEED_PAGE_CODE,
   "apps/server/src/memory/owner-requests/request-submission.ts",
@@ -153,14 +151,12 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "agent-service-brief": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/agent-packet.ts",
-    OWNER_REQUEST_PAGES,
   ],
   "answer-first": [
     "apps/server/src/agent-service/assignments/agent-packet.ts",
     "apps/server/src/wire/answer-blocks.ts",
-    OWNER_REQUEST_PAGES,
   ],
-  "ask-pages": [OWNER_REQUEST_PAGES],
+  "ask-pages": [],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
@@ -168,7 +164,6 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "main-session": [
     "apps/server/src/agent-service/assignments/agent-packet.ts",
     "apps/server/src/wire/answer-blocks.ts",
-    OWNER_REQUEST_PAGES,
   ],
   "main-session-carried": [
     "apps/server/src/agent-service/main-session/main-session-fresh.ts",
@@ -385,6 +380,50 @@ export const versionProblemsOf = (
 ];
 
 const MD_END = /\.md$/;
+/** The owner every live case is asked for (`bootstrapFabricatedPromptDir`, refused otherwise in `evaluateStage`). */
+const CASE_OWNER = "Avery";
+/** A temp or home path a rendered prompt names: the run's machine's, never the prompt's. */
+const MACHINE_PATH = /\/(?:private\/)?(?:tmp|var|Users|home)\/[^\s`'")\]]+/g;
+/** A rendered system as comparable across machines: the owner's name and its machine's paths made neutral. */
+const comparableSystemOf = (system: string, owner: string) =>
+  system.replaceAll(owner, "{{owner}}").replace(MACHINE_PATH, "<path>");
+
+/**
+ * The cases of a frozen version's live receipt whose recorded system today's code renders differently: the guard on what
+ * composes a stage's prompt beside its code digest (a version pointer, a composed fragment). None for a historical text.
+ */
+export async function renderedSystemProblemsOf(
+  file: string,
+  version: PromptVersion,
+  render: typeof readStageSystem = readStageSystem
+): Promise<string[]> {
+  const stage = stageOf(file);
+  const fixture = STAGES[stage];
+  if (
+    !(fixture && version.receipt) ||
+    fixture.frozen[file] === version.sha256
+  ) {
+    return [];
+  }
+  const { readOwnerName } = await import(
+    "@life/server/src/models/prompt-parts"
+  );
+  const calls = z
+    .array(CaseCall)
+    .parse(JSON.parse(readCode(`prompts/rechecks/${stage}.calls.json`)));
+  const changed = await Promise.all(
+    calls.map(async (call) => {
+      const item = fixture.cases.find((c) => c.id === call.id);
+      const now = item && String(await render(stage, file, item));
+      return now !== undefined &&
+        comparableSystemOf(now, readOwnerName()) ===
+          comparableSystemOf(call.system, CASE_OWNER)
+        ? []
+        : [`${file}: stale live receipt (rendered system changed: ${call.id})`];
+    })
+  );
+  return changed.flat();
+}
 const SLOT = /\{\{(\w+)\}\}/g;
 const readAssignmentMessage = async (
   stage: "first-turn" | "spending-stop"
