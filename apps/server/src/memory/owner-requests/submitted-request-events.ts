@@ -159,7 +159,7 @@ export const SendFailed = Sent.omit({ kind: true })
         at: isoDateTime,
         by: z.string(),
         /** Its read id, and every other id read stamped in its second: seen, so none blocks again (`sinceOf`). Lines before 9 Dec 2026 have none. */
-        id: z.string().optional(),
+        id: z.string().nullable().optional(),
         sameSecond: z.array(z.string()).optional(),
         text: z.string(),
       })

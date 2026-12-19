@@ -43,10 +43,11 @@ export function rateOffersOf(
     .toSorted((a, b) => (a.answer?.at ?? "").localeCompare(b.answer?.at ?? ""));
   for (const d of answered) {
     const day = localDate(d.answer?.at ?? d.at);
-    if (!days.has(day)) {
-      days.add(day);
-      offers.set(d.id, d.rated);
+    if (days.has(day)) {
+      continue;
     }
+    days.add(day);
+    offers.set(d.id, d.rated);
   }
   return offers;
 }
@@ -193,6 +194,9 @@ export const notSentOf = (
         canRetry: n.canRetry !== false && n.at < d.deadline,
         // Its state already says not sent: the reason is the detail alone, which the app shows as is.
         reason: refusalDetailOf(n.error),
-        wrote: n.wrote ?? null,
+        // When, by whom, its words: never its read ids, which are the send cursor's alone.
+        wrote: n.wrote
+          ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
+          : null,
       }
     : null;
