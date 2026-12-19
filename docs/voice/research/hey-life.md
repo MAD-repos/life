@@ -1,46 +1,37 @@
 # Hey Life on the Pendant
 
-Explanation of two ways to address Life, researched 16 December 2026. The button is the preferred next experiment.
-On-device wake detection is parked. Neither change is live.
+Research from 16 December, updated 19 December 2026. A short press and a greeting in the transcript both
+reach Life's spoken intake. [On-device keyword detection](../../../plan/2026-12-19-instant-hey-life.md)
+is still an experiment. The phone does not need to detect the greeting for the transcript path to work.
 
 > “When does my train leave?” → short press
 >
 > “Hey Life, when does my train leave?”
 
-Both should give Life the same spoken request. The press marks the end of the question. The greeting marks its
+Both address Life. The press marks the end of the question. The greeting marks its
 start. Earlier conversation can explain “my train” or “that one”. Only the owner's request carries authority.
 
-## Button first
+## What the button does
 
 The owner chose a short press to submit the preceding request without saying “Hey Life”. A long press pauses
 or resumes the Limitless Pendant. A short press must never change recording state, even while paused.
 If there is no fresh, complete request, say so. Never start the microphone, fall back to old speech or act on a
 bystander's words.
 
-The [current controls](../pendant.md#button-and-lights-official-help) differ. In
-[`DrainCoordinator`](../../../apps/ios/Kit/Sources/Capture/DrainCoordinator.swift) a live short press while paused
-still asks the device to resume. The [recording tests](../../../apps/ios/Kit/Tests/CaptureTests/RecordingControlTests.swift)
-expect that behavior. The [retired shortcut](../decisions.md) sent the previous minute for separate transcription.
-Keep that shortcut retired.
+The [Pendant controls](../pendant.md#button-and-lights-official-help) and
+[recording tests](../../../apps/ios/Kit/Tests/CaptureTests/RecordingControlTests.swift) cover the paused case.
+A fresh press prioritizes upload and transcription through the press. The old separate transcription shortcut
+stays retired. Life trims later words, checks the speaker and deduplicates a press and greeting for the same
+request. The immediate phone acknowledgement means only that the button was pressed.
 
-1. Use the live [button event](pendant.md#4-button) and corrected capture time. Distinguish the gesture from a
-   status replay, a held button and the same press on flash. [PressClock](../../../apps/ios/Kit/Sources/Capture/PressClock.swift)
-   checks freshness, but a recent duplicate can pass that check. Test reconnection and counter reset.
-2. A press can arrive before the last audio page. Prioritize the existing [speech upload and cut](../processing.md)
-   through the press, including the final syllable. Bound the request at the press even if the same page also
-   contains later speech. Preserve the rest of that page for normal processing. Keep the existing single job per
-   page, quiet ranges, deletions and durable acknowledgement rules.
-3. Use the last coherent request in the owner's verified speech, including continuations and corrections.
-   Keep surrounding turns available as context. If the speaker or request is ambiguous, ask for clarification
-   before acting. A press alone does not turn a conversation into instructions or approve a send.
-4. Reuse [spoken intake](../../../apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts) and the
-   main conversation. The [ask writer](../../../apps/server/src/host/owner-requests/asks.ts) deduplicates by ref.
-   A press and a spoken wake for the same request must resolve to one ask, even after restart. Two separate asks
-   with identical words must still work. Do not route a press through typed input.
+For a greeting, the [watcher](../../../apps/server/src/host/watcher/hearing-queue.ts) checks after 5 seconds
+when speech is complete, or 60 seconds when it is still open. It retries an unavailable transcript after
+restart too. A wake with no speaker waits for a name for up to 40 seconds from arrival before it is eligible
+for refusal. A later owner match can still raise it. A wake attributed to someone else starts nothing.
 
-The desired first notification confirms registration. The second gives a short, supported answer. Tapping either
-should open that exchange, including the current state of any continuing work. A detected press alone cannot
-confirm registration. A handoff alone cannot confirm a reminder.
+The receipt confirms registration. The answer or failure replaces it. A tap opens that exchange.
+[Reply and Stop](../../product.md) check the pairing and exchange again. Apple accepting a push does
+not prove the phone displayed it.
 
 The Omi CV1 also has a button. [Firmware 3.0.26](https://github.com/BasedHardware/omi/blob/Omi_CV1_v3.0.26/omi/firmware/omi/src/lib/core/button.c#L113-L121)
 reports a single tap over a current Bluetooth connection. Life [disconnects between Omi drains](omi.md#what-the-app-does)
@@ -57,15 +48,15 @@ In a separate spoken request, the last page arrived about 1.75 s after speech en
 A button avoids continuous keyword detection and gives an explicit endpoint. It saves little time if Life still
 waits for the normal background upload, block closure and watcher. Measure these stages separately. The phone
 can coalesce audio for 15 s and the server normally waits for 30 s of quiet. These waits overlap.
-The [Mac's ordered proof](../sync.md) normally advances on events or a ten-second heartbeat. Measure whether an
-on-demand proof can safely arrive sooner after earlier events are applied. A cached idle flag cannot replace it.
+The [Mac's ordered proof](../sync.md) normally advances on events or a ten-second heartbeat. A press requests a fresh
+proof after earlier events are applied. A cached idle flag cannot replace it.
 
 First test a locked phone with a harmless spoken question and a short press immediately after the last word.
 Record timing and counts only. Check press receipt, final page, quiet clearance, transcript, speaker, one
 registered ask and display on the phone. Repeat across a page boundary, with a second speaker, while paused,
 after reconnect and with both triggers. Verify no audio loss, duplicate work or recording changes.
 
-## If hands-free detection returns
+## On-device detection experiment
 
 Reuse fresh audio from the Limitless download stream. No extra microphone, pairing change or separate live mode
 is needed for the experiment. After a successful new page write, a bounded observer can consume the existing

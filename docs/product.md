@@ -78,8 +78,10 @@ that safe.
 9. An empty screen is a valid screen. Never fill it to look busy, and never say all is well. A UI idea that serves a
    builder's view instead of the person's (a "more details" button, a full view of everything, a toggle just in case)
    is said to be one before it is built (his ask of 23 Nov 2026).
-10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
-    once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
+10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). When Life registers a spoken request,
+    the thread shows it as heard. It ends with an answer, a card or a reason. A short Pendant press submits
+    the preceding request. Its immediate acknowledgement confirms only the press. If Life cannot verify
+    the speaker, it asks him to say it again. A later owner match can still raise a held greeting.
     On the notification, Reply opens Life with his typed follow-up about that exchange. Stop is offered while
     the request is running. Both require unlock and a fresh match from the same paired Life. If Life cannot
     confirm the action, the notification says so. A tap still opens the exchange.
