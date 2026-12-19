@@ -18,7 +18,7 @@ import { Hex64, Instant } from "../shared/index";
 import { storedJobAudioOfSource } from "../store/index";
 import { ApiError, json, router, SourceId, Stored, sizeLimit } from "./common";
 
-const OldId = z.string().regex(/^[A-Za-z0-9._-]{1,121}$/);
+const ImportedRecordingId = z.string().regex(/^[A-Za-z0-9._-]{1,121}$/);
 const Name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const ShaHeader = z.object({ "x-content-sha256": Hex64 });
 const body = {
@@ -132,7 +132,7 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
           "these cover it. Read-only.",
         method: "get",
         path: "/imported-recordings/{oldId}/audio",
-        request: { params: z.object({ oldId: OldId }) },
+        request: { params: z.object({ oldId: ImportedRecordingId }) },
         responses: {
           200: json(
             z
