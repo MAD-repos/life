@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { join } from "node:path";
+import { DAY } from "../../core/clock";
 import { systemZone } from "../../core/platform";
+import { voiceServer } from "../../test-data/store-fixtures";
 import { lifeStatus } from "./life";
 
 test("the status reads only read: no write, log, model call, action or send", async () => {
@@ -47,5 +49,42 @@ test("the status's time zone is the Mac's read now, never the process's own (a l
     } else {
       process.env.TZ = was;
     }
+  }
+});
+
+// Regression case: status-phone-uploads.
+test("status-phone-uploads: the status passes on the phone's upload report from the voice server's /status/live, as data", async () => {
+  const uploads = {
+    failedJobs: 2,
+    failing: true,
+    heardThrough: "2026-03-02T09:00:00.000Z",
+    heavyWorkAllowed: false,
+    lastErrorStatus: 503,
+    storedThrough: "2026-03-02T10:00:00.000Z",
+    unsentSeconds: 640,
+  };
+  const server = voiceServer({
+    "/status/live": () => ({
+      phoneHeartbeat: {
+        backlog: { pages: 12 },
+        focus: true,
+        observedAt: "2026-03-02T10:01:00.000Z",
+        uploads,
+      },
+    }),
+  });
+  // Past the voice server's cached status, which other reads may have filled.
+  const timer = spyOn(performance, "now").mockReturnValue(
+    performance.now() + DAY
+  );
+  try {
+    expect((await lifeStatus(new Date())).capture.phone).toEqual({
+      backlog: { pages: 12 },
+      observedAt: "2026-03-02T10:01:00.000Z",
+      uploads,
+    });
+  } finally {
+    timer.mockRestore();
+    server.close();
   }
 });

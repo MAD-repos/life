@@ -8,7 +8,7 @@ change to the memory and the evidence behind an observation. The CLI has the sam
 runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/runs/run-log.ts` (runs) and `apps/server/src/memory/reads/changes.ts` (changes,
 observation). They run no model, write nothing, log nothing and send nothing (a test checks the code; the connector logs each
 call as `mcp.call`), and read no source except, for `read_observation`, the cited unit's chat-day or mail thread-day, read again
-the way `fetch` reads it (to show who sent the line). Every answer is JSON, sent once as text content (no
+the way `fetch` reads it (to show who sent the line), and, for `read_life_status`, the voice server's `/status/live` (its REST contract, cached 30 s with the snapshot's). Every answer is JSON, sent once as text content (no
 `structuredContent`: the model would read it twice), and carries `observedAt`, the server's time.
 
 Auth is the connector's, unchanged: a JWT for `<your connector origin>/mcp` from Life's own issuer, `life:read`, `sub` =
@@ -26,12 +26,19 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
 | `capture.lastTriage` | the last run that judged units (the episodes step since 18 Oct, its counts per source under `sources`; the key keeps its name) | derived/log |
 | `extraction` | nightly | derived/log, `memory.extract` |
 | `consolidation` | pages: nightly (or a hand run) | derived/log, `memory.pages` |
+| `capture.phone` | the phone's newest heartbeat, as the voice server holds it | voice server `/status/live` |
 | `indexBuiltAt` | last written: by the watcher on any voice server change (its units' rows) or newer input (the whole index), and by each processing run: **not new memory** | index file time |
 
 - `watcher.state`: `ok` (a good poll in the last 15 min), `not-polling`, `off` (no voice source), or `unknown` (no
   health file).
 - `extraction`, `consolidation`, `nightly` each give `latest`, `lastOk`, `lastFailed` (whole run records, see
   `read_processing_runs`) within the last `lookbackDays` (7) of logs; null means none recorded in that time, not success.
+- `capture.phone`: `observedAt` (when the phone reported), `backlog.pages` (Pendant pages the phone still holds) and
+  `uploads`, why speech may be late, as the phone counted it: `unsentSeconds` (kept speech the server doesn't have),
+  `failing` and `lastErrorStatus` (the server's HTTP status; absent when the phone itself failed), `heardThrough` against
+  `storedThrough` (how far analysis reaches in the audio stored on the phone), `failedJobs` (analysis given up until the
+  app's next launch) and `heavyWorkAllowed` (false while Low Power Mode or heat holds analysis and uploads). Passed on
+  as data, judged by the reader. Null before any heartbeat; `{error}` when the voice server can't be read or isn't set up.
 - `processing`: `running` while a run holds the lock (`since`, the `processingRun` and the step in progress as `processingStep`), else
   `idle`.
 - `nightly.state`: the guard's record (`date` in the Mac's current zone, `status`, `attempts` of `maxAttempts`, `okAt`).

@@ -423,7 +423,8 @@
     "whatisnew-same-as-before",
     "workflow-scripts-run",
     "workspace-design-typecheck",
-    "write-list-doc"
+    "write-list-doc",
+    "status-phone-uploads"
   ],
   "retired": {
     "desk-web-fetch-shared-home": "Owner ruling 18 Dec 2026 (no legacy in the building phase; plan/2026-12-18-t3-cutover.md): runtimes/web-fetch.ts had no callers and was removed.",
