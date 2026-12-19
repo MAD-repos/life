@@ -10,6 +10,7 @@
   },
   "edits": null,
   "isRevisable": true,
+  "isPayment": false,
   "isRecipientGuessed": false,
   "handEditedAt": null,
   "matter": null,

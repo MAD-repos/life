@@ -47,6 +47,7 @@
       },
       "edits": ["Shorter", "Warmer"],
       "isRevisable": true,
+      "isPayment": false,
       "isRecipientGuessed": false,
       "handEditedAt": null,
       "matter": "mat_000000000001",
@@ -62,8 +63,7 @@
         },
         {
           "id": "drop",
-          "label": "Don't send",
-          "plainNo": true
+          "label": "Don't send"
         }
       ],
       "question": "Send this?",
