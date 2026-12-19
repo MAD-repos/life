@@ -19,8 +19,8 @@ Observable success:
 
 - Every spoken ask the watcher sees ends with something he sees: a receipt then an answer, or a reason.
 - An answer notification never reads like the receipt.
-- A change that breaks the chain fails the chain test: the merge door asks for its run on those paths, and the
-  promoter runs it before production.
+- A change that breaks the chain fails the chain test in the release check, so it never reaches his Mac or phone.
+  This blocks delivery, not merge.
 - A break the tests cannot see (attribution, uploads, pushes) shows up in Life's own health within a day.
 
 ## What is wrong today
@@ -54,19 +54,19 @@ The chain test comes first and must fail on main for each bug below before its f
 - [ ] Chain test · R01. Extend `spoken-and-told-asks.test.ts` with the missing seam: a voice-feed turn, through
   the watcher's ledger write and the agent-service tick, to the `thread.heard` push and a distinct outcome push.
   Cases: his voice, unattributed then named late, steered into a running turn, reaction-only answer, transcript
-  lost, agents off.
+  lost, agents off, a bystander's "hey Life" (no ask), and a restart or replay of the same wake (one ask).
 - [ ] No silent end · R02. A transcript lost on the wake path ends as the press path's does today
   (`TRANSCRIPT_UNAVAILABLE`, one failure push). A late name raises a held ask while it is still fresh
   (`SPOKEN_ASK_FRESH`).
 - [ ] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
-- [ ] The gate · R04. The spoken-ask paths (watcher wake, intake, thread pushes, the phone's thread notification)
-  join the merge door's strict paths, whose focused review must show the chain test's run. The promoter's full suite
-  already blocks production on it. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he
-  sees", names the test.
-- [ ] Live health · R05. The watcher logs one line per wake it saw with its end: asked, refused, another
-  speaker's, lost. A status read shows the day's counts. Only a lost wake, or an entry with no delivered push,
-  raises Life's existing alert. Counts only, no words.
+- [ ] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
+  anything reaches his devices, runs the chain test by its explicit path in its own Bun process, so no other
+  suite's mocks reach it. `nightly-qa.test.ts` pins that it is there. Proof: with the outcome push dropped,
+  release-check fails. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he sees", names it.
+- [ ] Live health · R05. Each ask is reconciled by its id against a deadline: wake seen, entry opened, receipt
+  accepted by Apple, outcome accepted, and shown on the phone where the phone can say so. An ask past its deadline
+  at any stage raises Life's existing alert. Accepted is never read as shown. Ids and times only, no words.
 - [ ] Notification he can act on · R06. `life.thread` gets Reply (text) and Stop. Reply is his typed words on that
   exchange. Stop is the existing stop on the answer key.
 - [ ] Docs agree · R07. `docs/voice/research/hey-life.md` ("neither change is live"), `docs/product.md`, and the
@@ -82,7 +82,7 @@ The chain test comes first and must fail on main for each bug below before its f
 
 - **Open, the owner's: a wake credited to someone else.** Today it makes no ask and shows nothing. Showing a
   failure for each would notify him of a bystander's or a television's "hey Life". Proposed: no notification, and
-  the R05 count, so a run of them is visible.
+  one logged line each, so a run of them is visible.
 - **How much he hears back is the model's reading, not a switch.** His preference goes in as a standing
   instruction the main session reads. The receipt and the outcome stay on every ask, as the rule says. A switch
   for the receipt is his to ask for.
