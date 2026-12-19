@@ -3,6 +3,8 @@ import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_WORD } from "../../core/life-names";
 import { notifyArgs, WINDOWS } from "../../core/platform";
+import * as proc from "../../core/proc";
+import { setSettings, settings } from "../../core/settings";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
@@ -477,6 +479,24 @@ test("a send goes out once per id: a second one with the same id never reaches R
   } finally {
     post.mockRestore();
     process.env = env;
+  }
+});
+
+// 19 Dec 2026: a suite run with no mail setting showed him a real "STUCK" lock notification.
+test("a report kept on the Mac during a test run writes its page but never notifies his real Mac", async () => {
+  const before = settings().mail;
+  const spawned = spyOn(proc, "execOk").mockResolvedValue(undefined as never);
+  try {
+    setSettings({ mail: undefined });
+    const page = await sendReport(
+      "test/on-mac",
+      lockReport("2026-10-19T10:00:00.000Z")
+    );
+    expect(page).toEndWith("test-on-mac.html");
+    expect(spawned).not.toHaveBeenCalled();
+  } finally {
+    spawned.mockRestore();
+    setSettings({ mail: before });
   }
 });
 
