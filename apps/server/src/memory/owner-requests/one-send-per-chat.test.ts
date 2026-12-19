@@ -32,6 +32,8 @@ import { sendDraft } from "./draft-send";
 import { sendLimitMs } from "./draft-send-parts";
 import { typedRequestOf } from "./request-submission";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
+// biome-ignore lint/performance/noNamespaceImport: a test makes the withdrawal after a send fail
+import * as submitModule from "./submit-owner-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
 import {
@@ -586,6 +588,29 @@ test("typed-preempts-at-answer: while his typed Send runs, his Send of an agent 
   await typedSend.done;
   expect(maiMessages()).toEqual(["On my way"]);
   expect(of(agent.id)?.withdrawn).toMatchObject({ replacedBy: typed.id });
+});
+
+test("typed-preempts-at-answer: when the withdrawal after his typed Send fails, the older agent card stays open but its Send is refused, and nothing more goes", async () => {
+  const agent = await agentCard(new Date());
+  const typed = await typedCard(new Date());
+  const withdrawals = spyOn(
+    submitModule,
+    "appendWithdrawals"
+  ).mockImplementation(() => {
+    throw new Error("the owner-requests turn is busy");
+  });
+  try {
+    await answer(typed.id).done;
+  } finally {
+    withdrawals.mockRestore();
+  }
+  expect(of(typed.id)?.send).toMatchObject({ kind: "sent" });
+  expect(of(agent.id)?.state).toBe("open");
+  await expect(answer(agent.id).done).rejects.toThrow(
+    "a newer message he sent into its chat went, or may have"
+  );
+  expect(maiMessages()).toEqual(["On my way"]);
+  expect(of(agent.id)?.state).toBe("open");
 });
 
 test("another asker's second card into a held chat still throws, as before his typed cards", async () => {

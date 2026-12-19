@@ -39,7 +39,6 @@ import {
   actOfOption,
   isPlainNoOf,
   isRevisingOf,
-  isSendingOf,
   isTakenOverOf,
   readAll,
 } from "./submitted-request-state";
@@ -388,20 +387,24 @@ export async function answerSubmittedRequest(
     if (problem) {
       throw notDone(`${problem}`);
     }
-    // His Send of another new message into its chat, answered after this card was asked, still runs: once it may have
-    // gone it withdraws this card (`preemptChatAfter`), so this card's send waits for its outcome.
-    if (
-      actOf(card, options, note) === "send" &&
-      agentQuestionsNow(now, { includeOwnerComposedMessages: true }).some(
-        (x) =>
-          x.id !== id &&
-          isSendingOf(x) &&
-          isSameChat(x, card) &&
-          Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
-      )
-    ) {
+    // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
+    // voids its answer): running, sent or may have gone, it supersedes this card, withdrawn or not yet (`preemptChatAfter`).
+    const newer =
+      actOf(card, options, note) === "send"
+        ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(
+            (x) =>
+              x.id !== id &&
+              actDueOf(x) === "send" &&
+              isNewMessageDraft(x.draft) &&
+              isSameChat(x, card) &&
+              Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
+          )
+        : undefined;
+    if (newer) {
       throw notDone(
-        "a newer message he sent into its chat is still going: answer again once it ends."
+        newer.send
+          ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
+          : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
       );
     }
     const answered: Answered = {
