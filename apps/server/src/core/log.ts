@@ -1,5 +1,7 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeHeapSnapshot } from "node:v8";
 import { SECOND } from "./clock";
 import { reportToDeveloper } from "./developer-reporting";
 import { linesOf } from "./file-lines";
@@ -7,6 +9,7 @@ import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
 import { LIFE_STATE_DIR, TEST } from "./paths";
+import { WINDOWS } from "./platform";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):
 // derived/log/YYYY-MM-DD.jsonl, one JSON object per line, written through LogTape (`@logtape/logtape`): `time`, `level`,
@@ -197,6 +200,27 @@ const TRIM_EVERY_TICKS = 60;
 export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
   heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
 
+const NOT_A_NAME = /[^a-z0-9-]/g;
+/**
+ * A developer's `kill -USR2 <pid>` writes this process's heap snapshot, to see what holds its memory. The file holds
+ * what the process holds, his words and keys included, so it goes to his own temporary folder, readable by him alone:
+ * outside the state folder, which exports and backups copy. Whoever asked for it deletes it. The process stops while
+ * it is written (about 2 s per 100 MB of heap), so anything waiting on a lock it holds may answer busy.
+ */
+function writeHeapSnapshotFile(command: string | undefined) {
+  try {
+    const name = (command ?? "life").replace(NOT_A_NAME, "");
+    const file = join(
+      tmpdir(),
+      `life-heap-${name}-${process.pid}.heapsnapshot`
+    );
+    writeHeapSnapshot(file);
+    chmodSync(file, 0o600);
+  } catch {
+    // A failed diagnostic must never take the process down.
+  }
+}
+
 /**
  * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
  * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
@@ -207,6 +231,9 @@ export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
 export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
+  }
+  if (!WINDOWS) {
+    process.on("SIGUSR2", () => writeHeapSnapshotFile(command));
   }
   let mark = 0;
   let ticks = 0;
