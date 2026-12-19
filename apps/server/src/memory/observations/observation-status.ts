@@ -20,9 +20,15 @@ const originsIn = keptReader((path): Origin[] =>
     if (!line) {
       return [];
     }
-    const { id, madeBy, unit } = Observation.parse(JSON.parse(line));
+    const { id, madeBy, source, unit } = Observation.parse(JSON.parse(line));
     return [
-      { id, madeBy: { run: madeBy.run, unitHash: madeBy.unitHash }, n, unit },
+      {
+        id,
+        madeBy: { run: madeBy.run, unitHash: madeBy.unitHash },
+        n,
+        source,
+        unit,
+      },
     ];
   })
 );

@@ -17,8 +17,14 @@ import {
 } from "../../records/ledger-entry";
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
+import type { Unit } from "../../records/unit";
+import { withCaughtUpStore } from "../../sources/voice-server/voice-store";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
+import { turnsBetween } from "../../sources/voice-server/voice-turns";
 import { readCorrections } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import {
+  isCut,
   isGone,
   isObservationDeleted,
   NO_DELETIONS,
@@ -73,6 +79,7 @@ import { decode, encode, PAGE } from "../store/page-cursor";
 import { readIndex } from "../store/read-index";
 import { readUnit } from "../units/read-units";
 import { kindOf } from "../units/sources";
+import { turnsOnUnitDay } from "../units/unit-words";
 
 // What changed in the memory, and why to trust it, as JSON for the status reads: `read_memory_changes` (every observation, supersession,
 // correction, inferred person, action and page change, by cursor) and `read_observation` (one observation with its evidence).
@@ -482,7 +489,7 @@ function itemOf(
 
 /**
  * The observations among `ids` he deleted: by the index's rows (id, message ref, unit, unit hash), and by the ledger's
- * origins (id, unit, unit hash), so one not indexed yet, or no index at all, is still caught.
+ * origins (the same), so one not indexed yet, or no index at all, is still caught.
  */
 async function goneObservationsOf(ids: string[], ctx: Context) {
   if (ids.length === 0) {
@@ -505,14 +512,46 @@ const goneCitesOf = (lines: string[], ctx: Context) =>
   goneObservationsOf(lines.flatMap(citesOf), ctx);
 
 /**
- * The units among `units` a deletion reached: deleted whole, or read under a hash a deletion changed. A quote from one may
- * hold his deleted words.
+ * The voice units among `units` holding a turn he deleted or cut, by the turns the watcher's store holds in their span
+ * (as `spokenLines` reads their words). A chapter is never read again under a new hash, nor is a day not yet read again.
  */
-function deletedUnitsOf(units: string[], ctx: Context) {
+async function unitsWithDeletedTurnsOf(units: string[], d: Deletions) {
+  if (d.refs.size + d.cuts.size === 0) {
+    return [];
+  }
+  const voice = (await Promise.all([...new Set(units)].map(readUnit))).filter(
+    (u): u is Unit => u !== undefined && kindOf(u.source) === "voice"
+  );
+  if (voice.length === 0) {
+    return [];
+  }
+  const isDeletedTurn = (t: VoiceTurn) =>
+    isGone(`${t.jobId}:${t.turnIndex}`, d) ||
+    isCut(`${t.jobId}:${t.turnIndex}`, d);
+  try {
+    return await withCaughtUpStore((store) =>
+      voice
+        .filter((u) =>
+          turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end), u).some(
+            isDeletedTurn
+          )
+        )
+        .map((u) => u.id)
+    );
+  } catch {
+    // No caught-up store to tell which turns they hold: their quotes may be his deleted words.
+    return voice.map((u) => u.id);
+  }
+}
+
+/**
+ * The units among `units` a deletion reached: deleted whole, read under a hash a deletion changed, or a voice unit
+ * holding a turn he deleted. A quote from one may hold his deleted words.
+ */
+async function deletedUnitsOf(units: string[], ctx: Context) {
   const d = ctx.deleted ?? NO_DELETIONS;
   const wanted = new Set(units);
-  // shortcut: seen only through a reading under the deleted hash; a voice chapter (never re-hashed) or a unit not yet read again
-  // under that hash is missed (so is, with no index, a turn deleted inside a chapter for page lines). Upgrade when evidence and origins carry refs.
+  // shortcut: a chat or mail unit not yet read again under the deleted hash is missed. Upgrade when evidence carries refs.
   return new Set([
     ...units.filter((u) => isGone(u, d)),
     ...(d.oldHashes.size > 0 && wanted.size > 0
@@ -520,6 +559,7 @@ function deletedUnitsOf(units: string[], ctx: Context) {
           .filter((r) => wanted.has(r.unit) && d.oldHashes.has(r.unitHash))
           .map((r) => r.unit)
       : []),
+    ...(await unitsWithDeletedTurnsOf(units, d)),
   ]);
 }
 
@@ -612,7 +652,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
     ],
     ctx
   );
-  const deletedUnits = deletedUnitsOf(
+  const deletedUnits = await deletedUnitsOf(
     page.items.flatMap((it) =>
       it.type === "inferred_person"
         ? (it.record as InferredPerson).evidence.map((e) => e.unit)

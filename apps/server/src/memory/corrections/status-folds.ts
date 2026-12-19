@@ -56,6 +56,8 @@ export const episodesNow = (lines: Episode[], corrections: Correction[]) => {
 export interface Origin extends Pick<Observation, "id" | "unit"> {
   madeBy: Pick<Observation["madeBy"], "run" | "unitHash">;
   n: number;
+  /** The line it cites: a deletion of that line alone (a turn inside a chapter) reaches it. */
+  source?: Observation["source"];
 }
 
 /**
