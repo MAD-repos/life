@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "./clock";
 import { linesOf } from "./file-lines";
-import { heapMarkOf, LOG_DIR, log, logFileOf } from "./log";
+import { heapMarkOf, isTrimDue, LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel } from "./log-line";
 
 const lastLine = () =>
@@ -81,4 +81,11 @@ test("a heap that moved 100 MB from its mark, up or down, is logged and becomes 
   expect(heapMarkOf(200, 300)).toEqual([300, true]);
   expect(heapMarkOf(300, 201)).toEqual([300, false]);
   expect(heapMarkOf(300, 120)).toEqual([120, true]);
+});
+
+test("a heap is trimmed from 100 MB, and only once it holds twice what the last trim left alive", () => {
+  expect(isTrimDue(99, 0)).toBe(false);
+  expect(isTrimDue(100, 13)).toBe(true);
+  expect(isTrimDue(570, 560)).toBe(false);
+  expect(isTrimDue(1120, 560)).toBe(true);
 });

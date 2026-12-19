@@ -191,22 +191,42 @@ export const heapMarkOf = (markMb: number, nowMb: number) =>
     : ([markMb, false] as const);
 
 const MB = 1024 * 1024;
+const TRIM_EVERY_TICKS = 60;
+
+/** Whether a heap is worth a trim: 100 MB or more, and at least twice what the last trim left, so live data is never collected over and over. */
+export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
+  heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
+
 /**
- * One `perf.heap` line each time this process's JavaScript heap has moved 100 MB from its last mark, read each second:
- * the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive. Numbers and
- * the command's name only.
+ * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
+ * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
+ * (numbers and the command's name only). Each minute a heap worth it (`isTrimDue`) is trimmed: `Bun.shrink` collects
+ * and hands the freed pages back to the system, pausing this process for about 0.1 s per 500 MB still alive. A busy
+ * process otherwise keeps a whole-history pass's garbage for many minutes.
  */
-export function logHeapMoves(command: string | undefined) {
+export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
   }
   let mark = 0;
+  let ticks = 0;
+  let left = 0;
+  let hasJustTrimmed = false;
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
-    const [next, hasMoved] = heapMarkOf(mark, Math.round(heapUsed / MB));
+    const heapMb = Math.round(heapUsed / MB);
+    // A lower reading proves less is alive: a trim that landed mid-pass must not raise the bar for good.
+    left = hasJustTrimmed ? heapMb : Math.min(left, heapMb);
+    hasJustTrimmed = false;
+    const [next, hasMoved] = heapMarkOf(mark, heapMb);
     mark = next;
     if (hasMoved) {
-      log("perf.heap", { command, heapMb: next, rssMb: Math.round(rss / MB) });
+      log("perf.heap", { command, heapMb, rssMb: Math.round(rss / MB) });
+    }
+    ticks += 1;
+    if (ticks % TRIM_EVERY_TICKS === 0 && isTrimDue(heapMb, left)) {
+      hasJustTrimmed = true;
+      Bun.shrink();
     }
   }, SECOND).unref();
 }
