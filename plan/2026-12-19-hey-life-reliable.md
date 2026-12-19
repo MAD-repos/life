@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/hey-life-outcomes
+Branch: t3/hey-life-gate
 Thread: T3 Runtime Integration for Life
-PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712)
+PRs: [R01](https://github.com/eric-edouard/life/pull/3709), [R02](https://github.com/eric-edouard/life/pull/3712), [R03](https://github.com/eric-edouard/life/pull/3720)
 
 Step 0 of three. [Instant Hey Life](2026-12-19-instant-hey-life.md) and
 [realtime voice](2026-12-19-realtime-voice.md) build on it.
@@ -60,7 +60,7 @@ The chain test comes first and must fail on main for each bug below before its f
   raises a held ask whenever it arrives, with no age limit (#3704). An unsure voice still cannot act.
 - [x] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
-- [ ] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
+- [x] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
   anything reaches his devices, runs the chain test by its explicit path in its own Bun process, so no other
   suite's mocks reach it. `nightly-qa.test.ts` pins that it is there. Proof: with the outcome push dropped,
   release-check fails. `.claude/rules/agent-service.md`, "Every spoken ask ends with something he sees", names it.
@@ -95,4 +95,4 @@ wait (`NAMING_MS`) stay until
 
 ## Next safe action
 
-Enforce the chain in release-check and demonstrate a dropped outcome blocks delivery (R04).
+Add overdue per-ask and transcript health checks in R05.
