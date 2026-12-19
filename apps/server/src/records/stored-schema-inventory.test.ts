@@ -40,6 +40,7 @@ const COVERED = [
     "Answered",
     "Rated",
     "AnswerWithdrawn",
+    "PartsDeleted",
     "Delivered",
     "SendStarted",
     "SendFailed",
